@@ -5,9 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import com.kosherride.filter.admin.AdminReceiver
 import com.kosherride.filter.apps.AppPolicyStore
 import com.kosherride.filter.log.EventLog
+import com.kosherride.filter.restrictions.RestrictionsManager
 import com.kosherride.filter.security.Prefs
 
 /**
@@ -33,7 +35,37 @@ class KioskController(private val ctx: Context) {
     fun refreshLockTaskPackages() {
         if (isDeviceOwner() && isEnabled()) {
             runCatching { dpm.setLockTaskPackages(admin, lockTaskPackages()) }
+            if (!KioskActivity.maintenance) blockShade()
         }
+    }
+
+    /**
+     * ביטול תריס ההתראות בזמן קיוסק:
+     * - ב-Lock Task (Android 9+) מאפשרים רק כפתור בית, תפריט כיבוי ושעון/סוללה — בלי התראות.
+     * - מחוץ ל-Lock Task שורת המצב מנוטרלת, כך שאי אפשר למשוך את התריס.
+     */
+    fun blockShade() {
+        if (!isDeviceOwner()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching {
+                dpm.setLockTaskFeatures(
+                    admin,
+                    DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
+                        DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+                        DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO
+                )
+            }.onFailure { EventLog.warn(ctx, "Kiosk", "הגדרת מצב נעילה נכשלה: ${it.message}") }
+        }
+        runCatching { dpm.setStatusBarDisabled(admin, true) }
+            .onFailure { EventLog.warn(ctx, "Kiosk", "חסימת התריס נכשלה: ${it.message}") }
+    }
+
+    /** מחזיר את שורת המצב לפי ההגבלה 'שורת מצב והתראות' שהמנהל בחר. */
+    fun restoreShade() {
+        if (!isDeviceOwner()) return
+        val rm = RestrictionsManager(ctx)
+        val keepBlocked = rm.byId("statusbar")?.let { rm.isApplied(it) } ?: false
+        runCatching { dpm.setStatusBarDisabled(admin, keepBlocked) }
     }
 
     fun enable(): String {
@@ -51,6 +83,7 @@ class KioskController(private val ctx: Context) {
             dpm.addPersistentPreferredActivity(
                 admin, f, ComponentName(ctx, KioskActivity::class.java)
             )
+            blockShade()
             EventLog.info(ctx, "Kiosk", "קיוסק הופעל והוגדר כמסך הבית")
             "קיוסק פעיל — המכשיר ייפתח למסך הקיוסק"
         } catch (e: Exception) {
@@ -64,6 +97,12 @@ class KioskController(private val ctx: Context) {
         if (isDeviceOwner()) {
             runCatching { dpm.clearPackagePersistentPreferredActivities(admin, ctx.packageName) }
             runCatching { dpm.setLockTaskPackages(admin, arrayOf(ctx.packageName)) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching {
+                    dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)
+                }
+            }
+            restoreShade()
         }
         EventLog.info(ctx, "Kiosk", "קיוסק כובה")
         return "קיוסק כובה — מסך הבית הרגיל חוזר"

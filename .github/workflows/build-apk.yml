@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, kdroid/v2-from-scratch ]
+    branches: [ main, kdroid/v2-from-scratch, kdroid/kiosk-phone-menu ]
 
 jobs:
   build:

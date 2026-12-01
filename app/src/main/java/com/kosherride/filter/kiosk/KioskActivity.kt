@@ -75,6 +75,7 @@ class KioskActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (controller.isEnabled() && controller.isDeviceOwner() && !maintenance) {
+            controller.refreshLockTaskPackages()
             runCatching { startLockTask() }
         }
     }
@@ -82,6 +83,7 @@ class KioskActivity : ComponentActivity() {
     private fun enterMaintenance() {
         maintenance = true
         runCatching { stopLockTask() }
+        controller.restoreShade()
         EventLog.warn(this, "Kiosk", "כניסה למצב תחזוקה")
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
