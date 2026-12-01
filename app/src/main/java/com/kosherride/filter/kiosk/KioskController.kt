@@ -28,9 +28,9 @@ class KioskController(private val ctx: Context) {
     fun isDeviceOwner() = dpm.isDeviceOwnerApp(ctx.packageName)
     fun isEnabled() = prefs.kioskEnabled
 
-    /** אפליקציית הניהול + האפליקציות שסומנו למסך הבית. */
+    /** אפליקציית הניהול + האפליקציות שבתפריט + אפליקציות שסומנו כמותרות בקיוסק. */
     fun lockTaskPackages(): Array<String> =
-        (setOf(ctx.packageName) + store.homePackages()).toTypedArray()
+        (setOf(ctx.packageName) + MenuStore(ctx).assignedPackages() + store.homePackages()).toTypedArray()
 
     fun refreshLockTaskPackages() {
         if (isDeviceOwner() && isEnabled()) {

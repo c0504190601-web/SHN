@@ -120,7 +120,7 @@ fun AppsScreen() {
 
         if (filter == Filter.HOME && filtered.isEmpty() && query.isBlank()) {
             Text(
-                "עוד לא נבחרו אפליקציות למסך הבית. כדי להוסיף: עבור ל'הכל', לחץ על אפליקציה והפעל 'הצג במסך הבית (קיוסק)'.",
+                "עוד לא סומנו אפליקציות כמותרות בקיוסק. כדי להוסיף: עבור ל'הכל', לחץ על אפליקציה והפעל 'מותר להפעלה בקיוסק'.",
                 color = NeonAmber, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
             )
         }
@@ -200,7 +200,7 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
             }
             ToggleRow("חסום דפדפן פנימי", st.inAppBrowserBlocked) { mgr.setInAppBrowserBlocked(st.info.packageName, it); onChanged() }
             if (st.inAppBrowserBlocked) BrowserLearnBox(st.info.packageName)
-            ToggleRow("הצג במסך הבית (קיוסק)", st.onHome) { mgr.setOnHome(st.info.packageName, it); onChanged() }
+            ToggleRow("מותר להפעלה בקיוסק", st.onHome) { mgr.setOnHome(st.info.packageName, it); onChanged() }
             ToggleRow("הסתר אפליקציה", st.hidden) { msg = mgr.setHidden(st.info.packageName, it).message; onChanged() }
             ToggleRow("השעה אפליקציה", st.suspended) { msg = mgr.setSuspended(st.info.packageName, it).message; onChanged() }
             ToggleRow("מנע הסרה", st.uninstallBlocked) { msg = mgr.setUninstallBlocked(st.info.packageName, it).message; onChanged() }

@@ -250,7 +250,7 @@ function tabApps() {
       <span class="fchip ${APPSYS ? 'sel' : ''}" onclick="APPSYS=!APPSYS;renderTab()">${APPSYS ? 'כולל מערכת ✓' : 'אפליקציות מערכת'}</span></div>`;
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">שים לב: ללא Device Owner פעיל, פעולות הסתרה/השעיה/מניעת הסרה לא יחולו.</div>';
   if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
-  if (APPF === 'HOME' && !list.length && !APPQ.trim()) h += '<div class="muted" style="color:var(--amber)">עוד לא נבחרו אפליקציות למסך הבית. כדי להוסיף: עבור ל"הכל", לחץ על אפליקציה והפעל "הצג במסך הבית (קיוסק)".</div>';
+  if (APPF === 'HOME' && !list.length && !APPQ.trim()) h += '<div class="muted" style="color:var(--amber)">עוד לא סומנו אפליקציות כמותרות בקיוסק. כדי להוסיף: עבור ל"הכל", לחץ על אפליקציה והפעל "מותר להפעלה בקיוסק".</div>';
   h += `<div class="muted" id="appCount">${list.length} אפליקציות · לחץ על שורה לפעולות</div><div id="appRows">${list.map(appRow).join('')}</div>`;
   return h;
 }
@@ -286,7 +286,7 @@ function appRow(a) {
     <div class="minis">${chips}</div>`;
   if (open) {
     const t = (label, key) => `<div class="row clickrow" onclick="event.stopPropagation();appTgl('${P}','${key}')"><span>${label}</span>${sw(st[key], '')}</div>`;
-    h += `<div class="app-acts">${t('אפשר אינטרנט', 'net')}${t('חסום דפדפן פנימי', 'browser')}${t('הצג במסך הבית (קיוסק)', 'home')}
+    h += `<div class="app-acts">${t('אפשר אינטרנט', 'net')}${t('חסום דפדפן פנימי', 'browser')}${t('מותר להפעלה בקיוסק', 'home')}
       ${t('הסתר אפליקציה', 'hidden')}${t('השעה אפליקציה', 'suspended')}${t('מנע הסרה', 'noUninstall')}
       ${st.browser ? learnBox(a.p, st) : ''}
       ${st.pending ? '<div class="muted" style="color:var(--amber)">אפליקציה חדשה — חסומה לרשת עד אישור. הפעלת "אפשר אינטרנט" מאשרת אותה.</div>' : ''}</div>`;
@@ -405,8 +405,8 @@ function tabRestrictions() {
       `<div class="row clickrow" onclick="tgl('restrictions.${key}')"><span>${title}</span>${sw(!!POL.restrictions[key], '')}</div>`).join('')}</div>`;
   });
   h += `<div class="card"><h3>קיוסק ו-Launcher</h3>
-    ${toggleRow('מצב קיוסק', 'רק האפליקציות שסומנו "במסך הבית" יופיעו וייפתחו', POL.kiosk.enabled, "tgl('kiosk.enabled')")}
-    <div class="muted">בחירת האפליקציות למסך הבית — בלשונית "אפליקציות" ← "הצג במסך הבית (קיוסק)".</div></div>`;
+    ${toggleRow('מצב קיוסק', 'מסך הבית הוא תפריט האייקונים, ורק אפליקציות מותרות ייפתחו', POL.kiosk.enabled, "tgl('kiosk.enabled')")}
+    <div class="muted">מה כל אייקון פותח — מגדירים באפליקציה, בכרטיס "תפריט הקיוסק".</div></div>`;
   return h;
 }
 

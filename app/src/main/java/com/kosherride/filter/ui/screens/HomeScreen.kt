@@ -765,6 +765,8 @@ private fun RestrictionsTab() {
         }
     }
 
+    KioskMenuCard()
+
     KCard("קיוסק ו-Launcher") {
         val kiosk = remember { com.kosherride.filter.kiosk.KioskController(ctx) }
         var kmsg by remember(refresh) { mutableStateOf<String?>(null) }
@@ -789,14 +791,14 @@ private fun RestrictionsTab() {
             )
         }
         Text(
-            "בחר אילו אפליקציות יופיעו במסך הקיוסק בלשונית 'אפליקציות' (הצג במסך הבית).",
+            "מה כל אייקון פותח — בכרטיס 'תפריט הקיוסק' למטה. אפליקציות עזר נוספות אפשר להתיר בלשונית 'אפליקציות'.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
         OutlinedButton(onClick = { kiosk.openKiosk() }, modifier = Modifier.padding(top = 6.dp)) {
             Text("פתח קיוסק עכשיו")
         }
         Text(
-            "יציאה: כפתור 'תחזוקה' במסך הקיוסק + קוד מנהל. הפעלה אוטומטית לאחר אתחול.",
+            "יציאה: לחיצה ארוכה על החץ בפינה הימנית התחתונה של התפריט + קוד מנהל. הפעלה אוטומטית לאחר אתחול.",
             color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
         )
         kmsg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
