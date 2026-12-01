@@ -138,7 +138,8 @@ async function openDevice(id) {
   const synced = (CUR.applied_version || 0) >= (CUR.policy_version || 0) && REP.state;
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
   CUR.policy = POL;
-  TAB = 0; OPEN_APP = null;
+  TAB = 0; OPEN_APP = null; MENU_SEL = 0;
+  closePicker();
   renderDevice();
   loadEvents(id);
 }
@@ -173,7 +174,7 @@ function pendingText() {
   return REP.at ? 'מעודכן לפי דיווח המכשיר מ-' + new Date(REP.at).toLocaleString('he-IL') : 'המכשיר עוד לא דיווח מצב מלא';
 }
 
-function setTab(i) { TAB = i; renderDevice(); window.scrollTo(0, 0); }
+function setTab(i) { closePicker(); TAB = i; renderDevice(); window.scrollTo(0, 0); }
 
 function renderTab() {
   const el = document.getElementById('tabBody');
@@ -406,9 +407,89 @@ function tabRestrictions() {
   });
   h += `<div class="card"><h3>קיוסק ו-Launcher</h3>
     ${toggleRow('מצב קיוסק', 'מסך הבית הוא תפריט האייקונים, ורק אפליקציות מותרות ייפתחו', POL.kiosk.enabled, "tgl('kiosk.enabled')")}
-    <div class="muted">מה כל אייקון פותח — מגדירים באפליקציה, בכרטיס "תפריט הקיוסק".</div></div>`;
+    <div class="muted">מה כל אייקון פותח — בכרטיס "תפריט הקיוסק" למטה. אפליקציות עזר נוספות אפשר להתיר בלשונית "אפליקציות".</div></div>`;
+  h += menuCard();
   return h;
 }
+
+// ---------- תפריט הקיוסק ----------
+let MENU_SEL = 0, PICK_SLOT = null;
+
+/** השיוך הנוכחי, או null אם המכשיר עוד לא דיווח שהוא תומך בתפריט (אפליקציה ישנה). */
+function menuState() {
+  return POL.kiosk.menu || (REP.state && REP.state.kiosk && REP.state.kiosk.menu) || null;
+}
+
+function menuCard() {
+  const menu = menuState();
+  if (!menu) return `<div class="card"><h3>תפריט הקיוסק</h3>
+    <div class="muted">הבחירה תופיע אחרי שהאפליקציה במכשיר תעודכן לגרסה 3.6 ומעלה ותסתנכרן.</div></div>`;
+  const apps = {};
+  CAT.forEach(a => { apps[a.p] = a; });
+  const icons = MENU_SLOTS.map((s, i) => {
+    // אותן מידות כמו באפליקציה: מסך 240x320
+    const x = [10, 90, 169][i % 3] / 240 * 100, y = (50 + 61 * Math.floor(i / 3)) / 320 * 100;
+    return `<img src="${i === MENU_SEL ? s.sel : s.icon}" alt="${s.title}" title="${s.title}" style="left:${x}%;top:${y}%" onclick="openPicker(${i})">`;
+  }).join('');
+  const rows = MENU_SLOTS.map((s, i) => {
+    const pkg = menu[s.id];
+    let text = '<span class="muted">לא הוגדר</span>';
+    if (pkg) text = apps[pkg]
+      ? `<span class="menu-app">פותח: ${esc(apps[pkg].l || pkg)}</span>`
+      : `<span class="muted" style="color:var(--amber)">האפליקציה אינה זמינה (${esc(pkg)})</span>`;
+    return `<div class="row clickrow menu-row" onclick="openPicker(${i})"><img src="${s.sel}" alt=""><div><div>${s.title}</div>${text}</div></div>`;
+  }).join('');
+  return `<div class="card"><h3>תפריט הקיוסק</h3>
+    <div class="muted">לחץ על אייקון (בתמונה או ברשימה) ובחר מה ייפתח ממנו.</div>
+    <div class="menu-screen" style="background-image:url('${MENU_BG}')">
+      <div class="menu-title">${MENU_SLOTS[MENU_SEL].title}</div>${icons}</div>
+    ${rows}</div>`;
+}
+
+function openPicker(i) {
+  MENU_SEL = i; PICK_SLOT = MENU_SLOTS[i];
+  renderTab();
+  const box = document.createElement('div');
+  box.id = 'picker';
+  box.className = 'picker';
+  box.onclick = (e) => { if (e.target === box) closePicker(); };
+  box.innerHTML = `<div class="picker-box">
+    <h3>מה ייפתח מ'${PICK_SLOT.title}'?</h3>
+    <input type="text" id="pickQ" placeholder="חיפוש" oninput="renderPickRows()">
+    <div id="pickRows"></div>
+    <div class="picker-acts"><button class="ghost" onclick="pickApp(-1)">ללא אפליקציה</button>
+      <button class="ghost" onclick="closePicker()">ביטול</button></div></div>`;
+  closePicker();
+  document.body.appendChild(box);
+  renderPickRows();
+}
+
+function pickable() {
+  return CAT.filter(a => a.x && a.p !== 'com.kosherride.filter')
+    .sort((a, b) => (a.l || a.p).localeCompare(b.l || b.p, 'he'));
+}
+
+function renderPickRows() {
+  const el = document.getElementById('pickRows');
+  if (!el) return;
+  const all = pickable(), q = document.getElementById('pickQ').value.trim().toLowerCase();
+  const rows = all.map((a, i) => [a, i])
+    .filter(([a]) => !q || (a.l || '').toLowerCase().includes(q) || a.p.toLowerCase().includes(q))
+    .map(([a, i]) => `<div class="row clickrow menu-row" onclick="pickApp(${i})">
+      ${a.i ? `<img src="data:image/png;base64,${esc(a.i)}" alt="">` : '<span class="app-ic ph"></span>'}
+      <div>${esc(a.l || a.p)}</div></div>`).join('');
+  el.innerHTML = rows || `<div class="muted">${all.length ? 'לא נמצאו אפליקציות.' : 'רשימת האפליקציות תופיע אחרי הסנכרון הבא של המכשיר.'}</div>`;
+}
+
+function pickApp(i) {
+  const app = i < 0 ? null : pickable()[i];
+  POL.kiosk.menu = Object.assign({}, menuState(), { [PICK_SLOT.id]: app ? app.p : '' });
+  closePicker();
+  changed();
+  renderTab();
+}
+
+function closePicker() { document.getElementById('picker')?.remove(); }
 
 // ---------- יומן ----------
 function tabLog() {
@@ -464,7 +545,7 @@ async function loadEvents(id) {
   renderEvents();
 }
 
-function logout() { TOKEN = null; localStorage.removeItem('kosherride_token'); show('view-login'); }
+function logout() { closePicker(); TOKEN = null; localStorage.removeItem('kosherride_token'); show('view-login'); }
 
 // אתחול
 if (TOKEN) showDevices(); else show('view-login');

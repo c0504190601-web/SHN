@@ -72,3 +72,16 @@ button:active{transform:scale(.98)}
 .logo-sm{width:26px;height:34px}
 .login-logo{text-align:center;margin-top:28px}
 .logo-lg{width:120px;height:160px}
+
+/* תפריט הקיוסק */
+.menu-screen{position:relative;width:270px;max-width:100%;aspect-ratio:3/4;margin:12px auto;background-size:100% 100%;direction:ltr;container-type:inline-size}
+.menu-screen img{position:absolute;width:25.42%;height:18.44%;cursor:pointer}
+.menu-title{position:absolute;top:8%;width:100%;text-align:center;color:#fff;font-size:6.25cqw;direction:rtl}
+.menu-row{justify-content:flex-start}
+.menu-row img{width:40px;height:40px;flex:none}
+.menu-app{color:var(--cyan);font-size:13px}
+.picker{position:fixed;inset:0;background:rgba(15,23,35,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.picker-box{background:var(--surface);border-radius:14px;padding:16px;width:420px;max-width:100%;max-height:90vh;display:flex;flex-direction:column}
+.picker-box h3{color:var(--cyan);margin:0 0 6px;font-size:16px}
+#pickRows{overflow-y:auto;flex:1;min-height:120px}
+.picker-acts{display:flex;gap:8px;justify-content:space-between;margin-top:10px}

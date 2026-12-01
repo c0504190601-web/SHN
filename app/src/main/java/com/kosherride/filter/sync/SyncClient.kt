@@ -68,6 +68,8 @@ class SyncClient(private val ctx: Context) {
                 val policy = pulled.optJSONObject("policy") ?: JSONObject()
                 PolicyMapper.apply(ctx, policy)
                 prefs.lastAppliedVersion = version
+                // דיווח המצב החדש לפני אישור הגרסה, כדי שהאתר לא יציג את המצב הקודם
+                request("POST", "$base/api/device/status", PolicyMapper.deviceStatus(ctx), token = token)
                 // דיווח הגרסה שהוחלה
                 request("GET", "$base/api/device/sync?applied=$version", null, token = token)
             }

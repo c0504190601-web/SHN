@@ -6,6 +6,7 @@ import com.kosherride.filter.filter.DomainStore
 import com.kosherride.filter.filter.MapsFilter
 import com.kosherride.filter.firewall.FirewallController
 import com.kosherride.filter.kiosk.KioskController
+import com.kosherride.filter.kiosk.MenuStore
 import com.kosherride.filter.log.EventLog
 import com.kosherride.filter.restrictions.RestrictionsManager
 import com.kosherride.filter.security.Prefs
@@ -32,7 +33,11 @@ object PolicyMapper {
             .put("filterMode", prefs.filterMode)
             .put("defaultAllow", com.kosherride.filter.apps.AppPolicyStore(ctx).defaultAllow)
 
-        val kiosk = JSONObject().put("enabled", prefs.kioskEnabled)
+        // תפריט הקיוסק: כל המשבצות, מחרוזת ריקה = לא הוגדרה אפליקציה
+        val menuStore = MenuStore(ctx)
+        val menu = JSONObject()
+        MenuStore.SLOTS.forEach { menu.put(it.id, menuStore.packageFor(it).orEmpty()) }
+        val kiosk = JSONObject().put("enabled", prefs.kioskEnabled).put("menu", menu)
 
         val domains = JSONObject()
             .put("mode", ds.listMode.name)
@@ -109,6 +114,16 @@ object PolicyMapper {
 
         // קיוסק
         policy.optJSONObject("kiosk")?.let { k ->
+            // קודם שיוך האייקונים, כדי שהפעלת הקיוסק תכלול את האפליקציות החדשות
+            k.optJSONObject("menu")?.let { menu ->
+                val store = MenuStore(ctx)
+                var menuChanged = false
+                MenuStore.SLOTS.filter { menu.has(it.id) }.forEach { slot ->
+                    val pkg = menu.optString(slot.id).ifBlank { null }
+                    if (pkg != store.packageFor(slot)) { store.assign(slot, pkg); menuChanged = true }
+                }
+                if (menuChanged) kiosk.refreshLockTaskPackages()
+            }
             val want = k.optBoolean("enabled", kiosk.isEnabled())
             if (want && !kiosk.isEnabled()) kiosk.enable()
             else if (!want && kiosk.isEnabled()) kiosk.disable()

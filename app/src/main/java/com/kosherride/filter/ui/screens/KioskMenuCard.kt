@@ -38,6 +38,7 @@ import com.kosherride.filter.kiosk.MenuSlot
 import com.kosherride.filter.kiosk.MenuStore
 import com.kosherride.filter.kiosk.Pro30Menu
 import com.kosherride.filter.model.AppInfo
+import com.kosherride.filter.sync.SyncScheduler
 import com.kosherride.filter.ui.KCard
 import com.kosherride.filter.ui.theme.NeonAmber
 import com.kosherride.filter.ui.theme.NeonCyan
@@ -101,6 +102,7 @@ fun KioskMenuCard() {
             onPick = { pkg ->
                 store.assign(slot, pkg)
                 KioskController(ctx).refreshLockTaskPackages()
+                SyncScheduler.now(ctx) // כדי שהשינוי יופיע באתר
                 editing = null
                 refresh++
             }
