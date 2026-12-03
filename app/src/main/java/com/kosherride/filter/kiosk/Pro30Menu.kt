@@ -166,7 +166,7 @@ private fun DrawScope.drawBackground(img: ImageBitmap, left: Float, top: Float, 
     drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(l, t), dst)
 }
 
-private data class PhoneStatus(
+internal data class PhoneStatus(
     val time: String,
     val batteryPercent: Int,
     val batteryIcon: Int,
@@ -176,7 +176,7 @@ private data class PhoneStatus(
 )
 
 @Composable
-private fun rememberStatus() = LocalContext.current.let { ctx ->
+internal fun rememberStatus() = LocalContext.current.let { ctx ->
     produceState(initialValue = readStatus(ctx)) {
         while (true) {
             value = readStatus(ctx)
