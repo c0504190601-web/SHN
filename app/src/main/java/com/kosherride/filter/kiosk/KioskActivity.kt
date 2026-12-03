@@ -52,6 +52,7 @@ class KioskActivity : ComponentActivity() {
 
     private val controller by lazy { KioskController(this) }
     private val store by lazy { MenuStore(this) }
+    private val settings by lazy { Pro30SettingsModel(this) }
     private var selected by mutableIntStateOf(0)
     private val typed = StringBuilder()
     private var lastKeyAt = 0L
@@ -63,12 +64,14 @@ class KioskActivity : ComponentActivity() {
         // בקיוסק פעיל כפתור "חזרה" לא סוגר את מסך הבית
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!controller.isEnabled()) finish()
+                if (settings.visible) settings.onKey(KeyEvent.KEYCODE_BACK)
+                else if (!controller.isEnabled()) finish()
             }
         })
         setContent {
             KosherRideTheme {
-                Pro30Menu(
+                if (settings.visible) Pro30Settings(settings, Modifier.fillMaxSize())
+                else Pro30Menu(
                     selected = selected,
                     onSlot = ::open,
                     onLeftKey = { open(selected) },
@@ -124,6 +127,7 @@ class KioskActivity : ComponentActivity() {
 
     /** שליטה במקשים (חיצים, OK, מקשים רכים) למכשירים עם מקלדת או שלט. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (settings.visible) return settings.onKey(keyCode)
         // קוד יציאה מוסתר: מקלידים #456* על מקלדת המכשיר, בלי צורך באפליקציית טלפון
         val ch = when (keyCode) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
@@ -163,7 +167,10 @@ class KioskActivity : ComponentActivity() {
         selected = index
         val pkg = store.packageFor(MenuStore.SLOTS[index])
         // בלי הודעות: שלא יהיה אפשר להבחין שזה לא מסך הבית המקורי
-        if (pkg == null) return
+        if (pkg == null) {
+            if (MenuStore.SLOTS[index].id == "settings") settings.open()
+            return
+        }
         val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
         runCatching { startActivity(intent) }
     }

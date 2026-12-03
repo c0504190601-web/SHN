@@ -91,6 +91,7 @@ fun KioskMenuCard() {
                 Column(Modifier.weight(1f)) {
                     Text(slot.title, color = TextPrimary, fontSize = 14.sp)
                     val (text, color) = when {
+                        pkg == null && slot.id == "settings" -> "הגדרות מובנות (בסגנון פרו 30)" to NeonCyan
                         pkg == null -> "לא הוגדר" to TextMuted
                         app != null -> "פותח: ${app.label}" to NeonCyan
                         apps == null -> "טוען..." to TextMuted
