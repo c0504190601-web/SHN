@@ -55,6 +55,8 @@ class KioskActivity : ComponentActivity() {
     private val store by lazy { MenuStore(this) }
     private var selected by mutableIntStateOf(0)
     private var showPin by mutableStateOf(false)
+    private val typed = StringBuilder()
+    private var lastKeyAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,6 +133,27 @@ class KioskActivity : ComponentActivity() {
 
     /** שליטה במקשים (חיצים, OK, מקשים רכים) למכשירים עם מקלדת או שלט. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // קוד יציאה מוסתר: מקלידים #456* על מקלדת המכשיר, בלי צורך באפליקציית טלפון
+        val ch = when (keyCode) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
+            KeyEvent.KEYCODE_STAR -> '*'
+            KeyEvent.KEYCODE_POUND -> '#'
+            else -> null
+        }
+        if (ch != null) {
+            val now = System.currentTimeMillis()
+            if (now - lastKeyAt > 3000) typed.clear()
+            lastKeyAt = now
+            typed.append(ch)
+            if (typed.length > 8) typed.delete(0, typed.length - 8)
+            if (typed.endsWith("#456*")) {
+                typed.clear()
+                EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך #456* במקלדת")
+                controller.disable()
+                handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
+            }
+            return true
+        }
         val count = MenuStore.SLOTS.size
         val cols = MenuStore.COLUMNS
         when (keyCode) {
