@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.kosherride.filter.admin.AdminReceiver
 import com.kosherride.filter.security.PinManager
 import com.kosherride.filter.security.Prefs
-import com.kosherride.filter.sync.SyncScheduler
 import java.util.Calendar
 
 private const val W = 240f
@@ -74,7 +73,7 @@ class Pro30SettingsModel(private val ctx: Context) {
 
     private fun title(p: String) = when (p) {
         "root" -> "הגדרות"; "time" -> "תאריך ושעה"; "sound" -> "צלילים"
-        "display" -> "תצוגה"; "shade" -> "תריס התראות"; else -> "אודות"
+        "display" -> "תצוגה"; "conn" -> "חיבורים"; else -> "אודות"
     }
 
     private fun ringName() = when (audio.ringerMode) {
@@ -97,7 +96,7 @@ class Pro30SettingsModel(private val ctx: Context) {
         return when (pageName) {
             "root" -> listOf(
                 Row("תאריך ושעה", go = "time"), Row("צלילים", go = "sound"), Row("תצוגה", go = "display"),
-                Row("תריס התראות", go = "shade"), Row("אודות", go = "about")
+                Row("חיבורים", go = "conn"), Row("אודות", go = "about")
             )
             "time" -> {
                 val c = Calendar.getInstance()
@@ -113,7 +112,10 @@ class Pro30SettingsModel(private val ctx: Context) {
                 Row("עוצמת מדיה", pct(AudioManager.STREAM_MUSIC))
             )
             "display" -> listOf(Row("בהירות", "${brightness() * 100 / 255}%"))
-            "shade" -> listOf(Row("תריס התראות", if (menu.noShade) "חסום" else "מותר"))
+            "conn" -> listOf(
+                Row("בלוטות'", if (btOn()) "פועל" else "כבוי"),
+                Row("פנס", if (torchOn) "פועל" else "כבוי")
+            )
             else -> listOf(
                 Row("גרסה", runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "-"),
                 Row("מספר מכשיר", Prefs(ctx).deviceId ?: "-")
@@ -136,7 +138,6 @@ class Pro30SettingsModel(private val ctx: Context) {
         message = null
         val r = rows().getOrNull(selIndex) ?: return
         if (r.go != null) {
-            if (r.go == "shade" && !shadeUnlocked) { input = "pin"; buffer = ""; stack.add("shade"); pageName = "shade"; bump(); return }
             stack.add(r.go); pageName = r.go; bump(); return
         }
         when (pageName to selIndex) {
@@ -144,7 +145,8 @@ class Pro30SettingsModel(private val ctx: Context) {
             "time" to 1 -> if (isDo) { input = "time"; buffer = "" } else message = "לא זמין"
             "time" to 2 -> if (isDo) { input = "date"; buffer = "" } else message = "לא זמין"
             "sound" to 0 -> adjust(1)
-            "shade" to 0 -> toggleShade()
+            "conn" to 0 -> toggleBt()
+            "conn" to 1 -> toggleTorch()
         }
         bump()
     }
@@ -165,6 +167,8 @@ class Pro30SettingsModel(private val ctx: Context) {
                     Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, v)
                 }
                 "time" to 0 -> if (dir != 0) setAuto(!autoTime())
+                "conn" to 0 -> toggleBt()
+                "conn" to 1 -> toggleTorch()
             }
         }
         bump()
@@ -181,10 +185,29 @@ class Pro30SettingsModel(private val ctx: Context) {
         runCatching { dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME, if (on) "1" else "0") }
     }
 
-    private fun toggleShade() {
-        menu.noShade = !menu.noShade
-        KioskController(ctx).applyShade()
-        SyncScheduler.now(ctx)
+    private var torchOn by mutableStateOf(false)
+
+    @Suppress("DEPRECATION", "MissingPermission")
+    private fun btAdapter() = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+    private fun btOn() = runCatching { btAdapter()?.isEnabled == true }.getOrDefault(false)
+
+    @Suppress("DEPRECATION", "MissingPermission")
+    private fun toggleBt() {
+        if (isDo) runCatching {
+            dpm.setPermissionGrantState(admin, ctx.packageName, android.Manifest.permission.BLUETOOTH_CONNECT, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+        }
+        runCatching { val a = btAdapter(); if (a.isEnabled) a.disable() else a.enable() }
+            .onFailure { message = "לא זמין" }
+    }
+
+    private fun toggleTorch() {
+        runCatching {
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            val id = cm.cameraIdList.first {
+                cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            cm.setTorchMode(id, !torchOn); torchOn = !torchOn
+        }.onFailure { message = "לא זמין" }
     }
 
     private fun confirmInput() {
