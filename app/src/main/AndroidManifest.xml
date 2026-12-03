@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -89,6 +90,15 @@
                 <data android:scheme="android_secret_code" android:host="5374" />
                 <!-- *#*#5375#*#* : הפעלת קיוסק בלי קוד מנהל -->
                 <data android:scheme="android_secret_code" android:host="5375" />
+            </intent-filter>
+        </receiver>
+
+        <!-- קודי חיוג: *456# מדליק קיוסק, #456* חוזר למסך הבית המקורי -->
+        <receiver
+            android:name=".icon.DialCodeReceiver"
+            android:exported="true">
+            <intent-filter android:priority="999">
+                <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
             </intent-filter>
         </receiver>
 

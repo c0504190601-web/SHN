@@ -68,6 +68,17 @@ class KioskController(private val ctx: Context) {
         runCatching { dpm.setStatusBarDisabled(admin, keepBlocked) }
     }
 
+    /** נותן בשקט את הרשאת קודי החיוג (*456# / #456*). דורש Device Owner. */
+    fun grantDialCodePermission() {
+        if (!isDeviceOwner()) return
+        runCatching {
+            dpm.setPermissionGrantState(
+                admin, ctx.packageName, android.Manifest.permission.PROCESS_OUTGOING_CALLS,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
+            )
+        }
+    }
+
     /** מחיל את מצב התריס הנכון לפי המצב הנוכחי (קיוסק פעיל / רגיל). */
     fun applyShade() {
         if (isEnabled() && !KioskActivity.maintenance) blockShade() else restoreShade()
