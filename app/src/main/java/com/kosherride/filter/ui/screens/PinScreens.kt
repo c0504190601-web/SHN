@@ -107,5 +107,18 @@ fun PinEntryScreen(pm: PinManager, onSuccess: () -> Unit) {
             },
             modifier = Modifier.padding(top = 12.dp)
         ) { Text("כניסה") }
+        // הפעלת קיוסק בלי קוד (הכיבוי והגדרות נשארים מוגנים)
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val kiosk = remember { com.kosherride.filter.kiosk.KioskController(ctx) }
+        if (!kiosk.isEnabled()) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    kiosk.enable()
+                    kiosk.openKiosk()
+                    (ctx as? android.app.Activity)?.finish()
+                },
+                modifier = Modifier.padding(top = 12.dp)
+            ) { Text("הפעל קיוסק (בלי קוד)") }
+        }
     }
 }
