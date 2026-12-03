@@ -58,23 +58,27 @@ class KioskActivity : ComponentActivity() {
     private var dialing by mutableStateOf(false)
 
     /** מוסיף תו לחייגן; הקלדת #456* מכבה את הקיוסק ויוצאת למסך הבית המקורי. */
-    private fun dialAppend(c: Char) {
+    private fun dialAppend(c: Char, fromVolume: Boolean = false) {
         dial.value = (dial.value + c).takeLast(20)
+        origin.append(if (fromVolume) 'v' else 'k')
+        if (origin.length > 20) origin.delete(0, origin.length - 20)
         dialing = true
-        if (dial.value.endsWith("#456*")) {
-            dial.value = ""; dialing = false
+        val d = dial.value
+        // בטלפונים שבהם * ו-# שולחים מקשי עוצמה לא ידוע איזה מקש הוא איזה, לכן שני הסדרים תקפים רק כשהם ממקשי עוצמה
+        val volBoth = origin.length >= 5 && origin[origin.length - 1] == 'v' && origin[origin.length - 5] == 'v' &&
+            d.length >= 5 && d.substring(d.length - 4, d.length - 1) == "456" && d.last() != d[d.length - 5]
+        if (d.endsWith("#456*") || volBoth && (d.endsWith("*456#"))) {
+            dial.value = ""; origin.setLength(0); dialing = false
             EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך #456* בחייגן")
             controller.disable()
             handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
-        } else if (dial.value.endsWith("*456#")) {
-            dial.value = ""; dialing = false
         }
     }
 
     private fun call() {
         val n = dial.value
         if (n.isEmpty()) return
-        dial.value = ""; dialing = false
+        dial.value = ""; origin.setLength(0); dialing = false
         runCatching {
             val tm = getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager
             tm.placeCall(android.net.Uri.fromParts("tel", n, null), null)
@@ -151,24 +155,57 @@ class KioskActivity : ComponentActivity() {
         }
     }
 
-    /** שליטה במקשים (חיצים, OK, מקשים רכים) למכשירים עם מקלדת או שלט. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (settings.visible) return settings.onKey(keyCode)
-        // ספרה/‏*/‏# (גם ממקלדת מלאה) פותחת את החייגן המובנה, בדיוק כמו בטלפון רגיל
+    private val consumedUp = HashSet<Int>()
+    /** מקור כל תו בחייגן: 'v' = הגיע ממקש עוצמה (במכשירים שבהם * ו-# שולחים מקשי עוצמה). */
+    private val origin = StringBuilder()
+
+    /**
+     * המקשים נתפסים כאן, לפני שה-Compose מקבל אותם. אחרת Compose משתמש בחצים וב-OK לניווט פוקוס
+     * פנימי ולפעמים בולע אותם, וזה מה שגרם ללחיצות שלא עובדות.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (consumedUp.remove(code)) return true
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && handleKey(code, event)) {
+            consumedUp.add(code)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) return false   // "חזרה" מטופל ב-callback
+        if (settings.visible) {
+            // במסך ההגדרות מקשי העוצמה משמשים כ-* ו-# רק להקלדה; כאן הם פשוט נבלעים
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true
+            return settings.onKey(keyCode)
+        }
+        // ספרה/‏*/‏# פותחת את החייגן המובנה, כמו בטלפון רגיל
         val uni = event.unicodeChar
+        var fromVolume = false
         val ch = when {
+            keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> { fromVolume = true; '*' }
+            keyCode == KeyEvent.KEYCODE_VOLUME_UP -> { fromVolume = true; '#' }
             keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 && uni == 0 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
-            keyCode == KeyEvent.KEYCODE_STAR -> '*'
+            keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
+            keyCode == KeyEvent.KEYCODE_STAR || keyCode == KeyEvent.KEYCODE_NUMPAD_MULTIPLY -> '*'
             keyCode == KeyEvent.KEYCODE_POUND -> '#'
             uni != 0 && uni.toChar() in "0123456789*#+" -> uni.toChar()
             else -> null
         }
-        if (ch != null) { dialAppend(ch); return true }
+        if (ch != null) {
+            if (event.repeatCount == 0) dialAppend(ch, fromVolume)
+            return true
+        }
         if (dialing) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_DEL -> { dial.value = dial.value.dropLast(1); if (dial.value.isEmpty()) dialing = false }
-                KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT -> call()
-                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { dial.value = ""; dialing = false }
+            if (event.repeatCount == 0) when (keyCode) {
+                KeyEvent.KEYCODE_DEL -> { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
+                KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SOFT_LEFT -> call()
+                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE -> { dial.value = ""; origin.setLength(0); dialing = false }
             }
             return true
         }
@@ -179,9 +216,10 @@ class KioskActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_RIGHT -> selected = (selected + 1) % count
             KeyEvent.KEYCODE_DPAD_UP -> selected = (selected - cols + count) % count
             KeyEvent.KEYCODE_DPAD_DOWN -> selected = (selected + cols) % count
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT ->
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_SOFT_LEFT ->
                 if (event.repeatCount == 0) open(selected)
-            else -> return super.onKeyDown(keyCode, event)
+            else -> return false
         }
         return true
     }

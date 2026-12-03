@@ -14,8 +14,8 @@ android {
         applicationId 'com.kosherride.filter'
         minSdk 26
         targetSdk 35
-        versionCode 25
-        versionName '3.16'
+        versionCode 26
+        versionName '3.17'
         vectorDrawables { useSupportLibrary true }
     }
 
@@ -33,6 +33,13 @@ android {
     }
 
     signingConfigs {
+        // מפתח חתימה קבוע (בתוך הריפו): כל גרסה חתומה באותו מפתח, כך שאפשר לעדכן עם adb install -r
+        persistent {
+            storeFile file("${rootProject.projectDir}/signing/kdroid.keystore")
+            storePassword 'kdroid-sign-2026'
+            keyAlias 'kdroid'
+            keyPassword 'kdroid-sign-2026'
+        }
         if (hasReleaseKeystore) {
             release {
                 storeFile file(System.getenv('KEYSTORE_PATH'))
@@ -45,7 +52,7 @@ android {
 
     buildTypes {
         debug {
-            // נבנה כ-debug ב-CI; חתימת debug אוטומטית
+            signingConfig signingConfigs.persistent
         }
         release {
             minifyEnabled false
