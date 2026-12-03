@@ -3,6 +3,7 @@ package com.kosherride.filter.kiosk
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -45,6 +46,8 @@ import com.kosherride.filter.ui.theme.TextPrimary
 class KioskActivity : ComponentActivity() {
 
     companion object {
+        /** נשלח מקוד החייגן: יוצא מהקיוסק וחוזר למסך הבית המקורי. */
+        const val ACTION_EXIT = "com.kosherride.filter.EXIT_KIOSK"
         @Volatile var maintenance: Boolean = false
     }
 
@@ -55,6 +58,7 @@ class KioskActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (handleExit(intent)) return
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // בקיוסק פעיל כפתור "חזרה" לא סוגר את מסך הבית
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -81,12 +85,39 @@ class KioskActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleExit(intent)
+    }
+
+    /** יציאה מהקיוסק (קוד חייגן): שחרור הנעילה וחזרה ל-Launcher המקורי. */
+    private fun handleExit(intent: Intent?): Boolean {
+        if (intent?.action != ACTION_EXIT) return false
+        maintenance = false
+        runCatching { stopLockTask() }
+        controller.applyShade()
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+        return true
+    }
+
     override fun onResume() {
         super.onResume()
         if (controller.isEnabled() && controller.isDeviceOwner() && !maintenance) {
             controller.refreshLockTaskPackages()
             runCatching { startLockTask() }
+        } else if (!controller.isEnabled()) {
+            // הקיוסק כובה (למשל מהאתר) בזמן שהמסך פתוח
+            runCatching { stopLockTask() }
+            finish()
         }
+    }
+
+    /** כשהמגע כבוי במסך התפריט, נגיעות נבלעות (חוץ מחלון הקוד). */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!store.touchEnabled && !showPin) return true
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

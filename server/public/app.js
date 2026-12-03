@@ -439,7 +439,13 @@ function menuCard() {
       : `<span class="muted" style="color:var(--amber)">האפליקציה אינה זמינה (${esc(pkg)})</span>`;
     return `<div class="row clickrow menu-row" onclick="openPicker(${i})"><img src="${s.sel}" alt=""><div><div>${s.title}</div>${text}</div></div>`;
   }).join('');
+  const opt = (key, title, onSub, offSub) => {
+    const on = POL.kiosk[key] !== false;
+    return toggleRow(title, on ? onSub : offSub, on, `kioskOpt('${key}')`);
+  };
   return `<div class="card"><h3>תפריט הקיוסק</h3>
+    ${opt('touch', 'מגע במסך התפריט', 'פעיל — אפשר ללחוץ על האייקונים', 'כבוי — רק מקשים (בטל רק אם יש למכשיר מקשים)')}
+    ${opt('noShade', 'בלי תריס התראות', 'חסום תמיד, גם מחוץ לקיוסק', 'התריס חוזר מחוץ לקיוסק')}
     <div class="muted">לחץ על אייקון (בתמונה או ברשימה) ובחר מה ייפתח ממנו.</div>
     <div class="menu-screen" style="background-image:url('${MENU_BG}')">
       <div class="menu-title">${MENU_SLOTS[MENU_SEL].title}</div>${icons}</div>
@@ -488,6 +494,8 @@ function pickApp(i) {
   changed();
   renderTab();
 }
+
+function kioskOpt(key) { POL.kiosk[key] = POL.kiosk[key] === false; changed(); renderTab(); }
 
 function closePicker() { document.getElementById('picker')?.remove(); }
 

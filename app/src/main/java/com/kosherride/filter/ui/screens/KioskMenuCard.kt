@@ -63,6 +63,14 @@ fun KioskMenuCard() {
     }
 
     KCard("תפריט הקיוסק") {
+        var touch by remember { mutableStateOf(store.touchEnabled) }
+        var noShade by remember { mutableStateOf(store.noShade) }
+        OptionRow("מגע במסך התפריט", if (touch) "פעיל — אפשר ללחוץ על האייקונים" else "כבוי — רק מקשים (בטל רק אם יש למכשיר מקשים)", touch) {
+            touch = it; store.touchEnabled = it; SyncScheduler.now(ctx)
+        }
+        OptionRow("בלי תריס התראות", if (noShade) "חסום תמיד, גם מחוץ לקיוסק" else "התריס חוזר מחוץ לקיוסק", noShade) {
+            noShade = it; store.noShade = it; KioskController(ctx).applyShade(); SyncScheduler.now(ctx)
+        }
         Text("הקש על אייקון (בתמונה או ברשימה) ובחר מה ייפתח ממנו.", color = TextMuted, fontSize = 12.sp)
         Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
             Pro30Menu(
@@ -107,6 +115,20 @@ fun KioskMenuCard() {
                 refresh++
             }
         )
+    }
+}
+
+@Composable
+private fun OptionRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 14.sp)
+            Text(sub, color = TextMuted, fontSize = 12.sp)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

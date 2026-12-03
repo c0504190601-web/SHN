@@ -38,6 +38,7 @@ object PolicyMapper {
         val menu = JSONObject()
         MenuStore.SLOTS.forEach { menu.put(it.id, menuStore.packageFor(it).orEmpty()) }
         val kiosk = JSONObject().put("enabled", prefs.kioskEnabled).put("menu", menu)
+            .put("touch", menuStore.touchEnabled).put("noShade", menuStore.noShade)
 
         val domains = JSONObject()
             .put("mode", ds.listMode.name)
@@ -115,6 +116,13 @@ object PolicyMapper {
         // קיוסק
         policy.optJSONObject("kiosk")?.let { k ->
             // קודם שיוך האייקונים, כדי שהפעלת הקיוסק תכלול את האפליקציות החדשות
+            val opts = MenuStore(ctx)
+            var shadeChanged = false
+            if (k.has("touch")) opts.touchEnabled = k.optBoolean("touch", true)
+            if (k.has("noShade") && k.optBoolean("noShade", true) != opts.noShade) {
+                opts.noShade = k.optBoolean("noShade", true); shadeChanged = true
+            }
+            if (shadeChanged) kiosk.applyShade()
             k.optJSONObject("menu")?.let { menu ->
                 val store = MenuStore(ctx)
                 var menuChanged = false

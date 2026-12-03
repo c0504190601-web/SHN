@@ -22,6 +22,16 @@ class MenuStore(ctx: Context) {
         sp.edit().apply { if (pkg == null) remove(slot.id) else putString(slot.id, pkg) }.apply()
     }
 
+    /** מגע במסך התפריט (ברירת מחדל: פעיל). כשכבוי — רק מקשים. */
+    var touchEnabled: Boolean
+        get() = sp.getBoolean("opt_touch", true)
+        set(v) { sp.edit().putBoolean("opt_touch", v).apply() }
+
+    /** תריס ההתראות חסום תמיד, גם מחוץ לקיוסק (ברירת מחדל: חסום). */
+    var noShade: Boolean
+        get() = sp.getBoolean("opt_noShade", true)
+        set(v) { sp.edit().putBoolean("opt_noShade", v).apply() }
+
     fun assignedPackages(): Set<String> = SLOTS.mapNotNull { packageFor(it) }.toSet()
 
     companion object {

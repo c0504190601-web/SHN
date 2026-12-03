@@ -38,6 +38,7 @@ class BootReceiver : BroadcastReceiver() {
 
         // קיוסק: רענון רשימת האפליקציות המותרות. אם האפליקציה היא HOME, המערכת תפתח אותה לבד.
         val kiosk = KioskController(context)
+        runCatching { kiosk.applyShade() }
         if (prefs.kioskEnabled) {
             kiosk.refreshLockTaskPackages()
             runCatching { kiosk.openKiosk() }

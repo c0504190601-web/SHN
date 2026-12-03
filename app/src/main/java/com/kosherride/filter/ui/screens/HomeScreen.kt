@@ -798,7 +798,7 @@ private fun RestrictionsTab() {
             Text("פתח קיוסק עכשיו")
         }
         Text(
-            "יציאה: לחיצה ארוכה על החץ בפינה הימנית התחתונה של התפריט + קוד מנהל. הפעלה אוטומטית לאחר אתחול.",
+            "יציאה: חיוג *#*#5374#*#* (חוזר למסך הבית המקורי, והקיוסק מכובה) או לחיצה ארוכה על החץ בפינה הימנית התחתונה + קוד מנהל. הפעלה אוטומטית לאחר אתחול.",
             color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
         )
         kmsg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }

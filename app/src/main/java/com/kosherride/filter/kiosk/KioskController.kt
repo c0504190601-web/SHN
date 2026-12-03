@@ -64,8 +64,13 @@ class KioskController(private val ctx: Context) {
     fun restoreShade() {
         if (!isDeviceOwner()) return
         val rm = RestrictionsManager(ctx)
-        val keepBlocked = rm.byId("statusbar")?.let { rm.isApplied(it) } ?: false
+        val keepBlocked = MenuStore(ctx).noShade || (rm.byId("statusbar")?.let { rm.isApplied(it) } ?: false)
         runCatching { dpm.setStatusBarDisabled(admin, keepBlocked) }
+    }
+
+    /** מחיל את מצב התריס הנכון לפי המצב הנוכחי (קיוסק פעיל / רגיל). */
+    fun applyShade() {
+        if (isEnabled() && !KioskActivity.maintenance) blockShade() else restoreShade()
     }
 
     fun enable(): String {

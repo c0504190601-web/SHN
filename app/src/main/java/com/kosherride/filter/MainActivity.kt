@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
         com.kosherride.filter.sync.SyncScheduler.now(this)
         com.kosherride.filter.firewall.FirewallController(this).fixLockdown()
         com.kosherride.filter.watermark.WatermarkController.sync(this)
+        com.kosherride.filter.kiosk.KioskController(this).applyShade()
 
         // סדר פתיחה: קודם Device Owner, ורק אז קוד.
         fun initialPhase(): Phase = when {
