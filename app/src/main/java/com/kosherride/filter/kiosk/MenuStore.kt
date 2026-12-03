@@ -31,7 +31,7 @@ class MenuStore(ctx: Context) {
             MenuSlot("contacts", "אנשי קשר", R.drawable.p30_contacts, R.drawable.p30_contacts_sel),
             MenuSlot("calls", "יומן שיחות", R.drawable.p30_calls, R.drawable.p30_calls_sel),
             MenuSlot("settings", "הגדרות", R.drawable.p30_settings, R.drawable.p30_settings_sel),
-            MenuSlot("media", "מולטימדיה", R.drawable.p30_media, R.drawable.p30_media_sel),
+            MenuSlot("media", "נגן מוזיקה", R.drawable.p30_media, R.drawable.p30_media_sel),
             MenuSlot("clock", "שעון מעורר", R.drawable.p30_clock, R.drawable.p30_clock_sel),
             MenuSlot("calculator", "מחשבון", R.drawable.p30_calculator, R.drawable.p30_calculator_sel),
             MenuSlot("tasks", "משימות", R.drawable.p30_tasks, R.drawable.p30_tasks_sel),
