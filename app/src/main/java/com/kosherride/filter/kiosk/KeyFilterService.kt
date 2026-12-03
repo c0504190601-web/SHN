@@ -15,8 +15,14 @@ class KeyFilterService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        val special = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            code == KeyEvent.KEYCODE_STAR || code == KeyEvent.KEYCODE_POUND
+        if (!special) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            com.kosherride.filter.log.EventLog.info(this, "Key", "שירות מקשים: ${KeyEvent.keyCodeToString(code)} scan=${event.scanCode} קיוסק פתוח=${KioskActivity.current != null}")
+        }
         val kiosk = KioskActivity.current ?: return false
+        // גם * ו-# עצמם נבלעים כאן: בחלק מהקושחות המערכת משנה עוצמה כשהם נלחצים
         if (event.action == KeyEvent.ACTION_DOWN) kiosk.injectKey(code, event)
         return true
     }
