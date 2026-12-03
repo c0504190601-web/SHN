@@ -47,6 +47,8 @@ class KioskActivity : ComponentActivity() {
     companion object {
         /** נשלח מקוד החייגן: יוצא מהקיוסק וחוזר למסך הבית המקורי. */
         const val ACTION_EXIT = "com.kosherride.filter.EXIT_KIOSK"
+        /** הקוד היחיד לכניסה לניהול: *456456# */
+        const val ADMIN_CODE = "*456456#"
         @Volatile var maintenance: Boolean = false
         /** מסך הקיוסק כשהוא בחזית (לשירות סינון המקשים). */
         @Volatile var current: KioskActivity? = null
@@ -66,14 +68,11 @@ class KioskActivity : ComponentActivity() {
         if (origin.length > 20) origin.delete(0, origin.length - 20)
         dialing = true
         val d = dial.value
-        // בטלפונים שבהם * ו-# שולחים מקשי עוצמה לא ידוע איזה מקש הוא איזה, לכן שני הסדרים תקפים רק כשהם ממקשי עוצמה
-        val volBoth = origin.length >= 5 && origin[origin.length - 1] == 'v' && origin[origin.length - 5] == 'v' &&
-            d.length >= 5 && d.substring(d.length - 4, d.length - 1) == "456" && d.last() != d[d.length - 5]
-        if (d.endsWith("#456*") || volBoth && (d.endsWith("*456#"))) {
+        // הקוד היחיד: *456456# פותח את אפליקציית הסינון (בקשת קוד מנהל), ומשם מגדירים הכל
+        if (d.endsWith(ADMIN_CODE)) {
             dial.value = ""; origin.setLength(0); dialing = false
-            EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך #456* בחייגן")
-            controller.disable()
-            handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
+            EventLog.info(this, "Kiosk", "פתיחת אפליקציית הסינון דרך קוד החייגן")
+            runCatching { startActivity(Intent(this, MainActivity::class.java)) }
         }
     }
 
