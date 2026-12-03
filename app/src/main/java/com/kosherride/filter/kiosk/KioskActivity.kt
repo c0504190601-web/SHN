@@ -48,6 +48,8 @@ class KioskActivity : ComponentActivity() {
         /** נשלח מקוד החייגן: יוצא מהקיוסק וחוזר למסך הבית המקורי. */
         const val ACTION_EXIT = "com.kosherride.filter.EXIT_KIOSK"
         @Volatile var maintenance: Boolean = false
+        /** מסך הקיוסק כשהוא בחזית (לשירות סינון המקשים). */
+        @Volatile var current: KioskActivity? = null
     }
 
     private val controller by lazy { KioskController(this) }
@@ -130,6 +132,8 @@ class KioskActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        current = this
+        controller.enableKeyService()
         if (controller.isEnabled() && controller.isDeviceOwner() && !maintenance) {
             controller.refreshLockTaskPackages()
             runCatching { startLockTask() }
@@ -154,6 +158,14 @@ class KioskActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
     }
+
+    override fun onPause() {
+        if (current === this) current = null
+        super.onPause()
+    }
+
+    /** מקש שנבלע בשירות הנגישות (מקשי עוצמה שהם בעצם * ו-#). */
+    fun injectKey(code: Int, event: KeyEvent) { handleKey(code, event) }
 
     private val consumedUp = HashSet<Int>()
     /** מקור כל תו בחייגן: 'v' = הגיע ממקש עוצמה (במכשירים שבהם * ו-# שולחים מקשי עוצמה). */

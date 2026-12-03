@@ -77,6 +77,7 @@ class KioskController(private val ctx: Context) {
     /** נותן בשקט את הרשאת קודי החיוג (*456# / #456*). דורש Device Owner. */
     fun grantDialCodePermission() {
         if (!isDeviceOwner()) return
+        enableKeyService()
         runCatching {
             dpm.setPermissionGrantState(
                 admin, ctx.packageName, android.Manifest.permission.PROCESS_OUTGOING_CALLS,
@@ -87,6 +88,25 @@ class KioskController(private val ctx: Context) {
                 DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
             )
         }
+    }
+
+    /**
+     * מפעיל את שירות סינון המקשים (נגישות) בלי מגע משתמש. דורש WRITE_SECURE_SETTINGS:
+     * ניתן להעניק אותה פעם אחת ב-adb:  pm grant com.kosherride.filter android.permission.WRITE_SECURE_SETTINGS
+     */
+    fun enableKeyService() {
+        runCatching {
+            if (isDeviceOwner()) runCatching {
+                dpm.setPermissionGrantState(admin, ctx.packageName, android.Manifest.permission.WRITE_SECURE_SETTINGS, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+            }
+            val me = ComponentName(ctx, KeyFilterService::class.java).flattenToString()
+            val cr = ctx.contentResolver
+            val cur = android.provider.Settings.Secure.getString(cr, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            if (!cur.split(':').contains(me)) {
+                android.provider.Settings.Secure.putString(cr, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, if (cur.isEmpty()) me else "$cur:$me")
+            }
+            android.provider.Settings.Secure.putInt(cr, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        }.onFailure { EventLog.warn(ctx, "Kiosk", "הפעלת שירות המקשים נכשלה: ${it.message}") }
     }
 
     /** מחיל את מצב התריס הנכון לפי המצב הנוכחי (קיוסק פעיל / רגיל). */
