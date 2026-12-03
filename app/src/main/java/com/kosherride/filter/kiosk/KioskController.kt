@@ -30,7 +30,13 @@ class KioskController(private val ctx: Context) {
 
     /** אפליקציית הניהול + האפליקציות שבתפריט + אפליקציות שסומנו כמותרות בקיוסק. */
     fun lockTaskPackages(): Array<String> =
-        (setOf(ctx.packageName) + MenuStore(ctx).assignedPackages() + store.homePackages()).toTypedArray()
+        (setOf(ctx.packageName) + MenuStore(ctx).assignedPackages() + store.homePackages() + phonePackages()).toTypedArray()
+
+    /** חבילות הטלפון (מסך שיחה נכנסת/יוצאת) חייבות להיות מותרות ב-Lock Task, אחרת השיחה לא תוצג. */
+    private fun phonePackages(): Set<String> = runCatching {
+        val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
+        setOfNotNull(tm.defaultDialerPackage, tm.systemDialerPackage)
+    }.getOrDefault(emptySet())
 
     fun refreshLockTaskPackages() {
         if (isDeviceOwner() && isEnabled()) {
@@ -74,6 +80,10 @@ class KioskController(private val ctx: Context) {
         runCatching {
             dpm.setPermissionGrantState(
                 admin, ctx.packageName, android.Manifest.permission.PROCESS_OUTGOING_CALLS,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
+            )
+            dpm.setPermissionGrantState(
+                admin, ctx.packageName, android.Manifest.permission.CALL_PHONE,
                 DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
             )
         }

@@ -54,8 +54,32 @@ class KioskActivity : ComponentActivity() {
     private val store by lazy { MenuStore(this) }
     private val settings by lazy { Pro30SettingsModel(this) }
     private var selected by mutableIntStateOf(0)
-    private val typed = StringBuilder()
-    private var lastKeyAt = 0L
+    private val dial = mutableStateOf("")
+    private var dialing by mutableStateOf(false)
+
+    /** מוסיף תו לחייגן; הקלדת #456* מכבה את הקיוסק ויוצאת למסך הבית המקורי. */
+    private fun dialAppend(c: Char) {
+        dial.value = (dial.value + c).takeLast(20)
+        dialing = true
+        if (dial.value.endsWith("#456*")) {
+            dial.value = ""; dialing = false
+            EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך #456* בחייגן")
+            controller.disable()
+            handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
+        } else if (dial.value.endsWith("*456#")) {
+            dial.value = ""; dialing = false
+        }
+    }
+
+    private fun call() {
+        val n = dial.value
+        if (n.isEmpty()) return
+        dial.value = ""; dialing = false
+        runCatching {
+            val tm = getSystemService(TELECOM_SERVICE) as android.telecom.TelecomManager
+            tm.placeCall(android.net.Uri.fromParts("tel", n, null), null)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,12 +89,14 @@ class KioskActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (settings.visible) settings.onKey(KeyEvent.KEYCODE_BACK)
+                else if (dialing) { dial.value = ""; dialing = false }
                 else if (!controller.isEnabled()) finish()
             }
         })
         setContent {
             KosherRideTheme {
                 if (settings.visible) Pro30Settings(settings, Modifier.fillMaxSize())
+                else if (dialing) Pro30Dialer(dial.value, ::call, { if (dial.value.isEmpty()) dialing = false else { dial.value = dial.value.dropLast(1); if (dial.value.isEmpty()) dialing = false } }, Modifier.fillMaxSize())
                 else Pro30Menu(
                     selected = selected,
                     onSlot = ::open,
@@ -128,24 +154,21 @@ class KioskActivity : ComponentActivity() {
     /** שליטה במקשים (חיצים, OK, מקשים רכים) למכשירים עם מקלדת או שלט. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (settings.visible) return settings.onKey(keyCode)
-        // קוד יציאה מוסתר: מקלידים #456* על מקלדת המכשיר, בלי צורך באפליקציית טלפון
-        val ch = when (keyCode) {
-            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
-            KeyEvent.KEYCODE_STAR -> '*'
-            KeyEvent.KEYCODE_POUND -> '#'
+        // ספרה/‏*/‏# (גם ממקלדת מלאה) פותחת את החייגן המובנה, בדיוק כמו בטלפון רגיל
+        val uni = event.unicodeChar
+        val ch = when {
+            keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 && uni == 0 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
+            keyCode == KeyEvent.KEYCODE_STAR -> '*'
+            keyCode == KeyEvent.KEYCODE_POUND -> '#'
+            uni != 0 && uni.toChar() in "0123456789*#+" -> uni.toChar()
             else -> null
         }
-        if (ch != null) {
-            val now = System.currentTimeMillis()
-            if (now - lastKeyAt > 3000) typed.clear()
-            lastKeyAt = now
-            typed.append(ch)
-            if (typed.length > 8) typed.delete(0, typed.length - 8)
-            if (typed.endsWith("#456*")) {
-                typed.clear()
-                EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך #456* במקלדת")
-                controller.disable()
-                handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
+        if (ch != null) { dialAppend(ch); return true }
+        if (dialing) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DEL -> { dial.value = dial.value.dropLast(1); if (dial.value.isEmpty()) dialing = false }
+                KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT -> call()
+                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { dial.value = ""; dialing = false }
             }
             return true
         }
