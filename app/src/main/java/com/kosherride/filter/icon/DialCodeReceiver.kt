@@ -23,8 +23,9 @@ class DialCodeReceiver : BroadcastReceiver() {
         val on = number == ON_CODE
         val off = number == OFF_CODE
         if (!on && !off) return
-        resultData = null // ביטול השיחה
         val kiosk = KioskController(context)
+        if (off && kiosk.isEnabled()) return // בקיוסק פעיל היציאה רק במקלדת בתוך התפריט
+        resultData = null // ביטול השיחה
         if (on) {
             EventLog.info(context, "DialCode", "הפעלת קיוסק דרך $ON_CODE")
             if (!kiosk.isEnabled()) kiosk.enable()

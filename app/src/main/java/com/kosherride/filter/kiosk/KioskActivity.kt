@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -54,7 +53,6 @@ class KioskActivity : ComponentActivity() {
     private val controller by lazy { KioskController(this) }
     private val store by lazy { MenuStore(this) }
     private var selected by mutableIntStateOf(0)
-    private var showPin by mutableStateOf(false)
     private val typed = StringBuilder()
     private var lastKeyAt = 0L
 
@@ -74,15 +72,8 @@ class KioskActivity : ComponentActivity() {
                     selected = selected,
                     onSlot = ::open,
                     onLeftKey = { open(selected) },
-                    onRightKeyLongPress = { showPin = true },
                     modifier = Modifier.fillMaxSize()
                 )
-                if (showPin) {
-                    MaintenancePinDialog(
-                        onDismiss = { showPin = false },
-                        onSuccess = { showPin = false; enterMaintenance() }
-                    )
-                }
             }
         }
     }
@@ -118,7 +109,7 @@ class KioskActivity : ComponentActivity() {
 
     /** כשהמגע כבוי במסך התפריט, נגיעות נבלעות (חוץ מחלון הקוד). */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!store.touchEnabled && !showPin) return true
+        if (!store.touchEnabled) return true
         return super.dispatchTouchEvent(ev)
     }
 
@@ -163,75 +154,17 @@ class KioskActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_DOWN -> selected = (selected + cols) % count
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT ->
                 if (event.repeatCount == 0) open(selected)
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SOFT_RIGHT -> event.startTracking()
             else -> return super.onKeyDown(keyCode, event)
         }
         return true
     }
 
-    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SOFT_RIGHT) {
-            showPin = true
-            return true
-        }
-        return super.onKeyLongPress(keyCode, event)
-    }
-
     private fun open(index: Int) {
         selected = index
         val pkg = store.packageFor(MenuStore.SLOTS[index])
-        if (pkg == null) {
-            toast("לא הוגדרה אפליקציה לאייקון הזה")
-            return
-        }
-        val intent = packageManager.getLaunchIntentForPackage(pkg)
-        if (intent == null || runCatching { startActivity(intent) }.isFailure) {
-            toast("לא ניתן לפתוח את האפליקציה")
-        }
+        // בלי הודעות: שלא יהיה אפשר להבחין שזה לא מסך הבית המקורי
+        if (pkg == null) return
+        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        runCatching { startActivity(intent) }
     }
-
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
-
-    private fun enterMaintenance() {
-        maintenance = true
-        runCatching { stopLockTask() }
-        controller.restoreShade()
-        EventLog.warn(this, "Kiosk", "כניסה למצב תחזוקה")
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
-
-@Composable
-private fun MaintenancePinDialog(onDismiss: () -> Unit, onSuccess: () -> Unit) {
-    val ctx = LocalContext.current
-    val pm = remember { PinManager(ctx) }
-    var pin by remember { mutableStateOf("") }
-    var err by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("מצב תחזוקה", color = NeonCyan) },
-        text = {
-            Column {
-                Text("הקלד קוד מנהל כדי לצאת זמנית מהקיוסק.", color = TextMuted, fontSize = 13.sp)
-                OutlinedTextField(
-                    value = pin, onValueChange = { pin = it.filter { c -> c.isDigit() } },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                err?.let { Text(it, color = TextPrimary, fontSize = 12.sp) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                when (pm.verify(pin)) {
-                    is PinManager.Result.Success -> onSuccess()
-                    is PinManager.Result.Locked -> err = "יותר מדי ניסיונות, המתן"
-                    else -> { err = "קוד שגוי"; pin = "" }
-                }
-            }) { Text("אישור") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול") } }
-    )
 }

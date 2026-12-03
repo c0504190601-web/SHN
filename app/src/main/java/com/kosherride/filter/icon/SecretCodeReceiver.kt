@@ -24,13 +24,8 @@ class SecretCodeReceiver : BroadcastReceiver() {
                 if (!kiosk.isEnabled()) kiosk.enable()
                 kiosk.openKiosk()
             } else if (kiosk.isEnabled()) {
-                // קיוסק פעיל: הקוד מכבה אותו וחוזר למסך הבית המקורי. משם פותחים את אפליקציית החסימה (קוד מנהל).
-                EventLog.info(context, "SecretCode", "יציאה מהקיוסק דרך קוד חייגן")
-                kiosk.disable()
-                context.startActivity(
-                    Intent(context, KioskActivity::class.java).setAction(KioskActivity.ACTION_EXIT)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                // קיוסק פעיל: אין יציאה דרך הקוד הזה (היציאה היחידה: #456* על מקלדת המכשיר)
+                return
             } else {
                 EventLog.info(context, "SecretCode", "כניסה דרך קוד חייגן")
                 context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
