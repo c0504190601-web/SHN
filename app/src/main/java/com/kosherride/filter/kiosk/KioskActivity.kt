@@ -165,6 +165,13 @@ class KioskActivity : ComponentActivity() {
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+        // אבחון: רושם ביומן האפליקציה כל מקש שאינו חץ/OK/ספרה, כדי לדעת מה * ו-# שולחים בפועל
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            code !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER &&
+            code !in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9
+        ) {
+            EventLog.info(this, "Key", "מקש ${KeyEvent.keyCodeToString(code)} scan=${event.scanCode} unicode=${event.unicodeChar} meta=${event.metaState} dev=${event.deviceId}")
+        }
         if (event.action == KeyEvent.ACTION_UP) {
             if (consumedUp.remove(code)) return true
             return super.dispatchKeyEvent(event)
