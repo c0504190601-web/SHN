@@ -48,7 +48,7 @@ private val TITLE = Color(0xFF004C9C)
 private val SELECT = Color(0xFF6BD2FF)
 private val SOFT = Color(0xFF5A595A)
 
-private data class Row(val title: String, val value: String? = null, val go: String? = null)
+internal data class Row(val title: String, val value: String? = null, val go: String? = null)
 
 /** מסך ההגדרות המובנה של הקיוסק, בסגנון רשימות הפרו 30 (נשלט במקשים ובמגע). */
 class Pro30SettingsModel(private val ctx: Context) {
