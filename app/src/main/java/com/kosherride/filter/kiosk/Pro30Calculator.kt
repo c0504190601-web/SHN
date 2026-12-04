@@ -114,7 +114,8 @@ class Pro30CalcModel {
 
     internal fun softLeft() { if (menu) runMenu() else { menuSel = 0; menu = true; tick++ } }
     internal fun tapMenu(i: Int) { menuSel = i; runMenu() }
-    internal fun back() { if (menu) { menu = false; tick++ } else visible = false }
+    internal fun canErase() = !menu && (error || (!fresh && cur != "0"))
+    internal fun back() { if (menu) { menu = false; tick++ } else if (canErase()) backspace() else visible = false }
 
     fun onKey(keyCode: Int, event: KeyEvent): Boolean {
         val first = event.repeatCount == 0
@@ -150,7 +151,7 @@ class Pro30CalcModel {
 @Composable
 fun Pro30Calculator(model: Pro30CalcModel, modifier: Modifier = Modifier) {
     model.tickRead()
-    P30Screen(modifier, null, if (model.isMenu()) "אישור" else "אפשרויות", "חזרה", model::softLeft, model::back, CALC_BG, SOFT_BLUE) { d ->
+    P30Screen(modifier, null, if (model.isMenu()) "אישור" else "אפשרויות", if (model.canErase()) "מחק" else "חזרה", model::softLeft, model::back, CALC_BG, SOFT_BLUE) { d ->
         // מסך התצוגה
         d.Fill(8f, 26f, 224f, 70f, DISPLAY_BG)
         d.T(model.pending(), 12f, 28f, 216f, 18f, 12f, TextAlign.Left, PMUTED)

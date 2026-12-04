@@ -283,8 +283,11 @@ class Pro30BluetoothModel(private val ctx: Context) {
         bump()
     }
 
+    internal fun softRight() = if (screen == BScreen.NAME && nameBuf.isNotEmpty()) "מחק" else "חזרה"
+
     internal fun back() {
         message = null
+        if (screen == BScreen.NAME && nameBuf.isNotEmpty()) { nameBuf = nameBuf.dropLast(1); bump(); return }
         when (screen) {
             BScreen.MAIN -> close()
             BScreen.SPEAKER, BScreen.PAIRED, BScreen.SETTINGS -> screen = BScreen.MAIN
@@ -345,7 +348,7 @@ class Pro30BluetoothModel(private val ctx: Context) {
 @Composable
 fun Pro30Bluetooth(model: Pro30BluetoothModel, modifier: Modifier = Modifier) {
     model.tickRead()
-    P30Screen(modifier, model.title(), model.softLeft(), "חזרה", model::softLeftAction, model::back) { d ->
+    P30Screen(modifier, model.title(), model.softLeft(), model.softRight(), model::softLeftAction, model::back) { d ->
         when {
             model.isMain() -> model.mainItems.forEachIndexed { i, text ->
                 val y = PLIST_Y + i * PROW_H

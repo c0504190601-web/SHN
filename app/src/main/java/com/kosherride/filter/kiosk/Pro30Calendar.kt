@@ -124,7 +124,9 @@ class Pro30CalendarModel(private val ctx: Context) {
         CalScreen.FORM -> "שמירה"
         else -> "אישור"
     }
-    internal fun softRight() = "חזרה"
+    private fun canErase() = (screen == CalScreen.FORM && when (fRow) { 0 -> fTitle.isNotEmpty(); 1 -> dateBuf.isNotEmpty(); 2 -> timeBuf.isNotEmpty(); else -> false }) ||
+        (screen == CalScreen.GOTO && gotoBuf.isNotEmpty())
+    internal fun softRight() = if (canErase()) "מחק" else "חזרה"
 
     internal fun subtitleDate(): String = if (hebrew) fmtDate(cursor) else hebFullFmt.format(toDate(cursor))
 
@@ -260,6 +262,7 @@ class Pro30CalendarModel(private val ctx: Context) {
 
     internal fun back() {
         message = null
+        if (canErase()) { erase(); bump(); return }
         when (screen) {
             CalScreen.ROOT -> visible = false
             CalScreen.MONTH -> screen = CalScreen.ROOT
@@ -270,6 +273,18 @@ class Pro30CalendarModel(private val ctx: Context) {
             CalScreen.CONFIRM -> screen = if (menuFromDay) CalScreen.DAY else CalScreen.MONTH
         }
         bump()
+    }
+
+    private fun erase() {
+        when (screen) {
+            CalScreen.FORM -> when (fRow) {
+                0 -> fTitle = fTitle.dropLast(1)
+                1 -> { dateBuf = dateBuf.dropLast(1); fDate = clampDate(dateBuf) }
+                2 -> { timeBuf = timeBuf.dropLast(1); val p = timeBuf.padStart(4, '0'); fH = p.substring(0, 2).toInt(); fM = p.substring(2, 4).toInt() }
+            }
+            CalScreen.GOTO -> gotoBuf = gotoBuf.dropLast(1)
+            else -> {}
+        }
     }
 
     internal fun tapRoot(i: Int) { rootSel = i; openRoot() }

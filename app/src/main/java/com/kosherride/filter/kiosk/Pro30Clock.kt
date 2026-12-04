@@ -81,7 +81,7 @@ class Pro30ClockModel(private val ctx: Context) {
         KScreen.STOPWATCH -> if (running) "עצור" else "התחל"
         else -> "אישור"
     }
-    internal fun softRight() = if (screen == KScreen.EDIT) "ביטול" else "חזרה"
+    internal fun softRight() = if (screen == KScreen.EDIT) (if (buf.isNotEmpty()) "מחק" else "ביטול") else "חזרה"
 
     fun open() { screen = KScreen.ROOT; rootSel = 0; alarms = AlarmStore.load(ctx); visible = true; bump() }
 
@@ -160,7 +160,7 @@ class Pro30ClockModel(private val ctx: Context) {
             KScreen.ROOT -> visible = false
             KScreen.ALARMS, KScreen.STOPWATCH -> screen = KScreen.ROOT
             KScreen.MENU -> screen = KScreen.ALARMS
-            KScreen.EDIT -> screen = KScreen.ALARMS
+            KScreen.EDIT -> if (buf.isNotEmpty()) { buf = buf.dropLast(1); val p = buf.padStart(4, '0'); eh = p.substring(0, 2).toInt(); em = p.substring(2, 4).toInt() } else screen = KScreen.ALARMS
         }
         bump()
     }

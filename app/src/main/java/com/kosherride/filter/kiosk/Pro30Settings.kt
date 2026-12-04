@@ -144,7 +144,7 @@ class Pro30SettingsModel(private val ctx: Context) {
 
     private fun back() {
         message = null
-        if (input != null) { input = null; bump(); return }
+        if (input != null) { if (buffer.isNotEmpty()) buffer = buffer.dropLast(1) else input = null; bump(); return }
         if (stack.size > 1) { stack.removeAt(stack.size - 1); pageName = stack.last() } else close()
         bump()
     }
@@ -245,7 +245,7 @@ class Pro30SettingsModel(private val ctx: Context) {
     internal fun tap(i: Int) { select(i); activate() }
     internal fun softLeft() { if (input != null) confirmInput() else activate() }
     internal fun softRight() = back()
-    internal fun rightLabel() = if (input != null) "ביטול" else "חזרה"
+    internal fun rightLabel() = if (input != null) (if (buffer.isNotEmpty()) "מחק" else "ביטול") else "חזרה"
 
     fun onKey(keyCode: Int): Boolean {
         if (input != null) {

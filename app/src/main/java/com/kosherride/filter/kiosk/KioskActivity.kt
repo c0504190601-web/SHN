@@ -110,7 +110,7 @@ class KioskActivity : ComponentActivity() {
                 else if (calendar.visible) calendar.back()
                 else if (calc.visible) calc.back()
                 else if (clock.visible) clock.back()
-                else if (dialing) { dial.value = ""; dialing = false }
+                else if (dialing) { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
                 // לא סוגרים לעולם: אם זה מסך הבית היחיד, סגירה משאירה מסך שחור
             }
         })
@@ -274,7 +274,7 @@ class KioskActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_DEL -> { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
                 KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 -> call()
-                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE -> { dial.value = ""; origin.setLength(0); dialing = false }
+                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE -> { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
             }
             return true
         }
