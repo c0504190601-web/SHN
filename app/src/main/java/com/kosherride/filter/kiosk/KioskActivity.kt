@@ -58,6 +58,7 @@ class KioskActivity : ComponentActivity() {
     private val store by lazy { MenuStore(this) }
     private val settings by lazy { Pro30SettingsModel(this) }
     private val contacts by lazy { Pro30ContactsModel(this, ::placeCall) }
+    private val callLog by lazy { Pro30CallLogModel(this, ::placeCall) }
     private var selected by mutableIntStateOf(0)
     private val dial = mutableStateOf("")
     private var dialing by mutableStateOf(false)
@@ -100,6 +101,7 @@ class KioskActivity : ComponentActivity() {
             override fun handleOnBackPressed() {
                 if (settings.visible) settings.onKey(KeyEvent.KEYCODE_BACK)
                 else if (contacts.visible) contacts.back()
+                else if (callLog.visible) callLog.back()
                 else if (dialing) { dial.value = ""; dialing = false }
                 // לא סוגרים לעולם: אם זה מסך הבית היחיד, סגירה משאירה מסך שחור
             }
@@ -108,6 +110,7 @@ class KioskActivity : ComponentActivity() {
             KosherRideTheme {
                 if (settings.visible) Pro30Settings(settings, Modifier.fillMaxSize())
                 else if (contacts.visible) Pro30Contacts(contacts, Modifier.fillMaxSize())
+                else if (callLog.visible) Pro30CallLog(callLog, Modifier.fillMaxSize())
                 else if (dialing) Pro30Dialer(dial.value, ::call, { if (dial.value.isEmpty()) dialing = false else { dial.value = dial.value.dropLast(1); if (dial.value.isEmpty()) dialing = false } }, Modifier.fillMaxSize())
                 else Pro30Menu(
                     selected = selected,
@@ -208,6 +211,10 @@ class KioskActivity : ComponentActivity() {
 
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) return false   // "חזרה" מטופל ב-callback
+        if (callLog.visible) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true
+            return callLog.onKey(keyCode, event)
+        }
         if (contacts.visible) {
             if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true
             return contacts.onKey(keyCode, event)
@@ -267,6 +274,7 @@ class KioskActivity : ComponentActivity() {
             when (MenuStore.SLOTS[index].id) {
                 "settings" -> settings.open()
                 "contacts" -> contacts.open()
+                "calls" -> callLog.open()
             }
             return
         }
