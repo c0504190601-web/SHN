@@ -68,7 +68,7 @@ class KioskActivity : ComponentActivity() {
     private var selected by mutableIntStateOf(0)
     private var onHome by mutableStateOf(true)
     private val screenOffReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) { closeAll(); dial.value = ""; dialing = false; onHome = true }
+        override fun onReceive(c: Context?, i: Intent?) { controller.restoreScreenTimeout(); closeAll(); dial.value = ""; dialing = false; onHome = true }
     }
 
     /** סוגר את כל המסכים המובנים וחוזר למסך הבית. */
@@ -92,8 +92,7 @@ class KioskActivity : ComponentActivity() {
             // השהיה קצרה: שחרור המקש לא יעיר את המסך מיד אחרי הכיבוי
             EventLog.info(this, "Key", "מקש אדום במסך הבית: מכבה מסך")
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                val ok = controller.lockScreen()
-                EventLog.info(this, "Key", "כיבוי מסך ${if (ok) "הצליח" else "נכשל"}")
+                EventLog.info(this, "Key", "כיבוי מסך: " + controller.lockScreen())
             }, 300)
         }
     }
@@ -283,7 +282,7 @@ class KioskActivity : ComponentActivity() {
 
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
-            if (event.repeatCount == 0) endPressed()
+            if (event.repeatCount == 0) { EventLog.info(this, "Key", "התקבל מקש אדום"); endPressed() }
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) return false   // "חזרה" מטופל ב-callback

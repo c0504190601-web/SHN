@@ -26,11 +26,27 @@ class KioskController(private val ctx: Context) {
     private val store = AppPolicyStore(ctx)
 
     /** כיבוי המסך (נעילה) — מורשה ל-Device Owner. */
-    fun lockScreen(): Boolean {
-        val ok = runCatching { dpm.lockNow(); true }.getOrDefault(false)
-        if (ok) return true
-        return KeyFilterService.instance?.lockScreen() == true
+    /** מכבה את המסך. מחזיר תיאור מה נעשה (ליומן). */
+    fun lockScreen(): String {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val err = runCatching { dpm.lockNow(); null }.getOrElse { it.javaClass.simpleName + ": " + it.message }
+        if (err == null) {
+            // אם המסך עדיין דלוק אחרי רגע — גיבוי: תפוגת מסך של שנייה אחת עד שהוא נכבה
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (pm.isInteractive) {
+                    runCatching { dpm.setMaximumTimeToLock(admin, 1000L) }
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ restoreScreenTimeout() }, 8000)
+                }
+            }, 700)
+            return "lockNow נשלח"
+        }
+        if (KeyFilterService.instance?.lockScreen() == true) return "נכבה דרך נגישות (lockNow נכשל: $err)"
+        runCatching { dpm.setMaximumTimeToLock(admin, 1000L) }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ restoreScreenTimeout() }, 8000)
+        return "גיבוי תפוגת מסך (lockNow נכשל: $err)"
     }
+
+    fun restoreScreenTimeout() { runCatching { dpm.setMaximumTimeToLock(admin, 0L) } }
 
     fun isDeviceOwner() = dpm.isDeviceOwnerApp(ctx.packageName)
     fun isEnabled() = prefs.kioskEnabled
