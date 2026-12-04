@@ -37,6 +37,7 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         // קיוסק: רענון רשימת האפליקציות המותרות. אם האפליקציה היא HOME, המערכת תפתח אותה לבד.
+        runCatching { com.kosherride.filter.kiosk.AlarmStore.rescheduleAll(context) }
         val kiosk = KioskController(context)
         runCatching { kiosk.applyShade(); kiosk.grantDialCodePermission() }
         if (prefs.kioskEnabled) {
