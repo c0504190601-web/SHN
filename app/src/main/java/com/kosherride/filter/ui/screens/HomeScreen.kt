@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -155,51 +156,108 @@ private fun DashboardTab() {
     ReleaseCard(onDone = { refresh++ })
 
     if (!isDO) {
-        KCard("הפעלת Device Owner") {
-            // אפשרות מומלצת: הפעלה עצמית דרך ADB מקומי (בלי מחשב, בלי רוט)
-            Text("הפעלה אוטומטית (בלי מחשב):", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(
-                "1. בתפריט היצרן של המולטימדיה הדלק 'ADB ברשת' / 'ניפוי באגים אלחוטי'.\n" +
-                    "2. ודא שאין חשבונות במכשיר (הגדרות ← חשבונות).\n" +
-                    "3. לחץ על הכפתור. אם יופיע חלון 'לאפשר ניפוי באגים?' — סמן 'אפשר תמיד' ואשר.",
-                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)
-            )
-            var busy by remember { mutableStateOf(false) }
+        KCard("הפעלת ניהול המכשיר") {
             val scope = rememberCoroutineScope()
+            var busy by remember { mutableStateOf(false) }
+            val logLines = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+
+            Text(
+                "שלוש פעולות בכפתור אחד: הדלקת ADB, חיבור והפעלת הניהול. " +
+                    "קודם הדלק 'ניפוי באגים אלחוטי' / 'ADB ברשת', ודא שאין חשבונות במכשיר, ואז לחץ.",
+                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            // כפתורי פתיחת הגדרות: אנדרואיד לא מאפשר להקליד קוד לבד, אז פותחים את המסך
+            // ומראים את הקוד להעתקה.
+            Row {
+                OutlinedButton(onClick = { openDevOptions(ctx) }) { Text("אפשרויות מפתחים", fontSize = 13.sp) }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { openSettings(ctx) }) { Text("הגדרות", fontSize = 13.sp) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Text("קוד תפריט היצרן:", color = TextMuted, fontSize = 12.sp)
+                Spacer(Modifier.width(6.dp))
+                Text("345543", color = NeonCyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { copy(ctx, "345543") }) { Text("העתק", fontSize = 12.sp) }
+            }
+
             androidx.compose.material3.Button(
                 enabled = !busy,
                 onClick = {
-                    busy = true; activationMsg = "מתחבר ל-ADB המקומי…"
+                    busy = true; logLines.clear(); logLines.add("מתחיל…")
+                    val main = kotlinx.coroutines.Dispatchers.Main
+                    val logger: (String) -> Unit = { line -> scope.launch(main) { logLines.add(line) } }
                     scope.launch {
                         val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.kosherride.filter.devadmin.SelfEnroll.run(ctx)
+                            com.kosherride.filter.devadmin.SelfEnroll.run(ctx, logger)
                         }
-                        activationMsg = r.log; busy = false; refresh++
+                        busy = false; refresh++
                         if (r.ok) com.kosherride.filter.sync.SyncScheduler.now(ctx)
                     }
                 },
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NeonCyan)
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NeonCyan),
+                modifier = Modifier.padding(top = 10.dp)
             ) { Text(if (busy) "פועל…" else "הפעל ניהול אוטומטית", color = Color.Black) }
 
-            Spacer(Modifier.height(14.dp))
-            Text("אפשרות 2 — ADB ממחשב:", color = TextPrimary, fontSize = 14.sp)
-            Text(
-                owner.adbCommand, color = NeonCyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(vertical = 6.dp)
-            )
-            Row {
-                OutlinedButton(onClick = { copy(ctx, owner.adbCommand) }) { Text("העתק פקודה") }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) }) { Text("בדוק מצב") }
+            // יומן חי: רואים בכל רגע היכן זה אוחז
+            if (logLines.isNotEmpty()) {
+                val logScroll = rememberScrollState()
+                androidx.compose.runtime.LaunchedEffect(logLines.size) { logScroll.animateScrollTo(logScroll.maxValue) }
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 180.dp)
+                        .verticalScroll(logScroll)
+                ) {
+                    logLines.forEach { Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                }
             }
+
+            Spacer(Modifier.height(12.dp))
+            Text("אם יש Root — הפעלה בלחיצה אחת:", color = TextPrimary, fontSize = 13.sp)
             if (RootUtil.isSuPresent()) {
                 OutlinedButton(
                     onClick = { activationMsg = owner.activateViaRoot().message; refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) },
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp)
                 ) { Text("הפעל דרך Root") }
+            } else {
+                Text("לא זוהה Root במכשיר.", color = TextMuted, fontSize = 12.sp)
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text("אפשרות ממחשב (ADB):", color = TextPrimary, fontSize = 13.sp)
+            Text(
+                owner.adbCommand, color = NeonCyan, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+            Row {
+                OutlinedButton(onClick = { copy(ctx, owner.adbCommand) }) { Text("העתק פקודה", fontSize = 12.sp) }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) }) { Text("בדוק מצב", fontSize = 12.sp) }
             }
             activationMsg?.let { Text(it, color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
+    }
+}
+
+/** פותח את מסך אפשרויות המפתחים (אם מופעל); אחרת את ההגדרות הכלליות. */
+private fun openDevOptions(ctx: android.content.Context) {
+    val tries = listOf(
+        android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
+        android.provider.Settings.ACTION_SETTINGS
+    )
+    for (a in tries) {
+        if (runCatching {
+                ctx.startActivity(android.content.Intent(a).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess) return
+    }
+}
+
+private fun openSettings(ctx: android.content.Context) {
+    runCatching {
+        ctx.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 }
 
