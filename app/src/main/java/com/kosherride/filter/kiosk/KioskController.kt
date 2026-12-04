@@ -26,7 +26,11 @@ class KioskController(private val ctx: Context) {
     private val store = AppPolicyStore(ctx)
 
     /** כיבוי המסך (נעילה) — מורשה ל-Device Owner. */
-    fun lockScreen() { runCatching { dpm.lockNow() } }
+    fun lockScreen(): Boolean {
+        val ok = runCatching { dpm.lockNow(); true }.getOrDefault(false)
+        if (ok) return true
+        return KeyFilterService.instance?.lockScreen() == true
+    }
 
     fun isDeviceOwner() = dpm.isDeviceOwnerApp(ctx.packageName)
     fun isEnabled() = prefs.kioskEnabled

@@ -79,6 +79,20 @@ fun KioskMenuCard() {
                 modifier = Modifier.width(270.dp).height(360.dp)
             )
         }
+        Text("קיצורי מסך הבית: מה נפתח בלחיצה על כל חץ כשהמכשיר על מסך השעון (לפני התפריט).", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        MenuStore.SHORTCUTS.forEach { slot ->
+            val pkg = remember(refresh) { store.packageFor(slot) }
+            val app = apps?.firstOrNull { it.packageName == pkg }
+            Row(Modifier.fillMaxWidth().clickable { editing = slot }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(slot.title, color = TextPrimary, fontSize = 14.sp)
+                    Text(
+                        when { pkg == null -> "לא הוגדר"; app != null -> "פותח: ${app.label}"; apps == null -> "טוען..." else -> "האפליקציה אינה זמינה ($pkg)" },
+                        color = if (pkg == null) TextMuted else NeonCyan, fontSize = 12.sp
+                    )
+                }
+            }
+        }
         MenuStore.SLOTS.forEachIndexed { i, slot ->
             val pkg = remember(refresh) { store.packageFor(slot) }
             val app = apps?.firstOrNull { it.packageName == pkg }

@@ -88,7 +88,17 @@ class KioskActivity : ComponentActivity() {
     private fun endPressed() {
         if (anySub() || dialing || !onHome) {
             closeAll(); dial.value = ""; origin.setLength(0); dialing = false; onHome = true
-        } else controller.lockScreen()
+        } else {
+            val ok = controller.lockScreen()
+            EventLog.info(this, "Key", "מקש אדום במסך הבית: כיבוי מסך ${if (ok) "הצליח" else "נכשל"}")
+        }
+    }
+
+    private fun openShortcut(id: String) {
+        val slot = MenuStore.SHORTCUTS.firstOrNull { it.id == id } ?: return
+        val pkg = store.packageFor(slot) ?: return
+        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        runCatching { startActivity(intent) }
     }
 
     private fun openById(id: String) {
@@ -268,6 +278,10 @@ class KioskActivity : ComponentActivity() {
     }
 
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ENDCALL) {
+            if (event.repeatCount == 0) endPressed()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK) return false   // "חזרה" מטופל ב-callback
         if (bluetooth.visible) {
             if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true
@@ -325,13 +339,20 @@ class KioskActivity : ComponentActivity() {
             return true
         }
         if (onHome) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A,
-                KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 ->
-                    if (event.repeatCount == 0) onHome = false
-                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_F2 ->
+            if (event.repeatCount == 0) EventLog.info(this, "Key", "מסך הבית: ${KeyEvent.keyCodeToString(keyCode)} scan=${event.scanCode}")
+            val shortcut = when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> "home_up"; KeyEvent.KEYCODE_DPAD_DOWN -> "home_down"
+                KeyEvent.KEYCODE_DPAD_LEFT -> "home_left"; KeyEvent.KEYCODE_DPAD_RIGHT -> "home_right"
+                else -> null
+            }
+            when {
+                shortcut != null -> if (event.repeatCount == 0) openShortcut(shortcut)
+                keyCode == KeyEvent.KEYCODE_SOFT_RIGHT || keyCode == KeyEvent.KEYCODE_BUTTON_R1 || keyCode == KeyEvent.KEYCODE_F2 ->
                     if (event.repeatCount == 0) openById("contacts")
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {}
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_BUTTON_SELECT || keyCode == KeyEvent.KEYCODE_BUTTON_L1 ||
+                    keyCode == KeyEvent.KEYCODE_SOFT_LEFT || keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_F1 ->
+                    if (event.repeatCount == 0) onHome = false
                 else -> return false
             }
             return true

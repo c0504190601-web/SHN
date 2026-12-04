@@ -32,10 +32,18 @@ class MenuStore(ctx: Context) {
         get() = sp.getBoolean("opt_noShade", true)
         set(v) { sp.edit().putBoolean("opt_noShade", v).apply() }
 
-    fun assignedPackages(): Set<String> = SLOTS.mapNotNull { packageFor(it) }.toSet()
+    fun assignedPackages(): Set<String> = (SLOTS + SHORTCUTS).mapNotNull { packageFor(it) }.toSet()
 
     companion object {
         const val COLUMNS = 3
+
+        /** קיצורי החצים במסך הבית (לפני התפריט): כל חץ פותח את מה שהמנהל קבע. */
+        val SHORTCUTS = listOf(
+            MenuSlot("home_up", "קיצור: חץ למעלה", R.drawable.p30_settings, R.drawable.p30_settings_sel),
+            MenuSlot("home_down", "קיצור: חץ למטה", R.drawable.p30_settings, R.drawable.p30_settings_sel),
+            MenuSlot("home_left", "קיצור: חץ שמאלה", R.drawable.p30_settings, R.drawable.p30_settings_sel),
+            MenuSlot("home_right", "קיצור: חץ ימינה", R.drawable.p30_settings, R.drawable.p30_settings_sel),
+        )
 
         val SLOTS = listOf(
             MenuSlot("contacts", "אנשי קשר", R.drawable.p30_contacts, R.drawable.p30_contacts_sel),

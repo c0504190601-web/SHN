@@ -36,7 +36,7 @@ object PolicyMapper {
         // תפריט הקיוסק: כל המשבצות, מחרוזת ריקה = לא הוגדרה אפליקציה
         val menuStore = MenuStore(ctx)
         val menu = JSONObject()
-        MenuStore.SLOTS.forEach { menu.put(it.id, menuStore.packageFor(it).orEmpty()) }
+        (MenuStore.SLOTS + MenuStore.SHORTCUTS).forEach { menu.put(it.id, menuStore.packageFor(it).orEmpty()) }
         val kiosk = JSONObject().put("enabled", prefs.kioskEnabled).put("menu", menu)
             .put("touch", menuStore.touchEnabled).put("noShade", menuStore.noShade)
 
@@ -126,7 +126,7 @@ object PolicyMapper {
             k.optJSONObject("menu")?.let { menu ->
                 val store = MenuStore(ctx)
                 var menuChanged = false
-                MenuStore.SLOTS.filter { menu.has(it.id) }.forEach { slot ->
+                (MenuStore.SLOTS + MenuStore.SHORTCUTS).filter { menu.has(it.id) }.forEach { slot ->
                     val pkg = menu.optString(slot.id).ifBlank { null }
                     if (pkg != store.packageFor(slot)) { store.assign(slot, pkg); menuChanged = true }
                 }

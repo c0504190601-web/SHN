@@ -414,6 +414,10 @@ function tabRestrictions() {
 
 // ---------- תפריט הקיוסק ----------
 let MENU_SEL = 0, PICK_SLOT = null;
+const SHORTCUT_SLOTS = [
+  { id: 'home_up', title: 'קיצור: חץ למעלה' }, { id: 'home_down', title: 'קיצור: חץ למטה' },
+  { id: 'home_left', title: 'קיצור: חץ שמאלה' }, { id: 'home_right', title: 'קיצור: חץ ימינה' },
+];
 
 /** השיוך הנוכחי, או null אם המכשיר עוד לא דיווח שהוא תומך בתפריט (אפליקציה ישנה). */
 function menuState() {
@@ -439,6 +443,14 @@ function menuCard() {
       : `<span class="muted" style="color:var(--amber)">האפליקציה אינה זמינה (${esc(pkg)})</span>`;
     return `<div class="row clickrow menu-row" onclick="openPicker(${i})"><img src="${s.sel}" alt=""><div><div>${s.title}</div>${text}</div></div>`;
   }).join('');
+  const shortcutRows = SHORTCUT_SLOTS.map((s, i) => {
+    const pkg = menu[s.id];
+    let text = '<span class="muted">לא הוגדר</span>';
+    if (pkg) text = apps[pkg]
+      ? `<span class="menu-app">פותח: ${esc(apps[pkg].l || pkg)}</span>`
+      : `<span class="muted" style="color:var(--amber)">האפליקציה אינה זמינה (${esc(pkg)})</span>`;
+    return `<div class="row clickrow menu-row" onclick="openShortcutPicker(${i})"><div><div>${s.title}</div>${text}</div></div>`;
+  }).join('');
   const opt = (key, title, onSub, offSub) => {
     const on = POL.kiosk[key] !== false;
     return toggleRow(title, on ? onSub : offSub, on, `kioskOpt('${key}')`);
@@ -449,11 +461,15 @@ function menuCard() {
     <div class="muted">לחץ על אייקון (בתמונה או ברשימה) ובחר מה ייפתח ממנו.</div>
     <div class="menu-screen" style="background-image:url('${MENU_BG}')">
       <div class="menu-title">${MENU_SLOTS[MENU_SEL].title}</div>${icons}</div>
+    <div class="muted" style="margin-top:10px">קיצורי מסך הבית: מה ייפתח בלחיצה על כל חץ כשהמכשיר על מסך השעון (לפני התפריט).</div>
+    ${shortcutRows}
     ${rows}</div>`;
 }
 
-function openPicker(i) {
-  MENU_SEL = i; PICK_SLOT = MENU_SLOTS[i];
+function openShortcutPicker(i) { openPickerFor(SHORTCUT_SLOTS[i]); }
+function openPicker(i) { MENU_SEL = i; openPickerFor(MENU_SLOTS[i]); }
+function openPickerFor(slot) {
+  PICK_SLOT = slot;
   renderTab();
   const box = document.createElement('div');
   box.id = 'picker';
