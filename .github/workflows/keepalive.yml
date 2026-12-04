@@ -11,4 +11,8 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Ping server
-        run: curl -fsS --max-time 90 https://nativ-server.onrender.com/api/health || true
+        run: |
+          curl -fsS --max-time 90 https://nativ-server.onrender.com/api/health || true
+          echo
+          # בדיקת גרסת השרת: נקודת הבדיקה המהירה קיימת (401 בלי אסימון = קיימת, 404 = גרסה ישנה)
+          echo "device ping endpoint: HTTP $(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://nativ-server.onrender.com/api/device/ping)"
