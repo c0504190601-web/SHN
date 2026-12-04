@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /** rep: 0 פעם אחת, 1 כל יום, 2 ימים א'-ה' */
-data class Alarm(val id: Int, val h: Int, val m: Int, val on: Boolean, val rep: Int)
+data class Alarm(val id: Int, val h: Int, val m: Int, val on: Boolean, val rep: Int, val snooze: Int = 5, val tone: String = "")
 
 object AlarmStore {
     private const val PREFS = "kiosk_alarms"
@@ -21,7 +21,7 @@ object AlarmStore {
         val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"))
         (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            Alarm(o.getInt("id"), o.getInt("h"), o.getInt("m"), o.getBoolean("on"), o.getInt("rep"))
+            Alarm(o.getInt("id"), o.getInt("h"), o.getInt("m"), o.getBoolean("on"), o.getInt("rep"), o.optInt("snooze", 5), o.optString("tone", ""))
         }
     }.getOrDefault(emptyList())
 
@@ -63,7 +63,17 @@ object AlarmStore {
         runCatching { am.cancel(pi(ctx, a)) }
     }
 
-    fun rescheduleAll(ctx: Context) = load(ctx).forEach { schedule(ctx, it) }
+    fun rescheduleAll(ctx: Context) { load(ctx).forEach { schedule(ctx, it) }; CalendarStore.rescheduleAll(ctx) }
+
+    /** רינגטונים של מערכת: זוגות (שם, כתובת). הראשון הוא ברירת המחדל. */
+    fun tones(ctx: Context): List<Pair<String, String>> {
+        val out = mutableListOf("ברירת מחדל" to "")
+        runCatching {
+            val rm = android.media.RingtoneManager(ctx); rm.setType(android.media.RingtoneManager.TYPE_ALARM)
+            rm.cursor.use { c -> var i = 0; while (c.moveToNext() && i < 12) { out.add(c.getString(android.media.RingtoneManager.TITLE_COLUMN_INDEX) to rm.getRingtoneUri(i).toString()); i++ } }
+        }
+        return out
+    }
 
     /** אחרי צלצול: חוזרים לתזמן את המשך הסדרה, או מכבים אזעקה חד-פעמית. */
     fun afterRing(ctx: Context, id: Int) {
@@ -73,7 +83,7 @@ object AlarmStore {
         else schedule(ctx, a, System.currentTimeMillis() + 60_000)
     }
 
-    fun snooze(ctx: Context, a: Alarm, minutes: Int = 5) {
+    fun snooze(ctx: Context, a: Alarm, minutes: Int = a.snooze) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val whenMs = System.currentTimeMillis() + minutes * 60_000L
         val show = PendingIntent.getActivity(ctx, 0, Intent(ctx, KioskActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

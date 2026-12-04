@@ -53,7 +53,11 @@ class Pro30ClockModel(private val ctx: Context) {
     internal fun rootSelected() = rootSel
     internal fun alarmList(): List<Alarm> { tick; return alarms }
     internal fun selected() = sel.coerceIn(0, alarms.size)
-    internal fun menuItems() = listOf("עריכה", if (current()?.on == true) "כיבוי" else "הפעלה", "מחיקה")
+    internal fun menuItems(): List<String> {
+        val a = current()
+        val toneName = AlarmStore.tones(ctx).firstOrNull { it.second == (a?.tone ?: "") }?.first ?: "ברירת מחדל"
+        return listOf("עריכה", if (a?.on == true) "כיבוי" else "הפעלה", "חזרה על הצלצול: ${a?.snooze ?: 5} דק'", "רינגטון: $toneName", "מחיקה")
+    }
     internal fun menuSelected() = menuSel
     internal fun editRow() = erow
     internal fun editTime() = "%02d:%02d".format(eh, em)
@@ -90,7 +94,8 @@ class Pro30ClockModel(private val ctx: Context) {
     }
 
     private fun saveEdit() {
-        val a = Alarm(editId, eh, em, eon, erep)
+        val old = alarms.find { it.id == editId }
+        val a = Alarm(editId, eh, em, eon, erep, old?.snooze ?: 5, old?.tone ?: "")
         alarms = if (alarms.any { it.id == editId }) alarms.map { if (it.id == editId) a else it } else alarms + a
         persist()
         screen = KScreen.ALARMS; sel = alarms.indexOfFirst { it.id == editId } + 1
@@ -110,7 +115,17 @@ class Pro30ClockModel(private val ctx: Context) {
         when (menuSel) {
             0 -> { startEdit(a); return }
             1 -> if (a != null) { alarms = alarms.map { if (it.id == a.id) it.copy(on = !it.on) else it }; persist() }
-            2 -> if (a != null) { AlarmStore.cancel(ctx, a); alarms = alarms.filter { it.id != a.id }; AlarmStore.save(ctx, alarms); sel = 0 }
+            2 -> if (a != null) {
+                val opts = listOf(5, 10, 15, 20)
+                val nx = opts[(opts.indexOf(a.snooze) + 1).mod(opts.size)]
+                alarms = alarms.map { if (it.id == a.id) it.copy(snooze = nx) else it }; persist(); return
+            }
+            3 -> if (a != null) {
+                val t = AlarmStore.tones(ctx)
+                val nx = t[(t.indexOfFirst { it.second == a.tone } + 1).mod(t.size)].second
+                alarms = alarms.map { if (it.id == a.id) it.copy(tone = nx) else it }; persist(); return
+            }
+            4 -> if (a != null) { AlarmStore.cancel(ctx, a); alarms = alarms.filter { it.id != a.id }; AlarmStore.save(ctx, alarms); sel = 0 }
         }
         screen = KScreen.ALARMS; bump()
     }
@@ -173,7 +188,7 @@ class Pro30ClockModel(private val ctx: Context) {
     fun onKey(keyCode: Int, event: KeyEvent): Boolean {
         val first = event.repeatCount == 0
         val n = when (screen) {
-            KScreen.ROOT -> rootItems.size; KScreen.ALARMS -> alarms.size + 1; KScreen.MENU -> 3; KScreen.EDIT -> 3; else -> 0
+            KScreen.ROOT -> rootItems.size; KScreen.ALARMS -> alarms.size + 1; KScreen.MENU -> 5; KScreen.EDIT -> 3; else -> 0
         }
         val digit = when {
             keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)

@@ -28,6 +28,7 @@ class AlarmRingActivity : ComponentActivity() {
     private var alarm: Alarm? = null
     private val handler = Handler(Looper.getMainLooper())
     private var done = false
+    private var eventId = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,16 +37,18 @@ class AlarmRingActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         runCatching { (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).requestDismissKeyguard(this, null) }
         val id = intent.getIntExtra(AlarmStore.EXTRA_ID, -1)
-        alarm = AlarmStore.load(this).find { it.id == id }
+        eventId = intent.getIntExtra(CalendarStore.EXTRA_EVENT, -1)
+        alarm = if (eventId >= 0) null else AlarmStore.load(this).find { it.id == id }
         startSound()
         handler.postDelayed({ finishAlarm(false) }, 60_000)
         val a = alarm
-        val time = if (a != null) "%02d:%02d".format(a.h, a.m) else "--:--"
+        val time = if (a != null) "%02d:%02d".format(a.h, a.m) else intent.getStringExtra(CalendarStore.EXTRA_TIME) ?: "--:--"
+        val evTitle = intent.getStringExtra(CalendarStore.EXTRA_TITLE)
         setContent {
             KosherRideTheme {
-                P30Screen(Modifier.fillMaxSize(), "שעון מעורר", "נדנוד", "עצור", { finishAlarm(true) }, { finishAlarm(false) }) { d ->
+                P30Screen(Modifier.fillMaxSize(), if (evTitle != null) "לוח שנה" else "שעון מעורר", if (evTitle != null) "אישור" else "נדנוד", if (evTitle != null) "אישור" else "עצור", { finishAlarm(true) }, { finishAlarm(false) }) { d ->
                     d.T(time, 0f, 100f, PW, 70f, 54f, TextAlign.Center, PTEXT)
-                    d.T("השעון המעורר מצלצל", 0f, 180f, PW, 30f, 16f, TextAlign.Center, Color(0xFF004C9C))
+                    d.T(evTitle ?: "השעון המעורר מצלצל", 0f, 180f, PW, 30f, 16f, TextAlign.Center, Color(0xFF004C9C))
                 }
             }
         }
@@ -53,7 +56,8 @@ class AlarmRingActivity : ComponentActivity() {
 
     private fun startSound() {
         runCatching {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val uri = alarm?.tone?.takeIf { it.isNotEmpty() }?.let { android.net.Uri.parse(it) }
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             player = MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -86,6 +90,7 @@ class AlarmRingActivity : ComponentActivity() {
         done = true
         handler.removeCallbacksAndMessages(null)
         stopSound()
+        if (eventId >= 0) CalendarStore.afterRing(this, eventId)
         val a = alarm
         if (a != null) {
             AlarmStore.afterRing(this, a.id)
