@@ -1,6 +1,8 @@
 package com.kosherride.filter.kiosk
 
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -64,6 +66,35 @@ class KioskActivity : ComponentActivity() {
     private val calc by lazy { Pro30CalcModel() }
     private val clock by lazy { Pro30ClockModel(this) }
     private var selected by mutableIntStateOf(0)
+    private var onHome by mutableStateOf(true)
+    private val screenOffReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) { closeAll(); dial.value = ""; dialing = false; onHome = true }
+    }
+
+    /** סוגר את כל המסכים המובנים וחוזר למסך הבית. */
+    private fun closeAll() {
+        repeat(12) { if (settings.visible) settings.onKey(KeyEvent.KEYCODE_BACK) }
+        repeat(12) { if (contacts.visible) contacts.back() }
+        repeat(12) { if (callLog.visible) callLog.back() }
+        repeat(12) { if (bluetooth.visible) bluetooth.back() }
+        repeat(12) { if (calendar.visible) calendar.back() }
+        repeat(12) { if (calc.visible) calc.back() }
+        repeat(12) { if (clock.visible) clock.back() }
+    }
+
+    private fun anySub() = settings.visible || contacts.visible || callLog.visible || bluetooth.visible || calendar.visible || calc.visible || clock.visible
+
+    /** המקש האדום: חזרה למסך הבית; בלחיצה נוספת (כבר במסך הבית) כיבוי המסך. */
+    private fun endPressed() {
+        if (anySub() || dialing || !onHome) {
+            closeAll(); dial.value = ""; origin.setLength(0); dialing = false; onHome = true
+        } else controller.lockScreen()
+    }
+
+    private fun openById(id: String) {
+        val i = MenuStore.SLOTS.indexOfFirst { it.id == id }
+        if (i >= 0) open(i)
+    }
     private val dial = mutableStateOf("")
     private var dialing by mutableStateOf(false)
 
@@ -100,6 +131,10 @@ class KioskActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (handleExit(intent)) return
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        runCatching {
+            val f = android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(screenOffReceiver, f)
+        }
         // בקיוסק פעיל כפתור "חזרה" לא סוגר את מסך הבית
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -110,6 +145,7 @@ class KioskActivity : ComponentActivity() {
                 else if (calendar.visible) calendar.back()
                 else if (calc.visible) calc.back()
                 else if (clock.visible) clock.back()
+                else if (!onHome && !dialing) onHome = true
                 else if (dialing) { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
                 // לא סוגרים לעולם: אם זה מסך הבית היחיד, סגירה משאירה מסך שחור
             }
@@ -124,6 +160,7 @@ class KioskActivity : ComponentActivity() {
                 else if (calc.visible) Pro30Calculator(calc, Modifier.fillMaxSize())
                 else if (clock.visible) Pro30Clock(clock, Modifier.fillMaxSize())
                 else if (dialing) Pro30Dialer(dial.value, ::call, { if (dial.value.isEmpty()) dialing = false else { dial.value = dial.value.dropLast(1); if (dial.value.isEmpty()) dialing = false } }, Modifier.fillMaxSize())
+                else if (onHome) Pro30Home(1, { onHome = false }, { openById("contacts") }, Modifier.fillMaxSize())
                 else Pro30Menu(
                     selected = selected,
                     onSlot = ::open,
@@ -137,7 +174,7 @@ class KioskActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleExit(intent)
+        if (!handleExit(intent) && intent.hasCategory(Intent.CATEGORY_HOME)) { closeAll(); dial.value = ""; dialing = false; onHome = true }
     }
 
     /** יציאה מהקיוסק (קוד חייגן): שחרור הנעילה וחזרה ל-Launcher המקורי. */
@@ -154,6 +191,11 @@ class KioskActivity : ComponentActivity() {
             .onFailure { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(flags)) }
         finish()
         return true
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOffReceiver) }
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -213,6 +255,10 @@ class KioskActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_UP) {
             if (consumedUp.remove(code)) return true
             return super.dispatchKeyEvent(event)
+        }
+        if (code == KeyEvent.KEYCODE_ENDCALL) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) { endPressed(); consumedUp.add(code) }
+            return true
         }
         if (event.action == KeyEvent.ACTION_DOWN && handleKey(code, event)) {
             consumedUp.add(code)
@@ -276,6 +322,22 @@ class KioskActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 -> call()
                 KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE -> { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
             }
+            return true
+        }
+        if (onHome) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 ->
+                    if (event.repeatCount == 0) onHome = false
+                KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_F2 ->
+                    if (event.repeatCount == 0) openById("contacts")
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {}
+                else -> return false
+            }
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT || keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_F2) {
+            if (event.repeatCount == 0) onHome = true
             return true
         }
         val count = MenuStore.SLOTS.size
