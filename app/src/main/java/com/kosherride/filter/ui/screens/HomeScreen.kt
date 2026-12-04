@@ -156,7 +156,33 @@ private fun DashboardTab() {
 
     if (!isDO) {
         KCard("הפעלת Device Owner") {
-            Text("אפשרות 1 — ADB:", color = TextPrimary, fontSize = 14.sp)
+            // אפשרות מומלצת: הפעלה עצמית דרך ADB מקומי (בלי מחשב, בלי רוט)
+            Text("הפעלה אוטומטית (בלי מחשב):", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "1. בתפריט היצרן של המולטימדיה הדלק 'ADB ברשת' / 'ניפוי באגים אלחוטי'.\n" +
+                    "2. ודא שאין חשבונות במכשיר (הגדרות ← חשבונות).\n" +
+                    "3. לחץ על הכפתור. אם יופיע חלון 'לאפשר ניפוי באגים?' — סמן 'אפשר תמיד' ואשר.",
+                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)
+            )
+            var busy by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            androidx.compose.material3.Button(
+                enabled = !busy,
+                onClick = {
+                    busy = true; activationMsg = "מתחבר ל-ADB המקומי…"
+                    scope.launch {
+                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.kosherride.filter.devadmin.SelfEnroll.run(ctx)
+                        }
+                        activationMsg = r.log; busy = false; refresh++
+                        if (r.ok) com.kosherride.filter.sync.SyncScheduler.now(ctx)
+                    }
+                },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NeonCyan)
+            ) { Text(if (busy) "פועל…" else "הפעל ניהול אוטומטית", color = Color.Black) }
+
+            Spacer(Modifier.height(14.dp))
+            Text("אפשרות 2 — ADB ממחשב:", color = TextPrimary, fontSize = 14.sp)
             Text(
                 owner.adbCommand, color = NeonCyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(vertical = 6.dp)
