@@ -95,7 +95,7 @@ class KioskActivity : ComponentActivity() {
             override fun handleOnBackPressed() {
                 if (settings.visible) settings.onKey(KeyEvent.KEYCODE_BACK)
                 else if (dialing) { dial.value = ""; dialing = false }
-                else if (!controller.isEnabled()) finish()
+                // לא סוגרים לעולם: אם זה מסך הבית היחיד, סגירה משאירה מסך שחור
             }
         })
         setContent {
@@ -137,9 +137,9 @@ class KioskActivity : ComponentActivity() {
             controller.refreshLockTaskPackages()
             runCatching { startLockTask() }
         } else if (!controller.isEnabled()) {
-            // הקיוסק כובה (למשל מהאתר) בזמן שהמסך פתוח
+            // הקיוסק כובה (למשל מהאתר/מהאפליקציה): משחררים את הנעילה אבל נשארים על התפריט,
+            // כדי שלא יישאר מסך שחור כשהמסך הזה הוא מסך הבית היחיד במכשיר
             runCatching { stopLockTask() }
-            finish()
         }
     }
 
