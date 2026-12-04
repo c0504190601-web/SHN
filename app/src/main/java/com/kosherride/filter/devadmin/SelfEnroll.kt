@@ -125,11 +125,27 @@ object SelfEnroll {
         return holder[0]
     }
 
-    /** מפתח חתימה קבוע, כדי שאישור 'אפשר תמיד' יישמר בין ניסיונות. */
+    /**
+     * מפתח חתימה קבוע, כדי שאישור 'אפשר תמיד' יישמר בין ניסיונות.
+     * מגדירים את הזיהוי ל-john@tw-desktop כך שחלון 'לאפשר ניפוי באגים?' יראה שם מוכר.
+     * אם המכשיר לא מקבל את הפורמט — חוזרים למפתח רגיל (ריפוי עצמי).
+     */
     private fun keyPair(ctx: Context): AdbKeyPair {
         val priv = File(ctx.filesDir, "adbkey")
         val pub = File(ctx.filesDir, "adbkey.pub")
-        if (!priv.exists() || !pub.exists()) AdbKeyPair.generate(priv, pub)
-        return AdbKeyPair.read(priv, pub)
+        if (!priv.exists() || !pub.exists()) {
+            AdbKeyPair.generate(priv, pub)
+            runCatching {
+                val base = pub.readText().trim().substringBefore(' ')
+                pub.writeText("$base john@tw-desktop\n")
+            }
+        }
+        return try {
+            AdbKeyPair.read(priv, pub)
+        } catch (_: Exception) {
+            priv.delete(); pub.delete()
+            AdbKeyPair.generate(priv, pub)
+            AdbKeyPair.read(priv, pub)
+        }
     }
 }

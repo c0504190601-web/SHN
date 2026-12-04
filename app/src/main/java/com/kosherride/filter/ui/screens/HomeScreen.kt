@@ -174,12 +174,23 @@ private fun DashboardTab() {
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { openSettings(ctx) }) { Text("הגדרות", fontSize = 13.sp) }
             }
+            // קוד אפשרויות מפתחים: 7890 ואז השעה הנוכחית (משתנה לפי השעה)
+            val nowTime = java.text.SimpleDateFormat("HHmm", java.util.Locale.US).format(java.util.Date())
+            val devCode = "7890$nowTime"
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Text("קוד תפריט היצרן:", color = TextMuted, fontSize = 12.sp)
+                Text("קוד אפשרויות מפתחים:", color = TextMuted, fontSize = 12.sp)
                 Spacer(Modifier.width(6.dp))
-                Text("345543", color = NeonCyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Text(devCode, color = NeonCyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { copy(ctx, "345543") }) { Text("העתק", fontSize = 12.sp) }
+                OutlinedButton(onClick = { copy(ctx, devCode) }) { Text("העתק", fontSize = 12.sp) }
+            }
+            Text("(7890 ואחריו השעה הנוכחית)", color = TextMuted, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Text("זיהוי בניפוי הבאגים:", color = TextMuted, fontSize = 12.sp)
+                Spacer(Modifier.width(6.dp))
+                Text("john@tw-desktop", color = NeonCyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { copy(ctx, "john@tw-desktop") }) { Text("העתק", fontSize = 12.sp) }
             }
 
             androidx.compose.material3.Button(
