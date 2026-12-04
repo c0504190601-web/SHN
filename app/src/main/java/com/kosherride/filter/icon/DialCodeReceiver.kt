@@ -9,8 +9,7 @@ import com.kosherride.filter.kiosk.KioskController
 import com.kosherride.filter.log.EventLog
 
 /**
- * קוד החיוג היחיד: *456456# — מחזיר למסך הבית המקורי (מכבה קיוסק אם פעיל).
- * אם הקיוסק כבר כבוי — פותח את אפליקציית הסינון (בקשת קוד מנהל).
+ * קוד החיוג היחיד: *456456# — מכבה קיוסק אם פעיל ופותח את הגדרות אנדרואיד לבחירת מסך הבית.
  * המספר נתפס לפני שהשיחה יוצאת ומבוטל. דורש PROCESS_OUTGOING_CALLS (ב-Device Owner ניתנת אוטומטית).
  */
 class DialCodeReceiver : BroadcastReceiver() {
@@ -21,12 +20,14 @@ class DialCodeReceiver : BroadcastReceiver() {
         if (number != KioskActivity.ADMIN_CODE) return
         resultData = null // ביטול השיחה
         val kiosk = KioskController(context)
+        EventLog.info(context, "DialCode", "מעבר להגדרות בחירת מסך הבית דרך קוד החייגן")
         if (kiosk.isEnabled()) {
-            EventLog.info(context, "DialCode", "יציאה מהקיוסק דרך קוד החייגן")
-            kiosk.disable()
-            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // הכיבוי והנעילה משוחררים בתוך מסך הקיוסק עצמו
+            context.startActivity(
+                Intent(context, KioskActivity::class.java).setAction(KioskActivity.ACTION_EXIT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         } else {
-            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

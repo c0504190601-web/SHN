@@ -47,7 +47,7 @@ class KioskActivity : ComponentActivity() {
     companion object {
         /** נשלח מקוד החייגן: יוצא מהקיוסק וחוזר למסך הבית המקורי. */
         const val ACTION_EXIT = "com.kosherride.filter.EXIT_KIOSK"
-        /** הקוד היחיד: *456456# — יציאה מהקיוסק למסך הבית המקורי */
+        /** הקוד היחיד: *456456# — יציאה מהקיוסק והעברה להגדרות אנדרואיד (בחירת מסך בית) */
         const val ADMIN_CODE = "*456456#"
         @Volatile var maintenance: Boolean = false
         /** מסך הקיוסק כשהוא בחזית (לשירות סינון המקשים). */
@@ -71,8 +71,7 @@ class KioskActivity : ComponentActivity() {
         // הקוד היחיד: *456456# מכבה את הקיוסק וחוזר למסך הבית המקורי
         if (d.endsWith(ADMIN_CODE)) {
             dial.value = ""; origin.setLength(0); dialing = false
-            EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך קוד החייגן")
-            controller.disable()
+            EventLog.info(this, "Kiosk", "יציאה מהקיוסק לבחירת מסך הבית דרך קוד החייגן")
             handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
         }
     }
@@ -123,9 +122,14 @@ class KioskActivity : ComponentActivity() {
     private fun handleExit(intent: Intent?): Boolean {
         if (intent?.action != ACTION_EXIT) return false
         maintenance = false
+        // מכבים קיוסק (מנקה את מסך הבית הקבוע ואת הנעילה) ואז פותחים את בחירת מסך הבית של אנדרואיד
+        controller.disable()
         runCatching { stopLockTask() }
         controller.applyShade()
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(flags)) }
+            .recoverCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(flags)) }
+            .onFailure { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(flags)) }
         finish()
         return true
     }
