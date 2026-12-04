@@ -89,8 +89,12 @@ class KioskActivity : ComponentActivity() {
         if (anySub() || dialing || !onHome) {
             closeAll(); dial.value = ""; origin.setLength(0); dialing = false; onHome = true
         } else {
-            val ok = controller.lockScreen()
-            EventLog.info(this, "Key", "מקש אדום במסך הבית: כיבוי מסך ${if (ok) "הצליח" else "נכשל"}")
+            // השהיה קצרה: שחרור המקש לא יעיר את המסך מיד אחרי הכיבוי
+            EventLog.info(this, "Key", "מקש אדום במסך הבית: מכבה מסך")
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val ok = controller.lockScreen()
+                EventLog.info(this, "Key", "כיבוי מסך ${if (ok) "הצליח" else "נכשל"}")
+            }, 300)
         }
     }
 
