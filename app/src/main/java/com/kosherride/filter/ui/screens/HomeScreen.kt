@@ -174,9 +174,9 @@ private fun DashboardTab() {
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { openSettings(ctx) }) { Text("הגדרות", fontSize = 13.sp) }
             }
-            // קוד אפשרויות מפתחים: 7890 ואז השעה הנוכחית (משתנה לפי השעה)
-            val nowTime = java.text.SimpleDateFormat("HHmm", java.util.Locale.US).format(java.util.Date())
-            val devCode = "7890$nowTime"
+            // קוד אפשרויות מפתחים: 7890 ואז שעת היום (רק הספרות של השעה, 24 שעות). 15:37 → 789015
+            val nowHour = java.text.SimpleDateFormat("HH", java.util.Locale.US).format(java.util.Date())
+            val devCode = "7890$nowHour"
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                 Text("קוד אפשרויות מפתחים:", color = TextMuted, fontSize = 12.sp)
                 Spacer(Modifier.width(6.dp))
@@ -184,7 +184,7 @@ private fun DashboardTab() {
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { copy(ctx, devCode) }) { Text("העתק", fontSize = 12.sp) }
             }
-            Text("(7890 ואחריו השעה הנוכחית)", color = TextMuted, fontSize = 11.sp)
+            Text("(7890 ואחריו שעת היום בלבד, למשל ב-15:37 → 789015)", color = TextMuted, fontSize = 11.sp)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 Text("זיהוי בניפוי הבאגים:", color = TextMuted, fontSize = 12.sp)
                 Spacer(Modifier.width(6.dp))
