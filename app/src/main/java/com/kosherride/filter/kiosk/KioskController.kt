@@ -76,6 +76,7 @@ class KioskController(private val ctx: Context) {
 
     /** נותן בשקט את הרשאת קודי החיוג (*456# / #456*). דורש Device Owner. */
     fun grantDialCodePermission() {
+        syncHomeComponent()
         if (!isDeviceOwner()) return
         enableKeyService()
         runCatching {
@@ -114,8 +115,24 @@ class KioskController(private val ctx: Context) {
         if (isEnabled() && !KioskActivity.maintenance) blockShade() else restoreShade()
     }
 
+    /**
+     * מסך הקיוסק מוצע כ"מסך בית" רק כשהקיוסק פעיל. כשהוא כבוי הרכיב מושבת, כך שהמערכת חוזרת למסך הבית המקורי
+     * (ובלי לשאול איזה מסך בית לבחור).
+     */
+    fun syncHomeComponent() {
+        runCatching {
+            ctx.packageManager.setComponentEnabledSetting(
+                ComponentName(ctx, KioskActivity::class.java),
+                if (isEnabled()) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
+        }
+    }
+
     fun enable(): String {
         prefs.kioskEnabled = true
+        syncHomeComponent()
         if (!isDeviceOwner()) {
             EventLog.warn(ctx, "Kiosk", "קיוסק הופעל ללא Device Owner — נעילה חלקית בלבד")
             return "קיוסק הופעל, אך ללא Device Owner הנעילה חלקית"
@@ -150,6 +167,7 @@ class KioskController(private val ctx: Context) {
             }
             restoreShade()
         }
+        syncHomeComponent()
         EventLog.info(ctx, "Kiosk", "קיוסק כובה")
         return "קיוסק כובה — מסך הבית הרגיל חוזר"
     }

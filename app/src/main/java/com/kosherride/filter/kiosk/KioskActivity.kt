@@ -47,7 +47,7 @@ class KioskActivity : ComponentActivity() {
     companion object {
         /** נשלח מקוד החייגן: יוצא מהקיוסק וחוזר למסך הבית המקורי. */
         const val ACTION_EXIT = "com.kosherride.filter.EXIT_KIOSK"
-        /** הקוד היחיד לכניסה לניהול: *456456# */
+        /** הקוד היחיד: *456456# — יציאה מהקיוסק למסך הבית המקורי */
         const val ADMIN_CODE = "*456456#"
         @Volatile var maintenance: Boolean = false
         /** מסך הקיוסק כשהוא בחזית (לשירות סינון המקשים). */
@@ -68,11 +68,12 @@ class KioskActivity : ComponentActivity() {
         if (origin.length > 20) origin.delete(0, origin.length - 20)
         dialing = true
         val d = dial.value
-        // הקוד היחיד: *456456# פותח את אפליקציית הסינון (בקשת קוד מנהל), ומשם מגדירים הכל
+        // הקוד היחיד: *456456# מכבה את הקיוסק וחוזר למסך הבית המקורי
         if (d.endsWith(ADMIN_CODE)) {
             dial.value = ""; origin.setLength(0); dialing = false
-            EventLog.info(this, "Kiosk", "פתיחת אפליקציית הסינון דרך קוד החייגן")
-            runCatching { startActivity(Intent(this, MainActivity::class.java)) }
+            EventLog.info(this, "Kiosk", "יציאה מהקיוסק דרך קוד החייגן")
+            controller.disable()
+            handleExit(Intent(ACTION_EXIT).setAction(ACTION_EXIT))
         }
     }
 
