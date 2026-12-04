@@ -238,7 +238,7 @@ class KioskActivity : ComponentActivity() {
             if (event.repeatCount == 0) when (keyCode) {
                 KeyEvent.KEYCODE_DEL -> { dial.value = dial.value.dropLast(1); origin.setLength(maxOf(0, origin.length - 1)); if (dial.value.isEmpty()) dialing = false }
                 KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SOFT_LEFT -> call()
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 -> call()
                 KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE -> { dial.value = ""; origin.setLength(0); dialing = false }
             }
             return true
@@ -251,7 +251,8 @@ class KioskActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_UP -> selected = (selected - cols + count) % count
             KeyEvent.KEYCODE_DPAD_DOWN -> selected = (selected + cols) % count
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_SOFT_LEFT ->
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_SOFT_LEFT,
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 ->
                 if (event.repeatCount == 0) open(selected)
             else -> return false
         }

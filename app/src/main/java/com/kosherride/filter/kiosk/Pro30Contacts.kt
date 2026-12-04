@@ -269,18 +269,24 @@ class Pro30ContactsModel(private val ctx: Context, private val onCall: (String) 
         bump()
     }
 
-    private fun multiTap(d: Int, field: Int) {
-        if (field == 1) { typeChar('0' + d); return }
+    /** מחזיר את הטקסט אחרי לחיצה על ספרה: לחיצות חוזרות על אותו מקש מחליפות את האות האחרונה. */
+    private fun tapText(cur: String, d: Int, max: Int): String {
         val set = HEB_TAP[d]
         val now = System.currentTimeMillis()
-        if (lastTapKey == d && now - lastTapAt < 1000 && editName.isNotEmpty()) {
+        val r = if (lastTapKey == d && now - lastTapAt < 1000 && cur.isNotEmpty()) {
             tapIndex = (tapIndex + 1) % set.length
-            editName = editName.dropLast(1) + set[tapIndex]
+            cur.dropLast(1) + set[tapIndex]
         } else {
             tapIndex = 0
-            if (editName.length < 40) editName += set[0]
+            if (cur.length < max) cur + set[0] else cur
         }
-        lastTapKey = d; lastTapAt = now; bump()
+        lastTapKey = d; lastTapAt = now
+        return r
+    }
+
+    private fun multiTap(d: Int, field: Int) {
+        if (field == 1) { typeChar('0' + d); return }
+        editName = tapText(editName, d, 40); bump()
     }
 
     fun onKey(keyCode: Int, event: KeyEvent): Boolean {
@@ -316,8 +322,8 @@ class Pro30ContactsModel(private val ctx: Context, private val onCall: (String) 
                 Screen.EDIT -> editField = (editField + 1) % 2
                 Screen.CONFIRM -> softLeftAction()
             }
-            KeyEvent.KEYCODE_SOFT_LEFT -> if (first) softLeftAction()
-            KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE -> if (first) back()
+            KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_BUTTON_L1 -> if (first) softLeftAction()
+            KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_F2, KeyEvent.KEYCODE_BUTTON_R1 -> if (first) back()
             KeyEvent.KEYCODE_CALL -> if (first) when (screen) {
                 Screen.LIST -> dial(current()?.numbers?.firstOrNull())
                 Screen.DETAIL -> dial(current()?.numbers?.getOrNull((detailRow - 1).coerceAtLeast(0)))
@@ -336,11 +342,8 @@ class Pro30ContactsModel(private val ctx: Context, private val onCall: (String) 
                     else { val u = event.unicodeChar; if (u >= 32) typeChar(u.toChar()) }
                 } else if (screen == Screen.LIST) {
                     // הקלדה ברשימה = חיפוש
-                    val ch: Char? = when {
-                        digit >= 0 -> '0' + digit
-                        else -> event.unicodeChar.takeIf { it >= 32 }?.toChar()
-                    }
-                    if (ch != null) { search += ch; sel = 0 }
+                    if (digit >= 0) { search = tapText(search, digit, 30); sel = 0 }
+                    else event.unicodeChar.takeIf { it >= 32 }?.toChar()?.let { search += it; sel = 0 }
                 }
             }
         }

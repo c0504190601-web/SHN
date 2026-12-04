@@ -253,7 +253,7 @@ class Pro30SettingsModel(private val ctx: Context) {
             when (keyCode) {
                 in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> if (buffer.length < limit) buffer += ('0' + (keyCode - KeyEvent.KEYCODE_0))
                 KeyEvent.KEYCODE_DEL -> buffer = buffer.dropLast(1)
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT -> confirmInput()
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 -> confirmInput()
                 KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_BACK -> back()
             }
             bump(); return true
@@ -264,7 +264,7 @@ class Pro30SettingsModel(private val ctx: Context) {
             KeyEvent.KEYCODE_DPAD_DOWN -> select((selIndex + 1) % n)
             KeyEvent.KEYCODE_DPAD_LEFT -> adjust(-1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> adjust(1)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT -> activate()
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_F1 -> activate()
             KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DEL -> back()
             else -> return true
         }
