@@ -59,6 +59,15 @@ deviceRouter.get('/sync', requireDevice, async (req, res) => {
   res.json({ version: r.rows[0].policy_version, policy: r.rows[0].policy });
 });
 
+/**
+ * בדיקה קלה שהמכשיר שולח כל 30 שניות: מעדכנת "נראה לאחרונה" ומחזירה את גרסת המדיניות.
+ * אם הגרסה חדשה מזו שהמכשיר החיל — הוא מושך את המדיניות המלאה מיד.
+ */
+deviceRouter.get('/ping', requireDevice, async (req, res) => {
+  const r = await q('UPDATE devices SET last_seen=now() WHERE id=$1 RETURNING policy_version', [req.device.id]);
+  res.json({ version: r.rows[0]?.policy_version ?? 0 });
+});
+
 /** המכשיר דוחף שינוי מקומי במדיניות. */
 deviceRouter.put('/policy', requireDevice, async (req, res) => {
   const policy = req.body?.policy ?? {};

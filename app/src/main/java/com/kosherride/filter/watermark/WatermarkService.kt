@@ -16,9 +16,10 @@ import com.kosherride.filter.R
 import com.kosherride.filter.log.EventLog
 
 /**
- * מציג את סמל הכשרות במרכז המסך, מעל כל האפליקציות.
- * החלון שקוף ללחיצות (FLAG_NOT_TOUCHABLE), כך שהסמל לא מפריע לשימוש.
- * רץ כשירות קדמה כדי שהמערכת לא תסגור אותו.
+ * השירות הקבוע של נסיעה כשרה (שירות קדמה, כדי שהמערכת לא תסגור אותו):
+ * 1. מציג את סמל הכשרות (אם הופעל) — חלון שקוף ללחיצות, לא מפריע לשימוש.
+ * 2. בודק מול השרת כל 30 שניות אם יש שינוי מהאתר, ומחיל אותו מיד (במקום עד 15 דקות).
+ *    הבדיקה גם שומרת את השרת ער.
  */
 class WatermarkService : Service() {
 
@@ -33,25 +34,69 @@ class WatermarkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP || !WatermarkController.enabled(this)) {
-            stopSelf(); return START_NOT_STICKY
-        }
-        show()
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        val owner = isDeviceOwner()
+        if (WatermarkController.enabled(this) && Settings.canDrawOverlays(this)) show() else hide()
+        // בלי Device Owner וגם בלי סמל — אין סיבה לרוץ
+        if (!owner && view == null) { stopSelf(); return START_NOT_STICKY }
+        if (owner) startPolling()
         return START_STICKY
+    }
+
+    private fun isDeviceOwner(): Boolean = runCatching {
+        (getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager).isDeviceOwnerApp(packageName)
+    }.getOrDefault(false)
+
+    // ---- בדיקה מהירה מול השרת ----
+    @Volatile private var poller: Thread? = null
+
+    private fun startPolling() {
+        if (poller?.isAlive == true) return
+        poller = Thread {
+            val ctx = applicationContext
+            val prefs = com.kosherride.filter.security.Prefs(ctx)
+            val client = com.kosherride.filter.sync.SyncClient(ctx)
+            var lastFull = 0L
+            while (!Thread.currentThread().isInterrupted) {
+                try {
+                    if (!prefs.isEnrolled) {
+                        com.kosherride.filter.sync.SyncWorker.ensureEnrolled(ctx)
+                    }
+                    if (prefs.isEnrolled) {
+                        val v = client.ping()
+                        val now = System.currentTimeMillis()
+                        // שינוי מהאתר — מחילים מיד; ובנוסף דיווח מצב מלא כל 5 דקות
+                        if ((v != null && v > prefs.lastAppliedVersion) || now - lastFull > 5 * 60_000L) {
+                            synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) { client.sync() }
+                            lastFull = now
+                        }
+                    }
+                } catch (_: InterruptedException) { break
+                } catch (e: Exception) {
+                    EventLog.warn(ctx, "Sync", "בדיקה מהירה נכשלה: ${e.message}")
+                }
+                try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
+            }
+        }.also { it.isDaemon = true; it.name = "kosherride-poll"; it.start() }
+    }
+
+    private fun hide() {
+        view?.let { v -> runCatching { wm?.removeView(v) } }
+        view = null
     }
 
     private fun goForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "סמל כשרות", NotificationManager.IMPORTANCE_MIN)
+                NotificationChannel(CHANNEL, "נסיעה כשרה", NotificationManager.IMPORTANCE_MIN)
                     .apply { setShowBadge(false) }
             )
         }
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("נסיעה כשרה")
-            .setContentText("סמל הכשרות מוצג")
+            .setContentText("ההגנה פעילה")
             .setOngoing(true)
             .build()
         try {
@@ -96,7 +141,7 @@ class WatermarkService : Service() {
         }
         if (!Settings.canDrawOverlays(this)) {
             EventLog.warn(this, "Watermark", "אין הרשאת 'הצגה מעל אפליקציות' — הסמל לא מוצג")
-            stopSelf(); return
+            return
         }
         val w = getSystemService(WINDOW_SERVICE) as WindowManager
         val v = WatermarkView(this).apply { alpha = 0.22f } // שקוף יותר
@@ -106,13 +151,12 @@ class WatermarkService : Service() {
             EventLog.info(this, "Watermark", "סמל הכשרות מוצג")
         } catch (e: Exception) {
             EventLog.error(this, "Watermark", "הצגת הסמל נכשלה: ${e.message}")
-            stopSelf()
         }
     }
 
     override fun onDestroy() {
-        view?.let { v -> runCatching { wm?.removeView(v) } }
-        view = null
+        poller?.interrupt(); poller = null
+        hide()
         super.onDestroy()
     }
 

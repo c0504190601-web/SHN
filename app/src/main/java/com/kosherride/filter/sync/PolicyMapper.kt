@@ -71,6 +71,9 @@ object PolicyMapper {
 
         return JSONObject()
             .put("apps", apps)
+            .put("frp", JSONObject()
+                .put("enabled", com.kosherride.filter.devadmin.FrpManager.enabled(ctx))
+                .put("accounts", JSONArray(com.kosherride.filter.devadmin.FrpManager.accounts(ctx))))
             .put("icon", JSONObject().put("hidden", com.kosherride.filter.icon.IconVisibility.isHidden(ctx)))
             .put("restrictions", restrictions)
             .put("firewall", firewall)
@@ -179,6 +182,14 @@ object PolicyMapper {
             if (want != com.kosherride.filter.icon.IconVisibility.isHidden(ctx)) com.kosherride.filter.icon.IconVisibility.setHidden(ctx, want)
         }
 
+        // הגנת איפוס (FRP)
+        policy.optJSONObject("frp")?.let { f ->
+            val fm = com.kosherride.filter.devadmin.FrpManager
+            val on = f.optBoolean("enabled", fm.enabled(ctx))
+            val ids = f.optJSONArray("accounts")?.let { toList(it) } ?: fm.accounts(ctx)
+            if (on != fm.enabled(ctx) || ids != fm.accounts(ctx)) fm.set(ctx, on, ids)
+        }
+
         // סמל כשרות על המסך
         policy.optJSONObject("watermark")?.let { w ->
             val wc = com.kosherride.filter.watermark.WatermarkController
@@ -219,6 +230,8 @@ object PolicyMapper {
             .put("blockedCount", counts?.blocked ?: 0)
             .put("upstreamDns", runCatching { DomainStore(ctx).upstreamDns }.getOrDefault(""))
             .put("overlayPermission", com.kosherride.filter.watermark.WatermarkController.hasPermission(ctx))
+            .put("frpStatus", com.kosherride.filter.devadmin.FrpManager.describe(ctx))
+            .put("frpSupported", com.kosherride.filter.devadmin.FrpManager.hasGms(ctx))
             .put("at", System.currentTimeMillis())
         return JSONObject()
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")

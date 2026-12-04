@@ -46,7 +46,12 @@ object WatermarkController {
     /** מיישם את המצב השמור: מציג או מסיר את הסמל. */
     fun sync(ctx: Context) {
         val i = Intent(ctx, WatermarkService::class.java)
-        if (enabled(ctx) && hasPermission(ctx)) {
+        val owner = runCatching {
+            (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager)
+                .isDeviceOwnerApp(ctx.packageName)
+        }.getOrDefault(false)
+        // עם Device Owner השירות רץ תמיד (סנכרון מהיר מול האתר); אחרת — רק כשהסמל מופעל
+        if (owner || (enabled(ctx) && hasPermission(ctx))) {
             runCatching { ctx.startForegroundService(i) }
                 .onFailure { EventLog.warn(ctx, "Watermark", "הפעלת הסמל נכשלה: ${it.message}") }
         } else {

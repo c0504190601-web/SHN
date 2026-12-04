@@ -35,6 +35,12 @@ class FirewallController(private val ctx: Context) {
                 // כיבוי ה-VPN על ידי המשתמש נמנע בנפרד בהגבלת "נעילת הגדרות VPN".
                 dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, false)
                 EventLog.info(ctx, "Firewall", "הוגדר Always-on VPN")
+                // DNS פרטי במצב "שם מארח" עוקף את הסינון — מחזירים לאוטומטי ונועלים את ההגדרה
+                if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
+                    if (dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME)
+                        dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+                    dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
+                }
             } catch (e: Exception) {
                 EventLog.warn(ctx, "Firewall", "setAlwaysOnVpnPackage נכשל: ${e.message}")
             }

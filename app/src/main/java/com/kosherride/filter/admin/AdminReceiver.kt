@@ -11,6 +11,8 @@ class AdminReceiver : DeviceAdminReceiver() {
         EventLog.info(context, "AdminReceiver", "מנהל מכשיר הופעל")
         // הרשאת ניהול התקבלה — נרשמים לשרת ומקבלים מספר מכשיר
         com.kosherride.filter.sync.SyncScheduler.now(context)
+        // השירות הקבוע: רישום מיידי + בדיקה כל 30 שניות מול האתר
+        com.kosherride.filter.watermark.WatermarkController.sync(context)
     }
 
     override fun onDisabled(context: Context, intent: android.content.Intent) {

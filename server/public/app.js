@@ -119,6 +119,8 @@ function defPolicy(p) {
   p.domains = Object.assign({ mode: 'BLOCK', blocked: [], allowed: [] }, p.domains || {});
   p.domains.blocked = p.domains.blocked || []; p.domains.allowed = p.domains.allowed || [];
   p.watermark = Object.assign({ enabled: false, position: 'center' }, p.watermark || {});
+  p.frp = Object.assign({ enabled: false, accounts: [] }, p.frp || {});
+  p.frp.accounts = p.frp.accounts || [];
   p.mapsFilter = Object.assign({ enabled: false, extra: [] }, p.mapsFilter || {});
   p.mapsFilter.extra = p.mapsFilter.extra || [];
   p.icon = Object.assign({ hidden: false }, p.icon || {});
@@ -155,7 +157,7 @@ function toggleRow(title, sub, on, onclick) {
 function renderDevice() {
   const d = CUR;
   const seen = d.last_seen ? new Date(d.last_seen) : null;
-  const online = seen && (Date.now() - seen.getTime() < 20 * 60000);
+  const online = seen && (Date.now() - seen.getTime() < 3 * 60000);
   let h = `<div class="dev-head">
       <div><span class="brand">נסיעה כשרה</span> <span class="muted">· ניהול</span></div>
       <div class="dev-num">מכשיר מס' ${d.id}</div>
@@ -170,7 +172,7 @@ function renderDevice() {
 
 function pendingText() {
   if ((CUR.policy_version || 0) > (CUR.applied_version || 0))
-    return 'שינויים ממתינים — יוחלו במכשיר בסנכרון הבא (עד 15 דקות)';
+    return 'שינויים ממתינים — יוחלו במכשיר תוך פחות מדקה (כשהוא מחובר לאינטרנט)';
   return REP.at ? 'מעודכן לפי דיווח המכשיר מ-' + new Date(REP.at).toLocaleString('he-IL') : 'המכשיר עוד לא דיווח מצב מלא';
 }
 
@@ -405,11 +407,29 @@ function tabRestrictions() {
     h += `<div class="card"><h3>${group}</h3>${items.map(([key, title]) =>
       `<div class="row clickrow" onclick="tgl('restrictions.${key}')"><span>${title}</span>${sw(!!POL.restrictions[key], '')}</div>`).join('')}</div>`;
   });
+  h += frpCard();
   h += `<div class="card"><h3>קיוסק ו-Launcher</h3>
     ${toggleRow('מצב קיוסק', 'מסך הבית הוא תפריט האייקונים, ורק אפליקציות מותרות ייפתחו', POL.kiosk.enabled, "tgl('kiosk.enabled')")}
     <div class="muted">מה כל אייקון פותח — בכרטיס "תפריט הקיוסק" למטה. אפליקציות עזר נוספות אפשר להתיר בלשונית "אפליקציות".</div></div>`;
   h += menuCard();
   return h;
+}
+
+// ---------- הגנת איפוס (FRP) ----------
+function frpCard() {
+  const f = POL.frp, supported = REP.frpSupported !== false;
+  return `<div class="card"><h3>הגנת איפוס (FRP)</h3>
+    <div class="muted">אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google של המנהל, כך שאיפוס לא עוקף את הסינון.</div>
+    ${!supported ? '<div class="muted" style="color:var(--amber)">במכשיר הזה אין שירותי Google, ולכן FRP לא נתמך. ההגנה היא "מניעת איפוס להגדרות יצרן" בהגבלות.</div>' : ''}
+    ${toggleRow('הפעל הגנת איפוס', REP.frpStatus ? 'במכשיר: ' + esc(REP.frpStatus) : '', f.enabled, "tgl('frp.enabled')")}
+    <div class="grid2"><input type="text" id="frpIds" placeholder="מזהה חשבון Google (מספר), כמה — בפסיק" value="${esc(f.accounts.join(', '))}">
+      <button class="ghost" onclick="saveFrp()">שמור מזהים</button></div>
+    <div class="muted">איך מוצאים את המזהה: נכנסים עם חשבון ה-Google לדף <a href="https://developers.google.com/people/api/rest/v1/people/get?apix_params=%7B%22resourceName%22%3A%22people%2Fme%22%2C%22personFields%22%3A%22metadata%22%7D" target="_blank">People API</a>, לוחצים Execute, ומעתיקים את המספר שמופיע ב-"id" תחת sources.</div>
+  </div>`;
+}
+function saveFrp() {
+  POL.frp.accounts = document.getElementById('frpIds').value.split(',').map(s => s.trim()).filter(s => /^\d{5,30}$/.test(s));
+  changed(); renderTab();
 }
 
 // ---------- תפריט הקיוסק ----------
@@ -554,8 +574,28 @@ async function savePolicy() {
       method: 'PUT', body: JSON.stringify({ policy: POL, summary: 'עדכון מהאתר' })
     });
     CUR.policy_version = r.version;
-    if (m) m.textContent = 'נשמר · יוחל במכשיר בסנכרון הבא (עד 15 דקות)';
+    if (m) m.textContent = 'נשמר · נשלח למכשיר…';
+    watchApplied(r.version);
   } catch (e) { if (m) m.textContent = 'השמירה נכשלה: ' + e.message; }
+}
+
+// אחרי שמירה: בודקים כל 10 שניות (עד 3 דקות) אם המכשיר כבר החיל את השינוי
+let WATCH_T = null;
+function watchApplied(version) {
+  clearTimeout(WATCH_T);
+  const id = CUR.id, started = Date.now();
+  const tick = async () => {
+    if (!CUR || CUR.id !== id) return;
+    try {
+      const d = (await api('/devices/' + id)).device;
+      CUR.applied_version = d.applied_version; CUR.last_seen = d.last_seen;
+      const m = document.getElementById('saveMsg');
+      if (d.applied_version >= version) { if (m) m.textContent = 'הוחל במכשיר ✓'; return; }
+      if (Date.now() - started > 180000) { if (m) m.textContent = 'נשמר · המכשיר לא מחובר כרגע — יוחל כשיתחבר לאינטרנט'; return; }
+    } catch {}
+    WATCH_T = setTimeout(tick, 10000);
+  };
+  WATCH_T = setTimeout(tick, 8000);
 }
 
 async function saveName() {

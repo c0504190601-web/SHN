@@ -42,6 +42,17 @@ class SyncClient(private val ctx: Context) {
     }
 
     /** מחזור סנכרון: דיווח סטטוס, משיכת מדיניות והחלתה, דיווח הגרסה שהוחלה. */
+    /**
+     * בדיקה קלה (כל חצי דקה): מעדכנת "נראה לאחרונה" ומחזירה את גרסת המדיניות בשרת.
+     * null = אין חיבור / לא רשום.
+     */
+    fun ping(): Int? {
+        val base = prefs.serverUrl ?: return null
+        val token = prefs.deviceToken ?: return null
+        return runCatching { request("GET", "$base/api/device/ping", null, token = token)?.optInt("version", -1) }
+            .getOrNull()?.takeIf { it >= 0 }
+    }
+
     fun sync(): Boolean {
         val base = prefs.serverUrl ?: return false
         val token = prefs.deviceToken ?: return false

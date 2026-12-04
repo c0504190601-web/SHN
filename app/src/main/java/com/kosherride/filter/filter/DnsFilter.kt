@@ -51,12 +51,21 @@ class DnsFilter(
                 val resp = forwardUpstream(packet, dnsStart, len) ?: return null
                 buildReply(packet, ihl, srcPort, dstPort, resp)
             } else {
-                EventLog.info(ctx, "DNS", "נחסם: $qname")
+                logBlocked(qname)
                 buildReply(packet, ihl, srcPort, dstPort, nxdomain(packet, dnsStart, len))
             }
         } catch (e: Exception) {
             return null // drop בשקט; הלקוח ינסה שוב
         }
+    }
+
+    @Volatile private var lastBlocked = ""
+    @Volatile private var lastBlockedAt = 0L
+    private fun logBlocked(host: String) {
+        val now = System.currentTimeMillis()
+        if (host == lastBlocked && now - lastBlockedAt < 60_000) return // בלי הצפה של היומן
+        lastBlocked = host; lastBlockedAt = now
+        EventLog.info(ctx, "DNS", "נחסם: $host")
     }
 
     /** true = מותר, false = חסום. */
@@ -92,13 +101,37 @@ class DnsFilter(
     }
 
     private fun ownerUid(packet: ByteArray, ihl: Int, srcPort: Int, dstPort: Int): Int {
-        if (Build.VERSION.SDK_INT < 29) return -1
+        if (Build.VERSION.SDK_INT < 29) return procUid(srcPort)
         return try {
             val src = InetAddress.getByAddress(packet.copyOfRange(12, 16))
             val dst = InetAddress.getByAddress(packet.copyOfRange(16, 20))
             cm.getConnectionOwnerUid(17, InetSocketAddress(src, srcPort), InetSocketAddress(dst, dstPort))
         } catch (_: Exception) { -1 }
     }
+
+    /**
+     * Android 8–9: אין getConnectionOwnerUid, אבל /proc/net/udp(6) קריא לאפליקציות —
+     * מוצאים את בעל השקע לפי הפורט המקומי. כך חסימה לפי אפליקציה וסינון מפות עובדים גם שם.
+     */
+    private fun procUid(localPort: Int): Int {
+        val hex = String.format("%04X", localPort)
+        for (f in listOf("/proc/net/udp", "/proc/net/udp6")) {
+            try {
+                java.io.File(f).forEachLine { line ->
+                    val cols = line.trim().split(Regex("\\s+"))
+                    if (cols.size > 7) {
+                        val local = cols[1]
+                        if (local.endsWith(":$hex")) {
+                            val uid = cols[7].toIntOrNull()
+                            if (uid != null && uid > 0) throw FoundUid(uid)
+                        }
+                    }
+                }
+            } catch (f: FoundUid) { return f.uid } catch (_: Exception) {}
+        }
+        return -1
+    }
+    private class FoundUid(val uid: Int) : RuntimeException(null, null, false, false)
 
     private fun parseQName(p: ByteArray, dnsStart: Int, len: Int): String? {
         var i = dnsStart + 12 // אחרי כותרת DNS (12 בייט)
@@ -116,18 +149,47 @@ class DnsFilter(
         return if (sb.isEmpty()) null else sb.toString()
     }
 
+    /**
+     * שרתי DNS לשליחת השאילתה: ברירת מחדל — שרתי ה-DNS של הרשת עצמה (כך נשמר גם סינון
+     * שקיים ברשת, כמו נטפרי, ואין תלות בשרת חיצוני שעלול להיחסם), ואחריהם גיבוי.
+     */
+    private fun upstreams(): List<InetAddress> {
+        val out = ArrayList<InetAddress>()
+        val custom = store.upstreamDns.trim()
+        if (custom.isNotEmpty() && custom != "auto") runCatching { out.add(InetAddress.getByName(custom)) }
+        runCatching {
+            val nets = buildList { cm.activeNetwork?.let { add(it) }; addAll(cm.allNetworks) }
+            for (n in nets) {
+                val caps = cm.getNetworkCapabilities(n) ?: continue
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) continue
+                if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                val dns = cm.getLinkProperties(n)?.dnsServers.orEmpty()
+                    .filter { it.hostAddress != "10.111.0.1" }
+                if (dns.isNotEmpty()) { out.addAll(dns); break }
+            }
+        }
+        for (f in listOf("1.1.1.1", "8.8.8.8")) runCatching { out.add(InetAddress.getByName(f)) }
+        return out.distinct()
+    }
+
     private fun forwardUpstream(p: ByteArray, dnsStart: Int, len: Int): ByteArray? {
         val payload = p.copyOfRange(dnsStart, len)
-        DatagramSocket().use { sock ->
-            service.protect(sock)
-            sock.soTimeout = 4000
-            val upstream = InetAddress.getByName(store.upstreamDns)
-            sock.send(DatagramPacket(payload, payload.size, upstream, 53))
-            val buf = ByteArray(1500)
-            val resp = DatagramPacket(buf, buf.size)
-            sock.receive(resp)
-            return buf.copyOfRange(0, resp.length)
+        for (upstream in upstreams()) {
+            try {
+                DatagramSocket().use { sock ->
+                    service.protect(sock)
+                    sock.soTimeout = 3000
+                    sock.send(DatagramPacket(payload, payload.size, upstream, 53))
+                    val buf = ByteArray(4096)
+                    val resp = DatagramPacket(buf, buf.size)
+                    sock.receive(resp)
+                    // מוודאים שהתשובה שייכת לשאילתה (אותו מזהה)
+                    if (resp.length >= 12 && buf[0] == payload[0] && buf[1] == payload[1])
+                        return buf.copyOfRange(0, resp.length)
+                }
+            } catch (_: Exception) { /* מנסים את השרת הבא */ }
         }
+        return null
     }
 
     /** הופך את השאילתה לתשובת NXDOMAIN (QR=1, RCODE=3). */

@@ -41,6 +41,8 @@ object ReleaseManager {
             step(def.title) { rm.apply(def, false) }
         }
         step("נעילת VPN") { dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_CONFIG_VPN) }
+        if (Build.VERSION.SDK_INT >= 29) step("נעילת DNS פרטי") { dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_CONFIG_PRIVATE_DNS) }
+        step("FRP") { com.kosherride.filter.devadmin.FrpManager.clear(ctx) }
         step("שורת מצב") { dpm.setStatusBarDisabled(admin, false) }
         step("מסך נעילה") { dpm.setKeyguardDisabled(admin, false) }
         step("מצלמה") { dpm.setCameraDisabled(admin, false) }
@@ -62,6 +64,10 @@ object ReleaseManager {
         // 6. הסרת Device Owner — אחרי זה אפשר להסיר את האפליקציה כרגיל
         return try {
             dpm.clearDeviceOwnerApp(me)
+            runCatching {
+                ctx.startService(android.content.Intent(ctx, com.kosherride.filter.watermark.WatermarkService::class.java)
+                    .setAction(com.kosherride.filter.watermark.WatermarkService.ACTION_STOP))
+            }
             EventLog.info(ctx, "Release", "הניהול הוסר — המכשיר חזר למצב רגיל")
             Result(true, "הניהול הוסר. המכשיר חזר למצב רגיל, ועכשיו אפשר להסיר את האפליקציה.")
         } catch (e: Exception) {

@@ -18,7 +18,7 @@ class DomainStore(ctx: Context) {
         set(v) = sp.edit().putString("mode", v.name).apply()
 
     var upstreamDns: String
-        get() = sp.getString("upstream", "1.1.1.1")!!
+        get() = sp.getString("upstream", "auto")!! // auto = שרתי ה-DNS של הרשת
         set(v) = sp.edit().putString("upstream", v).apply()
 
     fun blocked(): Set<String> = sp.getStringSet("blocked", emptySet())!!

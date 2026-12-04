@@ -223,6 +223,51 @@ private fun DiagnosticsTab() {
     }
 }
 
+/** הגנת איפוס (FRP): אחרי איפוס, רק חשבון Google של המנהל יכול להפעיל את המכשיר. */
+@Composable
+private fun FrpCard() {
+    val ctx = LocalContext.current
+    val fm = com.kosherride.filter.devadmin.FrpManager
+    var on by remember { mutableStateOf(fm.enabled(ctx)) }
+    var ids by remember { mutableStateOf(fm.accounts(ctx).joinToString(", ")) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val gms = remember { fm.hasGms(ctx) }
+
+    KCard("הגנת איפוס (FRP)") {
+        Text(
+            "אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google של המנהל. " +
+                "בלי החשבון אי אפשר להשתמש במכשיר, כך שאיפוס לא עוקף את הסינון.",
+            color = TextMuted, fontSize = 12.sp
+        )
+        if (!gms) Text(
+            "במכשיר הזה אין שירותי Google, ולכן FRP לא נתמך. ההגנה כאן היא 'מניעת איפוס להגדרות יצרן' בהגבלות.",
+            color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = gms) { on = !on; msg = fm.set(ctx, on, ids.split(",")).message }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("הפעל הגנת איפוס", color = TextPrimary, fontSize = 14.sp)
+            androidx.compose.material3.Switch(
+                checked = on, enabled = gms,
+                onCheckedChange = { on = it; msg = fm.set(ctx, it, ids.split(",")).message }
+            )
+        }
+        androidx.compose.material3.OutlinedTextField(
+            value = ids, onValueChange = { ids = it },
+            label = { Text("מזהה חשבון Google (מספר). כמה חשבונות — מופרדים בפסיק") },
+            singleLine = true, enabled = gms, modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            enabled = gms, onClick = { msg = fm.set(ctx, on, ids.split(",")).message },
+            modifier = Modifier.padding(top = 6.dp)
+        ) { Text("שמור") }
+        msg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
 /** הסרת ניהול: מחזיר את המכשיר למצב רגיל ומסיר את Device Owner. */
 @Composable
 private fun ReleaseCard(onDone: () -> Unit) {
@@ -766,6 +811,8 @@ private fun RestrictionsTab() {
     }
 
     KioskMenuCard()
+
+    FrpCard()
 
     KCard("קיוסק ו-Launcher") {
         val kiosk = remember { com.kosherride.filter.kiosk.KioskController(ctx) }

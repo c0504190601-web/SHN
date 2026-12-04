@@ -43,7 +43,7 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
   const r = await q(
     `SELECT id, name, model, android, device_owner, firewall_on, policy_version,
             applied_version, last_seen,
-            (now() - last_seen < interval '20 minutes') AS online
+            (now() - last_seen < interval '3 minutes') AS online
      FROM devices WHERE admin_id=$1 ORDER BY id`,
     [req.admin.id]
   );

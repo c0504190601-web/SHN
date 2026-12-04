@@ -12,7 +12,7 @@ import android.content.Context
  * באנדרואיד 10 ומעלה הסינון חל רק על אפליקציית המפות (זיהוי לפי UID).
  * בגרסאות ישנות יותר אין אפשרות לזהות איזו אפליקציה שאלה — ולכן הרשימה חלה על כל המכשיר.
  */
-class MapsFilter(ctx: Context) {
+class MapsFilter(private val ctx: Context) {
     private val sp = ctx.getSharedPreferences("kosherride_dns", Context.MODE_PRIVATE)
 
     companion object {
@@ -40,7 +40,19 @@ class MapsFilter(ctx: Context) {
 
     var enabled: Boolean
         get() = sp.getBoolean("maps_filter", false)
-        set(v) = sp.edit().putBoolean("maps_filter", v).apply()
+        set(v) {
+            val was = sp.getBoolean("maps_filter", false)
+            sp.edit().putBoolean("maps_filter", v).apply()
+            // הסינון עובד דרך מנוע ה-DNS — מעבר אוטומטי למצב "סינון דומיינים"
+            // (בו גם חסימת אפליקציות ממשיכה לעבוד)
+            if (v && !was) {
+                val prefs = com.kosherride.filter.security.Prefs(ctx)
+                if (!prefs.filterMode) {
+                    prefs.filterMode = true
+                    com.kosherride.filter.firewall.FirewallController(ctx).rebuild()
+                }
+            }
+        }
 
     /** כתובות נוספות שהמנהל הוסיף (למקרה שגוגל מחליפים שרת). */
     fun extra(): Set<String> = sp.getStringSet("maps_extra", emptySet())!!

@@ -62,9 +62,12 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("fw_block_all", false)
         set(v) = sp.edit().putBoolean("fw_block_all", v).apply()
 
-    /** false = מצב חסימה לפי אפליקציה (3א); true = מצב סינון דומיינים (3ב). */
+    /**
+     * false = מצב חסימה לפי אפליקציה (3א); true = מצב סינון דומיינים (3ב).
+     * ברירת מחדל: סינון דומיינים — בו עובדים יחד חסימה לפי אפליקציה, סינון גוגל מפות ודפדפן פנימי.
+     */
     var filterMode: Boolean
-        get() = sp.getBoolean("fw_filter_mode", false)
+        get() = sp.getBoolean("fw_filter_mode", true)
         set(v) = sp.edit().putBoolean("fw_filter_mode", v).apply()
 
     // --- קיוסק ---

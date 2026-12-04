@@ -33,6 +33,10 @@ class FirewallVpnService : VpnService() {
         const val ACTION_STOP = "com.kosherride.filter.FW_STOP"
         @Volatile var running: Boolean = false
             private set
+        val PUBLIC_DNS = listOf(
+            "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112",
+            "208.67.222.222", "208.67.220.220", "94.140.14.14", "94.140.15.15"
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -81,6 +85,9 @@ class FirewallVpnService : VpnService() {
             .addAddress("10.111.0.2", 32)
             .addDnsServer("10.111.0.1")
             .addRoute("10.111.0.1", 32)
+        // שרתי DNS ציבוריים מנותבים גם הם למנהרה: שאילתות ישירות אליהם (בלי ה-DNS של המערכת)
+        // עוברות סינון, ו-DNS מוצפן אליהם (DoH) נחסם — כך אפליקציות לא עוקפות את הסינון.
+        for (ip in PUBLIC_DNS) runCatching { builder.addRoute(ip, 32) }
         safeDisallow(builder, packageName)
 
         val fd = establishOrStop(builder, "סינון דומיינים") ?: return
@@ -121,6 +128,8 @@ class FirewallVpnService : VpnService() {
     /** סינון: קריאת שאילתת DNS, החלטה, וכתיבת תשובה חזרה. */
     private fun startFilterReader(fd: ParcelFileDescriptor) {
         val dns = DnsFilter(this, this)
+        // כל שאילתה מטופלת במקביל: שאילתה איטית לא תוקעת את כל האינטרנט של המכשיר
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
         reader = Thread {
             val buf = ByteArray(32767)
             try {
@@ -130,12 +139,18 @@ class FirewallVpnService : VpnService() {
                             val n = input.read(buf)
                             if (n < 0) break
                             if (n == 0) continue
-                            val reply = dns.handle(buf, n)
-                            if (reply != null) output.write(reply)
+                            val pkt = buf.copyOf(n)
+                            try {
+                                pool.execute {
+                                    val reply = dns.handle(pkt, pkt.size)
+                                    if (reply != null) synchronized(output) { runCatching { output.write(reply) } }
+                                }
+                            } catch (_: Exception) {}
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally { pool.shutdownNow() }
         }.also { it.isDaemon = true; it.start() }
     }
 
