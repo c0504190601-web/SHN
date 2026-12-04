@@ -59,6 +59,7 @@ class KioskActivity : ComponentActivity() {
     private val settings by lazy { Pro30SettingsModel(this) }
     private val contacts by lazy { Pro30ContactsModel(this, ::placeCall) }
     private val callLog by lazy { Pro30CallLogModel(this, ::placeCall) }
+    private val bluetooth by lazy { Pro30BluetoothModel(this) }
     private val calendar by lazy { Pro30CalendarModel(this) }
     private val calc by lazy { Pro30CalcModel() }
     private val clock by lazy { Pro30ClockModel(this) }
@@ -105,6 +106,7 @@ class KioskActivity : ComponentActivity() {
                 if (settings.visible) settings.onKey(KeyEvent.KEYCODE_BACK)
                 else if (contacts.visible) contacts.back()
                 else if (callLog.visible) callLog.back()
+                else if (bluetooth.visible) bluetooth.back()
                 else if (calendar.visible) calendar.back()
                 else if (calc.visible) calc.back()
                 else if (clock.visible) clock.back()
@@ -117,6 +119,7 @@ class KioskActivity : ComponentActivity() {
                 if (settings.visible) Pro30Settings(settings, Modifier.fillMaxSize())
                 else if (contacts.visible) Pro30Contacts(contacts, Modifier.fillMaxSize())
                 else if (callLog.visible) Pro30CallLog(callLog, Modifier.fillMaxSize())
+                else if (bluetooth.visible) Pro30Bluetooth(bluetooth, Modifier.fillMaxSize())
                 else if (calendar.visible) Pro30Calendar(calendar, Modifier.fillMaxSize())
                 else if (calc.visible) Pro30Calculator(calc, Modifier.fillMaxSize())
                 else if (clock.visible) Pro30Clock(clock, Modifier.fillMaxSize())
@@ -220,6 +223,10 @@ class KioskActivity : ComponentActivity() {
 
     private fun handleKey(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) return false   // "חזרה" מטופל ב-callback
+        if (bluetooth.visible) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true
+            return bluetooth.onKey(keyCode, event)
+        }
         if (calendar.visible) {
             if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true
             return calendar.onKey(keyCode, event)
@@ -298,6 +305,7 @@ class KioskActivity : ComponentActivity() {
                 "calls" -> callLog.open()
                 "calculator" -> calc.open()
                 "calendar" -> calendar.open()
+                "bluetooth" -> bluetooth.open()
                 "clock" -> clock.open()
             }
             return

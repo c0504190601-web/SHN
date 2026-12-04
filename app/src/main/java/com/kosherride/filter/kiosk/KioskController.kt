@@ -89,7 +89,8 @@ class KioskController(private val ctx: Context) {
                 DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
             )
             for (perm in listOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS,
-                android.Manifest.permission.READ_CALL_LOG, android.Manifest.permission.WRITE_CALL_LOG)) {
+                android.Manifest.permission.READ_CALL_LOG, android.Manifest.permission.WRITE_CALL_LOG,
+                android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_SCAN)) {
                 dpm.setPermissionGrantState(admin, ctx.packageName, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
             }
         }

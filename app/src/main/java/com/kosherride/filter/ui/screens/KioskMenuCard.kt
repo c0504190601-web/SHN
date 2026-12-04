@@ -94,6 +94,7 @@ fun KioskMenuCard() {
                         pkg == null && slot.id == "settings" -> "הגדרות מובנות (בסגנון פרו 30)" to NeonCyan
                         pkg == null && slot.id == "calls" -> "יומן שיחות מובנה (בסגנון פרו 30)" to NeonCyan
                         pkg == null && slot.id == "calculator" -> "מחשבון מובנה (בסגנון פרו 30)" to NeonCyan
+                        pkg == null && slot.id == "bluetooth" -> "בלוטות' מובנה (בסגנון פרו 30)" to NeonCyan
                         pkg == null && slot.id == "calendar" -> "לוח שנה מובנה (בסגנון פרו 30)" to NeonCyan
                         pkg == null && slot.id == "clock" -> "שעון מעורר מובנה (בסגנון פרו 30)" to NeonCyan
                         pkg == null && slot.id == "contacts" -> "אנשי קשר מובנים (בסגנון פרו 30)" to NeonCyan
