@@ -54,11 +54,35 @@ object FrpManager {
      * ממיר כתובת מייל למזהה החשבון שהמערכת צריכה, דרך Google Play Services (בעזרה של reflection,
      * כדי לא להוסיף תלות כבדה). עובד רק אם החשבון מחובר במכשיר. חייב לרוץ ברקע (לא בחוט הראשי).
      */
-    private fun resolveId(ctx: Context, email: String): String? = runCatching {
+    private fun resolveLive(ctx: Context, email: String): String? = runCatching {
         val cls = Class.forName("com.google.android.gms.auth.GoogleAuthUtil")
         val m = cls.getMethod("getAccountId", Context::class.java, String::class.java)
         (m.invoke(null, ctx, email) as? String)?.takeIf { it.isNotBlank() }
     }.getOrNull()
+
+    // מטמון מייל→מזהה, כדי שאפשר יהיה להסיר את החשבון אחרי ההפעלה בלי לאבד את ההגנה
+    private fun idCache(ctx: Context): MutableMap<String, String> {
+        val out = HashMap<String, String>()
+        (sp(ctx).getString("frp_idmap", "") ?: "").split(";").forEach {
+            val p = it.split("=", limit = 2)
+            if (p.size == 2 && p[0].isNotBlank() && p[1].isNotBlank()) out[p[0]] = p[1]
+        }
+        return out
+    }
+
+    private fun saveIdCache(ctx: Context, map: Map<String, String>) {
+        sp(ctx).edit().putString("frp_idmap", map.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+    }
+
+    /** מזהה החשבון: קודם מנסה מהמכשיר החי, אחרת מהמטמון (אם החשבון כבר הוסר). */
+    private fun resolveId(ctx: Context, email: String): String? {
+        val live = resolveLive(ctx, email)
+        if (live != null) {
+            val m = idCache(ctx); m[email] = live; saveIdCache(ctx, m)
+            return live
+        }
+        return idCache(ctx)[email]
+    }
 
     fun apply(ctx: Context): Status {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
