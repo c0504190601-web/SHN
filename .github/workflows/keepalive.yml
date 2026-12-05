@@ -1,18 +1,26 @@
-# שומר את שרת "נסיעה כשרה" ב-Render ער: בדיקה כל 5 דקות (השרת החינמי נרדם אחרי 15 דקות בלי פעילות).
-# חייב להיות בענף הראשי (main) — GitHub מריץ משימות מתוזמנות רק משם.
+# שומר את שרת "נסיעה כשרה" ב-Render ער.
+# GitHub מריץ משימות מתוזמנות באיחור גדול (לפעמים שעות), ולכן כל ריצה *לולאה*
+# שמבצעת בדיקה כל 3 דקות במשך כ-5.5 שעות, כדי לכסות רצף ארוך מכל הפעלה.
+# מאגר ציבורי = דקות Actions ללא הגבלה.
 name: keep-server-awake
 on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 350
     steps:
-      - name: Ping server
+      - name: Keep awake (loop)
         run: |
-          curl -fsS --max-time 90 https://nativ-server.onrender.com/api/health || true
-          echo
-          # בדיקת גרסת השרת: נקודת הבדיקה המהירה קיימת (401 בלי אסימון = קיימת, 404 = גרסה ישנה)
-          echo "device ping endpoint: HTTP $(curl -s -o /dev/null -w '%{http_code}' --max-time 60 https://nativ-server.onrender.com/api/device/ping)"
+          URL="https://nativ-server.onrender.com/api/health"
+          END=$((SECONDS+19800))   # ~5 שעות 30 דקות
+          while [ $SECONDS -lt $END ]; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$URL" || echo 000)
+            echo "$(date -u +%H:%M:%S) ping -> $code"
+            sleep 180
+          done
