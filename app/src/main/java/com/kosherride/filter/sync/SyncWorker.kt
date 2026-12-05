@@ -12,6 +12,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         val prefs = Prefs(applicationContext)
         val client = SyncClient(applicationContext)
+        // שומר שהשירות הקבוע (בדיקה כל 30 שניות מול האתר) חי — מחייה אותו אם המערכת כיבתה אותו
+        runCatching { com.kosherride.filter.watermark.WatermarkController.sync(applicationContext) }
         // עדיין לא רשום: נרשם אוטומטית — רק כשהאפליקציה כבר Device Owner
         if (!prefs.isEnrolled) {
             val dpm = applicationContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
