@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -30,6 +32,15 @@ fun PinSetupScreen(pm: PinManager, onDone: () -> Unit) {
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // אישור במקלדת של אנדרואיד שומר בדיוק כמו הכפתור
+    val submit = {
+        when {
+            pin.length < PinManager.MIN_PIN_LEN -> error = "הקוד קצר מדי"
+            pin != confirm -> error = "הקודים אינם תואמים"
+            else -> if (pm.setPin(pin)) onDone() else error = "שמירת הקוד נכשלה"
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -44,30 +55,23 @@ fun PinSetupScreen(pm: PinManager, onDone: () -> Unit) {
         OutlinedTextField(
             value = pin, onValueChange = { pin = it.filter { c -> c.isDigit() } },
             label = { Text("קוד חדש") },
+            singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
             modifier = Modifier.padding(vertical = 6.dp)
         )
         OutlinedTextField(
             value = confirm, onValueChange = { confirm = it.filter { c -> c.isDigit() } },
             label = { Text("אימות קוד") },
+            singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.padding(vertical = 6.dp)
         )
         error?.let { Text(it, color = NeonRed, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Button(
-            onClick = {
-                when {
-                    pin.length < PinManager.MIN_PIN_LEN ->
-                        error = "הקוד קצר מדי"
-                    pin != confirm ->
-                        error = "הקודים אינם תואמים"
-                    else -> {
-                        if (pm.setPin(pin)) onDone() else error = "שמירת הקוד נכשלה"
-                    }
-                }
-            },
+            onClick = { submit() },
             modifier = Modifier.padding(top = 16.dp)
         ) { Text("שמור והמשך") }
     }
@@ -78,6 +82,18 @@ fun PinEntryScreen(pm: PinManager, onSuccess: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // אישור במקלדת של אנדרואיד נכנס בדיוק כמו הכפתור
+    val submit = {
+        when (val r = pm.verify(pin)) {
+            is PinManager.Result.Success -> onSuccess()
+            is PinManager.Result.Wrong -> error = "קוד שגוי (ניסיון ${r.attempts})"
+            is PinManager.Result.Locked ->
+                error = "יותר מדי ניסיונות. נסה שוב בעוד ${r.remainingMs / 1000} שניות"
+            is PinManager.Result.NotSet -> error = "לא הוגדר קוד"
+        }
+        pin = ""
+    }
+
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -87,24 +103,15 @@ fun PinEntryScreen(pm: PinManager, onSuccess: () -> Unit) {
         OutlinedTextField(
             value = pin, onValueChange = { pin = it.filter { c -> c.isDigit() } },
             label = { Text("קוד מנהל") },
+            singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.padding(vertical = 12.dp)
         )
         error?.let { Text(it, color = NeonRed, fontSize = 13.sp) }
         Button(
-            onClick = {
-                when (val r = pm.verify(pin)) {
-                    is PinManager.Result.Success -> onSuccess()
-                    is PinManager.Result.Wrong ->
-                        error = "קוד שגוי (ניסיון ${r.attempts})"
-                    is PinManager.Result.Locked ->
-                        error = "יותר מדי ניסיונות. נסה שוב בעוד ${r.remainingMs / 1000} שניות"
-                    is PinManager.Result.NotSet ->
-                        error = "לא הוגדר קוד"
-                }
-                pin = ""
-            },
+            onClick = { submit() },
             modifier = Modifier.padding(top = 12.dp)
         ) { Text("כניסה") }
         // הפעלת קיוסק בלי קוד (הכיבוי והגדרות נשארים מוגנים)
