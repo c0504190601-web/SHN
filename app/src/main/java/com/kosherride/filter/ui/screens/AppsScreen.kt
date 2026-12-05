@@ -54,7 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class Filter(val label: String) {
-    ALL("הכל"), MANAGED("מנוהלות"), HOME("במסך הבית"), PENDING("ממתינות לאישור")
+    ALL("הכל"), MANAGED("מנוהלות"), ON_SCREEN("על המסך"), KIOSK("קיוסק"), PENDING("ממתינות לאישור")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,15 +77,18 @@ fun AppsScreen() {
     }
 
     val filtered = apps.filter { st ->
-        // במסך הבית וממתינות — מציגים גם אפליקציות מערכת שסומנו (למשל טלפון/מצלמה)
-        (includeSystem || !st.info.isSystem || filter == Filter.HOME || filter == Filter.PENDING) &&
+        // "על המסך", "קיוסק" וממתינות — מציגים גם אפליקציות מערכת (למשל טלפון/מצלמה)
+        val showSystem = includeSystem || filter == Filter.ON_SCREEN || filter == Filter.KIOSK || filter == Filter.PENDING
+        (showSystem || !st.info.isSystem) &&
             (query.isBlank() ||
                 st.info.label.contains(query, true) ||
                 st.info.packageName.contains(query, true)) &&
             when (filter) {
                 Filter.ALL -> true
                 Filter.MANAGED -> st.hidden || st.suspended || st.uninstallBlocked || !st.netAllowed || st.inAppBrowserBlocked
-                Filter.HOME -> st.onHome
+                // כל האפליקציות שמופיעות על מסך המכשיר (יש להן אייקון פתיחה), מערכת ומותקנות כאחד
+                Filter.ON_SCREEN -> st.info.launchable
+                Filter.KIOSK -> st.onHome
                 Filter.PENDING -> st.pendingApproval
             }
     }
@@ -118,9 +121,9 @@ fun AppsScreen() {
             )
         }
 
-        if (filter == Filter.HOME && filtered.isEmpty() && query.isBlank()) {
+        if (filter == Filter.KIOSK && filtered.isEmpty() && query.isBlank()) {
             Text(
-                "עוד לא סומנו אפליקציות כמותרות בקיוסק. כדי להוסיף: עבור ל'הכל', לחץ על אפליקציה והפעל 'מותר להפעלה בקיוסק'.",
+                "עוד לא סומנו אפליקציות למסך הבית של הקיוסק. כדי להוסיף: לחץ על אפליקציה והפעל 'מותר להפעלה בקיוסק'.",
                 color = NeonAmber, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
             )
         }
@@ -159,39 +162,66 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
         value = withContext(Dispatchers.IO) { IconLoader.load(ctx, st.info.packageName) }
     }
 
+    // שורת מצב קצרה (כשהשורה מכווצת) — כדי לראות הרבה אפליקציות במסך קטן
+    val statusParts = buildList {
+        if (st.pendingApproval) add("ממתינה")
+        if (st.hidden) add("מוסתרת")
+        if (st.suspended) add("מושעית")
+        if (st.uninstallBlocked) add("נעולה")
+        if (st.inAppBrowserBlocked) add("דפדפן חסום")
+        if (st.onHome) add("קיוסק")
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp)
-            .background(SurfaceDark, RoundedCornerShape(14.dp))
-            .border(1.dp, SurfaceElevated, RoundedCornerShape(14.dp))
+            .padding(vertical = 3.dp)
+            .background(SurfaceDark, RoundedCornerShape(12.dp))
+            .border(1.dp, SurfaceElevated, RoundedCornerShape(12.dp))
             .clickable { expanded = !expanded }
-            .padding(12.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Image(bitmap = icon!!, contentDescription = null, modifier = Modifier.size(38.dp))
+                Image(bitmap = icon!!, contentDescription = null, modifier = Modifier.size(30.dp))
             } else {
-                Box(Modifier.size(38.dp).background(SurfaceElevated, RoundedCornerShape(10.dp)))
+                Box(Modifier.size(30.dp).background(SurfaceElevated, RoundedCornerShape(8.dp)))
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(st.info.label, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(st.info.packageName, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(
+                    st.info.label, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                if (expanded) {
+                    Text(
+                        st.info.packageName, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                } else if (statusParts.isNotEmpty()) {
+                    Text(
+                        statusParts.joinToString(" · "), color = TextMuted, fontSize = 11.sp,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        // שבבי מצב
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
-            if (st.pendingApproval) MiniChip("ממתינה לאישור", NeonAmber)
-            MiniChip(if (st.netAllowed) "רשת: מותר" else "רשת: חסום", if (st.netAllowed) NeonGreen else NeonRed)
-            if (st.hidden) MiniChip("מוסתרת", NeonAmber)
-            if (st.suspended) MiniChip("מושעית", NeonAmber)
-            if (st.uninstallBlocked) MiniChip("חסומה להסרה", NeonCyan)
-            if (st.inAppBrowserBlocked) MiniChip("דפדפן פנימי חסום", NeonPurpleSafe)
-            if (st.onHome) MiniChip("במסך הבית", NeonCyan)
+            // נקודת מצב רשת: ירוק = מותר, אדום = חסום
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(10.dp).background(if (st.netAllowed) NeonGreen else NeonRed, RoundedCornerShape(5.dp)))
         }
 
         if (expanded) {
+            // שבבי מצב מלאים
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
+                if (st.pendingApproval) MiniChip("ממתינה לאישור", NeonAmber)
+                MiniChip(if (st.netAllowed) "רשת: מותר" else "רשת: חסום", if (st.netAllowed) NeonGreen else NeonRed)
+                if (st.hidden) MiniChip("מוסתרת", NeonAmber)
+                if (st.suspended) MiniChip("מושעית", NeonAmber)
+                if (st.uninstallBlocked) MiniChip("חסומה להסרה", NeonCyan)
+                if (st.inAppBrowserBlocked) MiniChip("דפדפן פנימי חסום", NeonPurpleSafe)
+                if (st.onHome) MiniChip("במסך הבית", NeonCyan)
+            }
+
             Spacer(Modifier.height(6.dp))
             ToggleRow("אפשר אינטרנט", st.netAllowed) {
                 mgr.setNetAllowed(st.info.packageName, it)

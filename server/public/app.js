@@ -240,20 +240,21 @@ function tabApps() {
   const q = APPQ.trim().toLowerCase();
   const list = all.filter(a => {
     const st = appState(a.p);
-    if (!APPSYS && a.s && APPF !== 'HOME' && APPF !== 'PENDING') return false;
+    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'KIOSK' && APPF !== 'PENDING') return false;
     if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
     if (APPF === 'MANAGED') return isManaged(st);
-    if (APPF === 'HOME') return st.home;
+    if (APPF === 'SCREEN') return a.x;
+    if (APPF === 'KIOSK') return st.home;
     if (APPF === 'PENDING') return st.pending;
     return true;
   });
   const chip = (k, label) => `<span class="fchip ${APPF === k ? 'sel' : ''}" onclick="APPF='${k}';renderTab()">${label}</span>`;
   let h = `<input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
-    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('HOME', 'במסך הבית')}${chip('PENDING', 'ממתינות לאישור')}
+    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'על המסך')}${chip('KIOSK', 'קיוסק')}${chip('PENDING', 'ממתינות לאישור')}
       <span class="fchip ${APPSYS ? 'sel' : ''}" onclick="APPSYS=!APPSYS;renderTab()">${APPSYS ? 'כולל מערכת ✓' : 'אפליקציות מערכת'}</span></div>`;
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">שים לב: ללא Device Owner פעיל, פעולות הסתרה/השעיה/מניעת הסרה לא יחולו.</div>';
   if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
-  if (APPF === 'HOME' && !list.length && !APPQ.trim()) h += '<div class="muted" style="color:var(--amber)">עוד לא סומנו אפליקציות כמותרות בקיוסק. כדי להוסיף: עבור ל"הכל", לחץ על אפליקציה והפעל "מותר להפעלה בקיוסק".</div>';
+  if (APPF === 'KIOSK' && !list.length && !APPQ.trim()) h += '<div class="muted" style="color:var(--amber)">עוד לא סומנו אפליקציות למסך הבית של הקיוסק. לחץ על אפליקציה והפעל "מותר להפעלה בקיוסק".</div>';
   h += `<div class="muted" id="appCount">${list.length} אפליקציות · לחץ על שורה לפעולות</div><div id="appRows">${list.map(appRow).join('')}</div>`;
   return h;
 }
@@ -262,10 +263,11 @@ function renderAppRows() {
   const all = appList(), q = APPQ.trim().toLowerCase();
   const list = all.filter(a => {
     const st = appState(a.p);
-    if (!APPSYS && a.s && APPF !== 'HOME' && APPF !== 'PENDING') return false;
+    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'KIOSK' && APPF !== 'PENDING') return false;
     if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
     if (APPF === 'MANAGED') return isManaged(st);
-    if (APPF === 'HOME') return st.home;
+    if (APPF === 'SCREEN') return a.x;
+    if (APPF === 'KIOSK') return st.home;
     if (APPF === 'PENDING') return st.pending;
     return true;
   });
