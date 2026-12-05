@@ -1,5 +1,6 @@
 package com.kosherride.filter.devadmin
 
+import android.accounts.AccountManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
@@ -11,13 +12,13 @@ import com.kosherride.filter.log.EventLog
 /**
  * הגנת איפוס (FRP — Factory Reset Protection).
  *
- * אחרי איפוס להגדרות יצרן (גם דרך מצב Recovery), המכשיר יבקש להתחבר עם חשבון Google
- * של המנהל בלבד — כך אי אפשר לאפס ולהשתמש במכשיר בלי סינון.
+ * המנהל מזין פשוט את כתובת חשבון ה-Google שלו (name@gmail.com). האפליקציה ממירה אותה
+ * לבד למזהה הפנימי שהמערכת צריכה (דרך Google Play Services) — בלי מפתחות ובלי מזהים ידניים.
  *
- * אנדרואיד 11+: FactoryResetProtectionPolicy (API רשמי של Device Owner).
- * אנדרואיד 8–10: הגבלות אפליקציה ל-Google Play Services (המנגנון הישן של Google).
- * דורש שבמכשיר יהיו שירותי Google ותמיכה ב-FRP. מכשירים בלי Google (חלק מהמולטימדיות ברכב)
- * לא תומכים — שם ההגנה היא "מניעת איפוס להגדרות יצרן" מתוך ההגדרות.
+ * אחרי איפוס להגדרות יצרן (גם דרך Recovery), המכשיר יבקש להתחבר עם אותו חשבון בלבד.
+ *
+ * דורש שירותי Google במכשיר, ושחשבון ה-Google מחובר במכשיר (הגדרות ← חשבונות).
+ * מכשירים בלי Google (חלק מהמולטימדיות) לא תומכים — שם ההגנה היא "מניעת איפוס" בהגבלות.
  */
 object FrpManager {
     private const val GMS = "com.google.android.gms"
@@ -26,30 +27,64 @@ object FrpManager {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("kosherride_prefs", Context.MODE_PRIVATE)
 
     fun enabled(ctx: Context) = sp(ctx).getBoolean("frp_enabled", false)
+
+    /** כתובות המייל שהמנהל בחר (מה שמוצג בכל מקום). */
     fun accounts(ctx: Context): List<String> =
-        (sp(ctx).getString("frp_accounts", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        (sp(ctx).getString("frp_emails", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
     /** האם במכשיר יש שירותי Google (תנאי ל-FRP). */
     fun hasGms(ctx: Context): Boolean =
         runCatching { ctx.packageManager.getPackageInfo(GMS, 0); true }.getOrDefault(false)
 
+    /** חשבונות ה-Google שמחוברים כרגע במכשיר (לבחירה מהירה). */
+    fun googleAccounts(ctx: Context): List<String> = runCatching {
+        AccountManager.get(ctx).getAccountsByType("com.google").map { it.name }
+    }.getOrDefault(emptyList())
+
     data class Status(val ok: Boolean, val message: String)
 
-    /** שומר ומחיל. accounts = מזהי חשבון Google (מספרים). */
-    fun set(ctx: Context, on: Boolean, accounts: List<String>): Status {
-        val ids = accounts.map { it.trim() }.filter { it.matches(Regex("\\d{5,30}")) }.distinct()
-        sp(ctx).edit().putBoolean("frp_enabled", on).putString("frp_accounts", ids.joinToString(",")).apply()
+    /** שומר את כתובות המייל ומחיל. */
+    fun set(ctx: Context, on: Boolean, emails: List<String>): Status {
+        val clean = emails.map { it.trim() }.filter { it.contains("@") }.distinct()
+        sp(ctx).edit().putBoolean("frp_enabled", on).putString("frp_emails", clean.joinToString(",")).apply()
         return apply(ctx)
     }
+
+    /**
+     * ממיר כתובת מייל למזהה החשבון שהמערכת צריכה, דרך Google Play Services (בעזרה של reflection,
+     * כדי לא להוסיף תלות כבדה). עובד רק אם החשבון מחובר במכשיר. חייב לרוץ ברקע (לא בחוט הראשי).
+     */
+    private fun resolveId(ctx: Context, email: String): String? = runCatching {
+        val cls = Class.forName("com.google.android.gms.auth.GoogleAuthUtil")
+        val m = cls.getMethod("getAccountId", Context::class.java, String::class.java)
+        (m.invoke(null, ctx, email) as? String)?.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     fun apply(ctx: Context): Status {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = AdminReceiver.component(ctx)
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return Status(false, "דורש Device Owner")
-        val on = enabled(ctx)
-        val ids = accounts(ctx)
-        if (on && ids.isEmpty()) return Status(false, "לא הוזן מזהה חשבון Google")
         if (!hasGms(ctx)) return Status(false, "אין במכשיר שירותי Google — FRP לא נתמך. מומלץ להפעיל 'מניעת איפוס להגדרות יצרן'.")
+
+        val on = enabled(ctx)
+        val emails = accounts(ctx)
+        if (on && emails.isEmpty()) return Status(false, "לא נבחר חשבון Google")
+
+        // מאפשרים לאפליקציה לראות את החשבונות (Device Owner מעניק לעצמו את ההרשאה)
+        runCatching {
+            dpm.setPermissionGrantState(admin, ctx.packageName, android.Manifest.permission.GET_ACCOUNTS,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+        }
+
+        // המרה: מייל → מזהה
+        val ids = ArrayList<String>()
+        val unresolved = ArrayList<String>()
+        if (on) for (e in emails) {
+            val id = resolveId(ctx, e)
+            if (id != null) ids.add(id) else unresolved.add(e)
+        }
+        if (on && ids.isEmpty())
+            return Status(false, "לא ניתן לאמת את החשבון. ודא שחשבון ה-Google מחובר במכשיר (הגדרות ← חשבונות) ושיש אינטרנט.")
 
         return try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -63,12 +98,15 @@ object FrpManager {
                 if (on) b.putStringArray(GMS_KEY, ids.toTypedArray())
                 dpm.setApplicationRestrictions(admin, GMS, b)
             }
-            // מודיעים ל-Google Play Services שההגדרה השתנתה
             ctx.sendBroadcast(
                 Intent("com.google.android.gms.auth.FRP_CONFIG_CHANGED")
                     .setPackage(GMS).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             )
-            val msg = if (on) "הגנת איפוס פעילה (${ids.size} חשבונות)" else "הגנת איפוס כבויה"
+            val msg = when {
+                !on -> "הגנת איפוס כבויה"
+                unresolved.isEmpty() -> "הגנת איפוס פעילה (${ids.size} חשבונות)"
+                else -> "פעיל ל-${ids.size} חשבונות. לא אומתו: ${unresolved.joinToString(", ")}"
+            }
             EventLog.info(ctx, "FRP", msg)
             Status(true, msg)
         } catch (e: UnsupportedOperationException) {
@@ -83,8 +121,8 @@ object FrpManager {
     fun describe(ctx: Context): String = when {
         !hasGms(ctx) -> "לא נתמך במכשיר (אין שירותי Google)"
         !enabled(ctx) -> "כבוי"
-        accounts(ctx).isEmpty() -> "חסר מזהה חשבון"
-        else -> "פעיל"
+        accounts(ctx).isEmpty() -> "לא נבחר חשבון"
+        else -> "פעיל (${accounts(ctx).joinToString(", ")})"
     }
 
     /** בהסרת ניהול: מבטל את ההגנה. */

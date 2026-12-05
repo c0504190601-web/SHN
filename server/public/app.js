@@ -420,17 +420,26 @@ function tabRestrictions() {
 // ---------- הגנת איפוס (FRP) ----------
 function frpCard() {
   const f = POL.frp, supported = REP.frpSupported !== false;
+  const devAccts = Array.isArray(REP.googleAccounts) ? REP.googleAccounts : [];
+  const picks = devAccts.map(a => `<span class="fchip" onclick="addFrpEmail('${esc(a).replace(/'/g, '')}')">${esc(a)}</span>`).join('');
   return `<div class="card"><h3>הגנת איפוס (FRP)</h3>
-    <div class="muted">אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google של המנהל, כך שאיפוס לא עוקף את הסינון.</div>
+    <div class="muted">אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google שלך, כך שאיפוס לא עוקף את הסינון.</div>
     ${!supported ? '<div class="muted" style="color:var(--amber)">במכשיר הזה אין שירותי Google, ולכן FRP לא נתמך. ההגנה היא "מניעת איפוס להגדרות יצרן" בהגבלות.</div>' : ''}
     ${toggleRow('הפעל הגנת איפוס', REP.frpStatus ? 'במכשיר: ' + esc(REP.frpStatus) : '', f.enabled, "tgl('frp.enabled')")}
-    <div class="grid2"><input type="text" id="frpIds" placeholder="מזהה חשבון Google (מספר), כמה — בפסיק" value="${esc(f.accounts.join(', '))}">
-      <button class="ghost" onclick="saveFrp()">שמור מזהים</button></div>
-    <div class="muted">איך מוצאים את המזהה: נכנסים עם חשבון ה-Google לדף <a href="https://developers.google.com/people/api/rest/v1/people/get?apix_params=%7B%22resourceName%22%3A%22people%2Fme%22%2C%22personFields%22%3A%22metadata%22%7D" target="_blank">People API</a>, לוחצים Execute, ומעתיקים את המספר שמופיע ב-"id" תחת sources.</div>
+    <div class="grid2"><input type="text" id="frpEmail" placeholder="כתובת חשבון Google (name@gmail.com)" value="${esc(f.accounts.join(', '))}">
+      <button class="ghost" onclick="saveFrp()">שמור</button></div>
+    ${devAccts.length ? `<div class="muted" style="margin-top:4px">חשבונות במכשיר — הקש לבחירה:</div><div class="fchips">${picks}</div>`
+      : '<div class="muted">הזן את כתובת ה-Gmail שלך. החשבון חייב להיות מחובר במכשיר (הגדרות ← חשבונות).</div>'}
   </div>`;
 }
+function addFrpEmail(a) {
+  const inp = document.getElementById('frpEmail');
+  const cur = inp.value.split(',').map(s => s.trim()).filter(s => s.includes('@'));
+  if (!cur.includes(a)) cur.push(a);
+  inp.value = cur.join(', ');
+}
 function saveFrp() {
-  POL.frp.accounts = document.getElementById('frpIds').value.split(',').map(s => s.trim()).filter(s => /^\d{5,30}$/.test(s));
+  POL.frp.accounts = document.getElementById('frpEmail').value.split(',').map(s => s.trim()).filter(s => s.includes('@'));
   changed(); renderTab();
 }
 

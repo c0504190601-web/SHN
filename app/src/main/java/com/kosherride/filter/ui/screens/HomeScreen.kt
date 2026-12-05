@@ -345,14 +345,28 @@ private fun DiagnosticsTab() {
 private fun FrpCard() {
     val ctx = LocalContext.current
     val fm = com.kosherride.filter.devadmin.FrpManager
+    val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(fm.enabled(ctx)) }
-    var ids by remember { mutableStateOf(fm.accounts(ctx).joinToString(", ")) }
+    var email by remember { mutableStateOf(fm.accounts(ctx).joinToString(", ")) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
     val gms = remember { fm.hasGms(ctx) }
+    val deviceAccounts = remember { fm.googleAccounts(ctx) }
+
+    // שמירה רצה ברקע (ההמרה מייל→מזהה פונה ל-Google)
+    fun save(enable: Boolean) {
+        busy = true; msg = "שומר…"
+        scope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                fm.set(ctx, enable, email.split(","))
+            }
+            on = fm.enabled(ctx); msg = r.message; busy = false
+        }
+    }
 
     KCard("הגנת איפוס (FRP)") {
         Text(
-            "אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google של המנהל. " +
+            "אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google שלך. " +
                 "בלי החשבון אי אפשר להשתמש במכשיר, כך שאיפוס לא עוקף את הסינון.",
             color = TextMuted, fontSize = 12.sp
         )
@@ -361,24 +375,38 @@ private fun FrpCard() {
             color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = gms) { on = !on; msg = fm.set(ctx, on, ids.split(",")).message }
-                .padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("הפעל הגנת איפוס", color = TextPrimary, fontSize = 14.sp)
             androidx.compose.material3.Switch(
-                checked = on, enabled = gms,
-                onCheckedChange = { on = it; msg = fm.set(ctx, it, ids.split(",")).message }
+                checked = on, enabled = gms && !busy,
+                onCheckedChange = { save(it) }
             )
         }
         androidx.compose.material3.OutlinedTextField(
-            value = ids, onValueChange = { ids = it },
-            label = { Text("מזהה חשבון Google (מספר). כמה חשבונות — מופרדים בפסיק") },
-            singleLine = true, enabled = gms, modifier = Modifier.fillMaxWidth()
+            value = email, onValueChange = { email = it },
+            label = { Text("כתובת חשבון Google (Gmail)") },
+            placeholder = { Text("name@gmail.com") },
+            singleLine = true, enabled = gms && !busy, modifier = Modifier.fillMaxWidth()
         )
+        // בחירה מהירה מהחשבונות שמחוברים במכשיר
+        if (deviceAccounts.isNotEmpty()) {
+            Text("חשבונות במכשיר — הקש לבחירה:", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            deviceAccounts.forEach { acc ->
+                OutlinedButton(onClick = { email = acc }, modifier = Modifier.padding(top = 2.dp)) {
+                    Text(acc, fontSize = 12.sp)
+                }
+            }
+        } else if (gms) {
+            Text(
+                "לא נמצאו חשבונות Google במכשיר. הוסף קודם את חשבונך: הגדרות ← חשבונות ← הוסף חשבון Google.",
+                color = NeonAmber, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         OutlinedButton(
-            enabled = gms, onClick = { msg = fm.set(ctx, on, ids.split(",")).message },
+            enabled = gms && !busy, onClick = { save(on || email.isNotBlank()) },
             modifier = Modifier.padding(top = 6.dp)
         ) { Text("שמור") }
         msg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }

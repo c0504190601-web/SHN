@@ -232,6 +232,7 @@ object PolicyMapper {
             .put("overlayPermission", com.kosherride.filter.watermark.WatermarkController.hasPermission(ctx))
             .put("frpStatus", com.kosherride.filter.devadmin.FrpManager.describe(ctx))
             .put("frpSupported", com.kosherride.filter.devadmin.FrpManager.hasGms(ctx))
+            .put("googleAccounts", JSONArray(com.kosherride.filter.devadmin.FrpManager.googleAccounts(ctx)))
             .put("at", System.currentTimeMillis())
         return JSONObject()
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
