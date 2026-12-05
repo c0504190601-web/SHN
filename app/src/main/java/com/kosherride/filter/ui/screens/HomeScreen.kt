@@ -164,8 +164,30 @@ private fun DashboardTab() {
             Text(
                 "שלוש פעולות בכפתור אחד: הדלקת ADB, חיבור והפעלת הניהול. " +
                     "קודם הדלק 'ניפוי באגים אלחוטי' / 'ADB ברשת', ודא שאין חשבונות במכשיר, ואז לחץ.",
-                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)
+                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
             )
+
+            // הסבר מפורט על כל השלבים (ניתן לכווץ)
+            var showSteps by remember { mutableStateOf(true) }
+            Text(
+                (if (showSteps) "▾ " else "▸ ") + "הסבר מפורט על כל השלבים",
+                color = NeonCyan, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable { showSteps = !showSteps }.padding(vertical = 4.dp)
+            )
+            if (showSteps) {
+                val steps = listOf(
+                    "1. הסר את כל החשבונות: הגדרות ← חשבונות, והסר כל חשבון (Google וכו'). בלי זה ההפעלה נכשלת.",
+                    "2. ודא שנסיעה כשרה מותקנת (אתה כבר כאן, אז היא מותקנת).",
+                    "3. פתח אפשרויות מפתחים: לחץ על 'אפשרויות מפתחים' למטה. אם זה מבקש קוד — הקלד את הקוד שמופיע למטה (7890 + שעת היום). אם אין אפשרויות מפתחים כלל: הגדרות ← אודות ← לחץ 7 פעמים על 'מספר Build'.",
+                    "4. הדלק 'ניפוי באגים אלחוטי' (Wireless debugging) או 'ADB ברשת' בתוך אפשרויות המפתחים, ואשר את ההודעה.",
+                    "5. חזור לכאן ולחץ על 'הפעל ניהול אוטומטית'.",
+                    "6. אם יופיע חלון 'לאפשר ניפוי באגים?' עם הזיהוי john@tw-desktop — סמן 'אפשר תמיד ממחשב זה' ואשר.",
+                    "7. עקוב אחרי היומן החי למטה. כשמופיע 'הצליח! המכשיר מנוהל ✓' — סיימת. אם נכשל, היומן יגיד בדיוק מה חסר."
+                )
+                Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
+                    steps.forEach { Text(it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+                }
+            }
 
             // כפתורי פתיחת הגדרות: אנדרואיד לא מאפשר להקליד קוד לבד, אז פותחים את המסך
             // ומראים את הקוד להעתקה.
