@@ -54,7 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class Filter(val label: String) {
-    ALL("הכל"), MANAGED("מנוהלות"), ON_SCREEN("על המסך"), KIOSK("קיוסק"), PENDING("ממתינות לאישור")
+    ALL("הכל"), MANAGED("מנוהלות"), ON_SCREEN("על המסך"), PENDING("ממתינות לאישור")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,8 +77,9 @@ fun AppsScreen() {
     }
 
     val filtered = apps.filter { st ->
-        // "על המסך", "קיוסק" וממתינות — מציגים גם אפליקציות מערכת (למשל טלפון/מצלמה)
-        val showSystem = includeSystem || filter == Filter.ON_SCREEN || filter == Filter.KIOSK || filter == Filter.PENDING
+        // "על המסך" וממתינות — מציגים גם אפליקציות מערכת (למשל טלפון/מצלמה)
+        // "מנוהלות" מציגה גם אפליקציות מערכת: הסתרה/חסימה של אפליקציית מערכת (דפדפן, חנות) היא בדיוק מה שמחפשים שם
+        val showSystem = includeSystem || filter == Filter.ON_SCREEN || filter == Filter.PENDING || filter == Filter.MANAGED
         (showSystem || !st.info.isSystem) &&
             (query.isBlank() ||
                 st.info.label.contains(query, true) ||
@@ -88,7 +89,6 @@ fun AppsScreen() {
                 Filter.MANAGED -> st.hidden || st.suspended || st.uninstallBlocked || !st.netAllowed || st.inAppBrowserBlocked
                 // כל האפליקציות שמופיעות על מסך המכשיר (יש להן אייקון פתיחה), מערכת ומותקנות כאחד
                 Filter.ON_SCREEN -> st.info.launchable
-                Filter.KIOSK -> st.onHome
                 Filter.PENDING -> st.pendingApproval
             }
     }
@@ -121,12 +121,6 @@ fun AppsScreen() {
             )
         }
 
-        if (filter == Filter.KIOSK && filtered.isEmpty() && query.isBlank()) {
-            Text(
-                "עוד לא סומנו אפליקציות למסך הבית של הקיוסק. כדי להוסיף: לחץ על אפליקציה והפעל 'מותר להפעלה בקיוסק'.",
-                color = NeonAmber, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
-            )
-        }
 
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(filtered, key = { it.info.packageName }) { st ->
@@ -169,7 +163,6 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
         if (st.suspended) add("מושעית")
         if (st.uninstallBlocked) add("נעולה")
         if (st.inAppBrowserBlocked) add("דפדפן חסום")
-        if (st.onHome) add("קיוסק")
     }
 
     Column(
@@ -219,7 +212,6 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
                 if (st.suspended) MiniChip("מושעית", NeonAmber)
                 if (st.uninstallBlocked) MiniChip("חסומה להסרה", NeonCyan)
                 if (st.inAppBrowserBlocked) MiniChip("דפדפן פנימי חסום", NeonPurpleSafe)
-                if (st.onHome) MiniChip("במסך הבית", NeonCyan)
             }
 
             Spacer(Modifier.height(6.dp))
@@ -230,7 +222,6 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
             }
             ToggleRow("חסום דפדפן פנימי", st.inAppBrowserBlocked) { mgr.setInAppBrowserBlocked(st.info.packageName, it); onChanged() }
             if (st.inAppBrowserBlocked) BrowserLearnBox(st.info.packageName)
-            ToggleRow("מותר להפעלה בקיוסק", st.onHome) { mgr.setOnHome(st.info.packageName, it); onChanged() }
             ToggleRow("הסתר אפליקציה", st.hidden) { msg = mgr.setHidden(st.info.packageName, it).message; onChanged() }
             ToggleRow("השעה אפליקציה", st.suspended) { msg = mgr.setSuspended(st.info.packageName, it).message; onChanged() }
             ToggleRow("מנע הסרה", st.uninstallBlocked) { msg = mgr.setUninstallBlocked(st.info.packageName, it).message; onChanged() }

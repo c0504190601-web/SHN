@@ -15,7 +15,10 @@ class AppRepository(private val ctx: Context) {
 
     fun installedApps(): List<AppInfo> {
         val launchable = launchablePackages()
-        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        // כולל אפליקציות מוסתרות: בלי MATCH_UNINSTALLED_PACKAGES אנדרואיד לא מחזיר אותן,
+        // ואז אפליקציה שהוסתרה נעלמת מהרשימה (גם מ"מנוהלות") ואי אפשר להחזיר אותה.
+        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA or PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            .filter { (it.flags and ApplicationInfo.FLAG_INSTALLED) != 0 }
         return apps.map { ai ->
             AppInfo(
                 packageName = ai.packageName,

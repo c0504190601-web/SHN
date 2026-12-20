@@ -122,7 +122,8 @@ function defPolicy(p) {
   p = p || {};
   p.restrictions = p.restrictions || {};
   p.firewall = Object.assign({ enabled: false, blockWholeDevice: false, filterMode: false, defaultAllow: true }, p.firewall || {});
-  p.kiosk = Object.assign({ enabled: false }, p.kiosk || {});
+  delete p.kiosk; // הקיוסק הוסר
+  Object.values(p.apps || {}).forEach(a => { if (a && typeof a === 'object') delete a.home; });
   p.domains = Object.assign({ mode: 'BLOCK', blocked: [], allowed: [] }, p.domains || {});
   p.domains.blocked = p.domains.blocked || []; p.domains.allowed = p.domains.allowed || [];
   p.watermark = Object.assign({ enabled: false, position: 'center' }, p.watermark || {});
@@ -155,8 +156,7 @@ async function openDevice(id) {
   const synced = (CUR.applied_version || 0) >= (CUR.policy_version || 0) && REP.state;
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
   CUR.policy = POL;
-  TAB = 0; OPEN_APP = null; MENU_SEL = 0;
-  closePicker();
+  TAB = 0; OPEN_APP = null;
   renderDevice();
   loadEvents(id);
 }
@@ -191,7 +191,7 @@ function pendingText() {
   return REP.at ? 'מעודכן לפי דיווח המכשיר מ-' + new Date(REP.at).toLocaleString('he-IL') : 'המכשיר עוד לא דיווח מצב מלא';
 }
 
-function setTab(i) { closePicker(); TAB = i; renderDevice(); window.scrollTo(0, 0); }
+function setTab(i) { TAB = i; renderDevice(); window.scrollTo(0, 0); }
 
 function renderTab() {
   const el = document.getElementById('tabBody');
@@ -246,46 +246,39 @@ function appList() {
   return Object.values(byPkg).sort((a, b) => a.l.localeCompare(b.l, 'he'));
 }
 function appState(p) {
-  return Object.assign({ net: !!POL.firewall.defaultAllow, browser: false, home: false, hidden: false, suspended: false, noUninstall: false, pending: false }, POL.apps[p] || {});
+  return Object.assign({ net: !!POL.firewall.defaultAllow, browser: false, hidden: false, suspended: false, noUninstall: false, pending: false }, POL.apps[p] || {});
+}
+/** מסנן אחד לרשימה ולחיפוש (היה כתוב פעמיים). "מנוהלות" כוללת גם אפליקציות מערכת. */
+function filterApps(all, q) {
+  return all.filter(a => {
+    const st = appState(a.p);
+    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'PENDING' && APPF !== 'MANAGED') return false;
+    if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
+    if (APPF === 'MANAGED') return isManaged(st);
+    if (APPF === 'SCREEN') return a.x;
+    if (APPF === 'PENDING') return st.pending;
+    return true;
+  });
 }
 function isManaged(st) { return st.hidden || st.suspended || st.noUninstall || !st.net || st.browser; }
 
 function tabApps() {
   const all = appList();
   const q = APPQ.trim().toLowerCase();
-  const list = all.filter(a => {
-    const st = appState(a.p);
-    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'KIOSK' && APPF !== 'PENDING') return false;
-    if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
-    if (APPF === 'MANAGED') return isManaged(st);
-    if (APPF === 'SCREEN') return a.x;
-    if (APPF === 'KIOSK') return st.home;
-    if (APPF === 'PENDING') return st.pending;
-    return true;
-  });
+  const list = filterApps(all, q);
   const chip = (k, label) => `<span class="fchip ${APPF === k ? 'sel' : ''}" onclick="APPF='${k}';renderTab()">${label}</span>`;
   let h = `<input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
-    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'על המסך')}${chip('KIOSK', 'קיוסק')}${chip('PENDING', 'ממתינות לאישור')}
+    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'על המסך')}${chip('PENDING', 'ממתינות לאישור')}
       <span class="fchip ${APPSYS ? 'sel' : ''}" onclick="APPSYS=!APPSYS;renderTab()">${APPSYS ? 'כולל מערכת ✓' : 'אפליקציות מערכת'}</span></div>`;
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">שים לב: ללא Device Owner פעיל, פעולות הסתרה/השעיה/מניעת הסרה לא יחולו.</div>';
   if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
-  if (APPF === 'KIOSK' && !list.length && !APPQ.trim()) h += '<div class="muted" style="color:var(--amber)">עוד לא סומנו אפליקציות למסך הבית של הקיוסק. לחץ על אפליקציה והפעל "מותר להפעלה בקיוסק".</div>';
   h += `<div class="muted" id="appCount">${list.length} אפליקציות · לחץ על שורה לפעולות</div><div id="appRows">${list.map(appRow).join('')}</div>`;
   return h;
 }
 function renderAppRows() {
   // חיפוש בלי לאבד את הפוקוס בשדה
   const all = appList(), q = APPQ.trim().toLowerCase();
-  const list = all.filter(a => {
-    const st = appState(a.p);
-    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'KIOSK' && APPF !== 'PENDING') return false;
-    if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
-    if (APPF === 'MANAGED') return isManaged(st);
-    if (APPF === 'SCREEN') return a.x;
-    if (APPF === 'KIOSK') return st.home;
-    if (APPF === 'PENDING') return st.pending;
-    return true;
-  });
+  const list = filterApps(all, q);
   document.getElementById('appRows').innerHTML = list.map(appRow).join('');
   document.getElementById('appCount').textContent = list.length + ' אפליקציות · לחץ על שורה לפעולות';
 }
@@ -299,14 +292,13 @@ function appRow(a) {
   if (st.suspended) chips += mini('מושעית', 'm-amber');
   if (st.noUninstall) chips += mini('חסומה להסרה', 'm-cyan');
   if (st.browser) chips += mini('דפדפן פנימי חסום', 'm-purple');
-  if (st.home) chips += mini('במסך הבית', 'm-cyan');
   const icon = a.i ? `<img class="app-ic" src="data:image/png;base64,${esc(a.i)}" alt="">` : '<span class="app-ic ph"></span>';
   let h = `<div class="app-row" onclick="OPEN_APP=OPEN_APP==='${P}'?null:'${P}';renderAppRows()">
     <div class="app-top">${icon}<div><div class="app-l">${esc(a.l)}</div><div class="app-p">${esc(a.p)}</div></div></div>
     <div class="minis">${chips}</div>`;
   if (open) {
     const t = (label, key) => `<div class="row clickrow" onclick="event.stopPropagation();appTgl('${P}','${key}')"><span>${label}</span>${sw(st[key], '')}</div>`;
-    h += `<div class="app-acts">${t('אפשר אינטרנט', 'net')}${t('חסום דפדפן פנימי', 'browser')}${t('מותר להפעלה בקיוסק', 'home')}
+    h += `<div class="app-acts">${t('אפשר אינטרנט', 'net')}${t('חסום דפדפן פנימי', 'browser')}
       ${t('הסתר אפליקציה', 'hidden')}${t('השעה אפליקציה', 'suspended')}${t('מנע הסרה', 'noUninstall')}
       ${st.browser ? learnBox(a.p, st) : ''}
       ${st.pending ? '<div class="muted" style="color:var(--amber)">אפליקציה חדשה — חסומה לרשת עד אישור. הפעלת "אפשר אינטרנט" מאשרת אותה.</div>' : ''}</div>`;
@@ -425,10 +417,6 @@ function tabRestrictions() {
       `<div class="row clickrow" onclick="tgl('restrictions.${key}')"><span>${title}</span>${sw(!!POL.restrictions[key], '')}</div>`).join('')}</div>`;
   });
   h += frpCard();
-  h += `<div class="card"><h3>קיוסק ו-Launcher</h3>
-    ${toggleRow('מצב קיוסק', 'מסך הבית הוא תפריט האייקונים, ורק אפליקציות מותרות ייפתחו', POL.kiosk.enabled, "tgl('kiosk.enabled')")}
-    <div class="muted">מה כל אייקון פותח — בכרטיס "תפריט הקיוסק" למטה. אפליקציות עזר נוספות אפשר להתיר בלשונית "אפליקציות".</div></div>`;
-  h += menuCard();
   return h;
 }
 
@@ -458,108 +446,6 @@ function saveFrp() {
   changed(); renderTab();
 }
 
-// ---------- תפריט הקיוסק ----------
-let MENU_SEL = 0, PICK_SLOT = null;
-const SHORTCUT_SLOTS = [
-  { id: 'home_up', title: 'קיצור: חץ למעלה' }, { id: 'home_down', title: 'קיצור: חץ למטה' },
-  { id: 'home_left', title: 'קיצור: חץ שמאלה' }, { id: 'home_right', title: 'קיצור: חץ ימינה' },
-];
-
-/** השיוך הנוכחי, או null אם המכשיר עוד לא דיווח שהוא תומך בתפריט (אפליקציה ישנה). */
-function menuState() {
-  return POL.kiosk.menu || (REP.state && REP.state.kiosk && REP.state.kiosk.menu) || null;
-}
-
-function menuCard() {
-  const menu = menuState();
-  if (!menu) return `<div class="card"><h3>תפריט הקיוסק</h3>
-    <div class="muted">הבחירה תופיע אחרי שהאפליקציה במכשיר תעודכן לגרסה 3.6 ומעלה ותסתנכרן.</div></div>`;
-  const apps = {};
-  CAT.forEach(a => { apps[a.p] = a; });
-  const icons = MENU_SLOTS.map((s, i) => {
-    // אותן מידות כמו באפליקציה: מסך 240x320
-    const x = [10, 90, 169][i % 3] / 240 * 100, y = (50 + 61 * Math.floor(i / 3)) / 320 * 100;
-    return `<img src="${i === MENU_SEL ? s.sel : s.icon}" alt="${s.title}" title="${s.title}" style="left:${x}%;top:${y}%" onclick="openPicker(${i})">`;
-  }).join('');
-  const rows = MENU_SLOTS.map((s, i) => {
-    const pkg = menu[s.id];
-    let text = '<span class="muted">לא הוגדר</span>';
-    if (pkg) text = apps[pkg]
-      ? `<span class="menu-app">פותח: ${esc(apps[pkg].l || pkg)}</span>`
-      : `<span class="muted" style="color:var(--amber)">האפליקציה אינה זמינה (${esc(pkg)})</span>`;
-    return `<div class="row clickrow menu-row" onclick="openPicker(${i})"><img src="${s.sel}" alt=""><div><div>${s.title}</div>${text}</div></div>`;
-  }).join('');
-  const shortcutRows = SHORTCUT_SLOTS.map((s, i) => {
-    const pkg = menu[s.id];
-    let text = '<span class="muted">לא הוגדר</span>';
-    if (pkg) text = apps[pkg]
-      ? `<span class="menu-app">פותח: ${esc(apps[pkg].l || pkg)}</span>`
-      : `<span class="muted" style="color:var(--amber)">האפליקציה אינה זמינה (${esc(pkg)})</span>`;
-    return `<div class="row clickrow menu-row" onclick="openShortcutPicker(${i})"><div><div>${s.title}</div>${text}</div></div>`;
-  }).join('');
-  const opt = (key, title, onSub, offSub) => {
-    const on = POL.kiosk[key] !== false;
-    return toggleRow(title, on ? onSub : offSub, on, `kioskOpt('${key}')`);
-  };
-  return `<div class="card"><h3>תפריט הקיוסק</h3>
-    ${opt('touch', 'מגע במסך התפריט', 'פעיל — אפשר ללחוץ על האייקונים', 'כבוי — רק מקשים (בטל רק אם יש למכשיר מקשים)')}
-    ${opt('noShade', 'בלי תריס התראות', 'חסום תמיד, גם מחוץ לקיוסק', 'התריס חוזר מחוץ לקיוסק')}
-    <div class="muted">לחץ על אייקון (בתמונה או ברשימה) ובחר מה ייפתח ממנו.</div>
-    <div class="menu-screen" style="background-image:url('${MENU_BG}')">
-      <div class="menu-title">${MENU_SLOTS[MENU_SEL].title}</div>${icons}</div>
-    <div class="muted" style="margin-top:10px">קיצורי מסך הבית: מה ייפתח בלחיצה על כל חץ כשהמכשיר על מסך השעון (לפני התפריט).</div>
-    ${shortcutRows}
-    ${rows}</div>`;
-}
-
-function openShortcutPicker(i) { openPickerFor(SHORTCUT_SLOTS[i]); }
-function openPicker(i) { MENU_SEL = i; openPickerFor(MENU_SLOTS[i]); }
-function openPickerFor(slot) {
-  PICK_SLOT = slot;
-  renderTab();
-  const box = document.createElement('div');
-  box.id = 'picker';
-  box.className = 'picker';
-  box.onclick = (e) => { if (e.target === box) closePicker(); };
-  box.innerHTML = `<div class="picker-box">
-    <h3>מה ייפתח מ'${PICK_SLOT.title}'?</h3>
-    <input type="text" id="pickQ" placeholder="חיפוש" oninput="renderPickRows()">
-    <div id="pickRows"></div>
-    <div class="picker-acts"><button class="ghost" onclick="pickApp(-1)">ללא אפליקציה</button>
-      <button class="ghost" onclick="closePicker()">ביטול</button></div></div>`;
-  closePicker();
-  document.body.appendChild(box);
-  renderPickRows();
-}
-
-function pickable() {
-  return CAT.filter(a => a.x && a.p !== 'com.kosherride.filter')
-    .sort((a, b) => (a.l || a.p).localeCompare(b.l || b.p, 'he'));
-}
-
-function renderPickRows() {
-  const el = document.getElementById('pickRows');
-  if (!el) return;
-  const all = pickable(), q = document.getElementById('pickQ').value.trim().toLowerCase();
-  const rows = all.map((a, i) => [a, i])
-    .filter(([a]) => !q || (a.l || '').toLowerCase().includes(q) || a.p.toLowerCase().includes(q))
-    .map(([a, i]) => `<div class="row clickrow menu-row" onclick="pickApp(${i})">
-      ${a.i ? `<img src="data:image/png;base64,${esc(a.i)}" alt="">` : '<span class="app-ic ph"></span>'}
-      <div>${esc(a.l || a.p)}</div></div>`).join('');
-  el.innerHTML = rows || `<div class="muted">${all.length ? 'לא נמצאו אפליקציות.' : 'רשימת האפליקציות תופיע אחרי הסנכרון הבא של המכשיר.'}</div>`;
-}
-
-function pickApp(i) {
-  const app = i < 0 ? null : pickable()[i];
-  POL.kiosk.menu = Object.assign({}, menuState(), { [PICK_SLOT.id]: app ? app.p : '' });
-  closePicker();
-  changed();
-  renderTab();
-}
-
-function kioskOpt(key) { POL.kiosk[key] = POL.kiosk[key] === false; changed(); renderTab(); }
-
-function closePicker() { document.getElementById('picker')?.remove(); }
 
 // ---------- יומן ----------
 function tabLog() {
@@ -655,7 +541,7 @@ async function loadEvents(id) {
 }
 
 function logout() {
-  closePicker(); clearTimeout(SAVE_T); clearTimeout(WATCH_T);
+  clearTimeout(SAVE_T); clearTimeout(WATCH_T);
   TOKEN = null; CUR = null;
   localStorage.removeItem('kosherride_token'); localStorage.removeItem('kosherride_user');
   renderWho(); show('view-login');

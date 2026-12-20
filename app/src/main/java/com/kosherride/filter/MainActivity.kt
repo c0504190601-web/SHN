@@ -60,7 +60,8 @@ class MainActivity : ComponentActivity() {
         com.kosherride.filter.sync.SyncScheduler.now(this)
         com.kosherride.filter.firewall.FirewallController(this).fixLockdown()
         com.kosherride.filter.watermark.WatermarkController.sync(this)
-        com.kosherride.filter.kiosk.KioskController(this).apply { applyShade(); grantDialCodePermission() }
+        // ניקוי חד-פעמי של הגדרות הקיוסק הישן (הקיוסק הוסר)
+        Thread { runCatching { com.kosherride.filter.devadmin.LegacyKioskCleanup.runOnce(applicationContext) } }.start()
         // רשימת האפליקציות ה"ידועות" נקבעת כבר בפתיחה הראשונה (ולא רק כשנכנסים ללוח הבקרה),
         // כך שאפליקציה שתותקן אחר כך תמיד תזוהה כחדשה וממתינה לאישור.
         if (owner.isDeviceOwner()) Thread {

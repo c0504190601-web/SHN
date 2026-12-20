@@ -126,19 +126,6 @@ private fun DashboardTab() {
     val info = remember(refresh) { diag.deviceInfo() }
     var activationMsg by remember { mutableStateOf<String?>(null) }
 
-    if (com.kosherride.filter.kiosk.KioskActivity.maintenance) {
-        KCard {
-            Text("מצב תחזוקה פעיל — הקיוסק מושהה.", color = NeonAmber, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            OutlinedButton(
-                onClick = {
-                    com.kosherride.filter.kiosk.KioskActivity.maintenance = false
-                    (ctx as? android.app.Activity)?.finish()
-                },
-                modifier = Modifier.padding(top = 6.dp)
-            ) { Text("סיום תחזוקה וחזרה לקיוסק") }
-        }
-    }
-
     ServerCard(refreshKey = refresh, onChanged = { refresh++ })
 
     WatermarkCard()
@@ -425,7 +412,7 @@ private fun ReleaseCard(onDone: () -> Unit) {
 
     KCard("הסרת ניהול") {
         Text(
-            "מבטל את כל ההגבלות, החסימות, הקיוסק, חומת האש וסמל הכשרות, מחזיר אפליקציות מוסתרות, " +
+            "מבטל את כל ההגבלות, החסימות, חומת האש וסמל הכשרות, מחזיר אפליקציות מוסתרות, " +
                 "ומסיר את האפליקציה מניהול המכשיר. אחרי זה אפשר להסיר אותה כמו כל אפליקציה.",
             color = TextMuted, fontSize = 12.sp
         )
@@ -962,46 +949,9 @@ private fun RestrictionsTab() {
         }
     }
 
-    KioskMenuCard()
 
     FrpCard()
 
-    KCard("קיוסק ו-Launcher") {
-        val kiosk = remember { com.kosherride.filter.kiosk.KioskController(ctx) }
-        var kmsg by remember(refresh) { mutableStateOf<String?>(null) }
-        val enabled = remember(refresh) { kiosk.isEnabled() }
-        Row(
-            Modifier.fillMaxWidth().clickable {
-                kmsg = if (!enabled) kiosk.enable() else kiosk.disable(); refresh++
-            },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("מצב קיוסק", color = TextPrimary, fontSize = 14.sp)
-                Text(
-                    if (enabled) "פעיל — המכשיר נפתח למסך הקיוסק" else "כבוי — מסך בית רגיל",
-                    color = TextMuted, fontSize = 12.sp
-                )
-            }
-            androidx.compose.material3.Switch(
-                checked = enabled,
-                onCheckedChange = { kmsg = if (it) kiosk.enable() else kiosk.disable(); refresh++ }
-            )
-        }
-        Text(
-            "מה כל אייקון פותח — בכרטיס 'תפריט הקיוסק' למטה. אפליקציות עזר נוספות אפשר להתיר בלשונית 'אפליקציות'.",
-            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
-        )
-        OutlinedButton(onClick = { kiosk.openKiosk() }, modifier = Modifier.padding(top = 6.dp)) {
-            Text("פתח קיוסק עכשיו")
-        }
-        Text(
-            "יציאה מהקיוסק: הקלדת *456456# בחייגן המובנה (נפתח בהקלדת ספרה) — הקיוסק כבה ונפתחות הגדרות אנדרואיד לבחירת מסך הבית. הפעלה: הכפתור במסך הכניסה, או *#*#5375#*#*. הפעלה אוטומטית לאחר אתחול.",
-            color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
-        )
-        kmsg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
-    }
 }
 
 @Composable

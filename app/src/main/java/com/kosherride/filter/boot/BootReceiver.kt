@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.kosherride.filter.firewall.FirewallVpnService
-import com.kosherride.filter.kiosk.KioskController
 import com.kosherride.filter.log.EventLog
 import com.kosherride.filter.security.Prefs
 
@@ -36,13 +35,6 @@ class BootReceiver : BroadcastReceiver() {
             com.kosherride.filter.watermark.WatermarkController.sync(context)
         }
 
-        // קיוסק: רענון רשימת האפליקציות המותרות. אם האפליקציה היא HOME, המערכת תפתח אותה לבד.
-        runCatching { com.kosherride.filter.kiosk.AlarmStore.rescheduleAll(context) }
-        val kiosk = KioskController(context)
-        runCatching { kiosk.applyShade(); kiosk.grantDialCodePermission() }
-        if (prefs.kioskEnabled) {
-            kiosk.refreshLockTaskPackages()
-            runCatching { kiosk.openKiosk() }
-        }
+        runCatching { com.kosherride.filter.devadmin.LegacyKioskCleanup.runOnce(context) }
     }
 }

@@ -5,7 +5,6 @@ import android.content.Context
 /**
  * העדפות מדיניות מקומיות לכל אפליקציה (נשמרות, נאכפות בשלבים הבאים):
  * - netAllowed: אילו אפליקציות מורשות לאינטרנט (ברירת מחדל: חסום)
- * - onHome: אילו אפליקציות יוצגו ב-Launcher הקיוסק
  * - inAppBrowserBlocked: חסימת דפדפן פנימי לאפליקציה
  * - known: כל החבילות שנראו בעבר — לזיהוי אפליקציות חדשות
  */
@@ -37,9 +36,6 @@ class AppPolicyStore(ctx: Context) {
         toggle("net_blocked", pkg, !allowed)
     }
 
-    fun isOnHome(pkg: String) = getSet("on_home").contains(pkg)
-    fun setOnHome(pkg: String, on: Boolean) = toggle("on_home", pkg, on)
-    fun homePackages(): Set<String> = getSet("on_home")
 
     fun isInAppBrowserBlocked(pkg: String) = getSet("browser_blocked").contains(pkg)
     fun setInAppBrowserBlocked(pkg: String, blocked: Boolean) = toggle("browser_blocked", pkg, blocked)

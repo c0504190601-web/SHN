@@ -25,8 +25,7 @@ object ReleaseManager {
             runCatching(block).onFailure { EventLog.warn(ctx, "Release", "$name: ${it.message}") }
         }
 
-        // 1. קיוסק ו-Launcher
-        step("קיוסק") { com.kosherride.filter.kiosk.KioskController(ctx).disable() }
+        // 1. Launcher ו-Lock Task (שאריות מגרסאות עם קיוסק)
         step("Lock task") { dpm.setLockTaskPackages(admin, emptyArray()) }
         step("Launcher") { dpm.clearPackagePersistentPreferredActivities(admin, me) }
 

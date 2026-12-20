@@ -5,8 +5,6 @@ import android.os.Build
 import com.kosherride.filter.filter.DomainStore
 import com.kosherride.filter.filter.MapsFilter
 import com.kosherride.filter.firewall.FirewallController
-import com.kosherride.filter.kiosk.KioskController
-import com.kosherride.filter.kiosk.MenuStore
 import com.kosherride.filter.log.EventLog
 import com.kosherride.filter.restrictions.RestrictionsManager
 import com.kosherride.filter.security.Prefs
@@ -33,13 +31,6 @@ object PolicyMapper {
             .put("filterMode", prefs.filterMode)
             .put("defaultAllow", com.kosherride.filter.apps.AppPolicyStore(ctx).defaultAllow)
 
-        // תפריט הקיוסק: כל המשבצות, מחרוזת ריקה = לא הוגדרה אפליקציה
-        val menuStore = MenuStore(ctx)
-        val menu = JSONObject()
-        (MenuStore.SLOTS + MenuStore.SHORTCUTS).forEach { menu.put(it.id, menuStore.packageFor(it).orEmpty()) }
-        val kiosk = JSONObject().put("enabled", prefs.kioskEnabled).put("menu", menu)
-            .put("touch", menuStore.touchEnabled).put("noShade", menuStore.noShade)
-
         val domains = JSONObject()
             .put("mode", ds.listMode.name)
             .put("blocked", JSONArray(ds.blocked().toList()))
@@ -61,7 +52,6 @@ object PolicyMapper {
                     .put("browser", st.inAppBrowserBlocked)
                     .put("browserAllow", JSONArray(DomainStore(ctx).appAllowed(info.packageName).sorted()))
                     .put("learnUntil", DomainStore(ctx).learnUntil(info.packageName))
-                    .put("home", st.onHome)
                     .put("hidden", st.hidden)
                     .put("suspended", st.suspended)
                     .put("noUninstall", st.uninstallBlocked)
@@ -77,7 +67,6 @@ object PolicyMapper {
             .put("icon", JSONObject().put("hidden", com.kosherride.filter.icon.IconVisibility.isHidden(ctx)))
             .put("restrictions", restrictions)
             .put("firewall", firewall)
-            .put("kiosk", kiosk)
             .put("domains", domains)
             .put("mapsFilter", maps)
             .put("watermark", JSONObject()
@@ -89,7 +78,6 @@ object PolicyMapper {
     fun apply(ctx: Context, policy: JSONObject) {
         val rm = RestrictionsManager(ctx)
         val fw = FirewallController(ctx)
-        val kiosk = KioskController(ctx)
         val ds = DomainStore(ctx)
 
         // הגבלות
@@ -116,29 +104,6 @@ object PolicyMapper {
             else if (!wantOn && fw.isRunning()) fw.disable()
         } }
 
-        // קיוסק
-        section(ctx, "kiosk") { policy.optJSONObject("kiosk")?.let { k ->
-            // קודם שיוך האייקונים, כדי שהפעלת הקיוסק תכלול את האפליקציות החדשות
-            val opts = MenuStore(ctx)
-            var shadeChanged = false
-            if (k.has("touch")) opts.touchEnabled = k.optBoolean("touch", true)
-            if (k.has("noShade") && k.optBoolean("noShade", true) != opts.noShade) {
-                opts.noShade = k.optBoolean("noShade", true); shadeChanged = true
-            }
-            if (shadeChanged) kiosk.applyShade()
-            k.optJSONObject("menu")?.let { menu ->
-                val store = MenuStore(ctx)
-                var menuChanged = false
-                (MenuStore.SLOTS + MenuStore.SHORTCUTS).filter { menu.has(it.id) }.forEach { slot ->
-                    val pkg = menu.optString(slot.id).ifBlank { null }
-                    if (pkg != store.packageFor(slot)) { store.assign(slot, pkg); menuChanged = true }
-                }
-                if (menuChanged) kiosk.refreshLockTaskPackages()
-            }
-            val want = k.optBoolean("enabled", kiosk.isEnabled())
-            if (want && !kiosk.isEnabled()) kiosk.enable()
-            else if (!want && kiosk.isEnabled()) kiosk.disable()
-        } }
 
         // דומיינים
         section(ctx, "domains") { policy.optJSONObject("domains")?.let { d ->
@@ -152,7 +117,6 @@ object PolicyMapper {
             val mgr = com.kosherride.filter.apps.AppManager(ctx)
             val store = com.kosherride.filter.apps.AppPolicyStore(ctx)
             var netChanged = false
-            var homeChanged = false
             a.keys().forEach { pkg ->
                 val o = a.optJSONObject(pkg) ?: return@forEach
                 // "net:false + pending:true" הוא רק דיווח של המכשיר על אפליקציה שממתינה לאישור — לא החלטה של המנהל.
@@ -168,15 +132,11 @@ object PolicyMapper {
                 o.optJSONArray("browserAllow")?.let { arr -> ds.setAppAllowedAll(pkg, toList(arr)) }
                 val req = o.optLong("learnRequest", 0L)
                 if (req > ds.lastLearnRequest(pkg)) { ds.setLastLearnRequest(pkg, req); ds.startLearning(pkg) }
-                if (o.has("home") && o.optBoolean("home") != store.isOnHome(pkg)) {
-                    mgr.setOnHome(pkg, o.optBoolean("home")); homeChanged = true
-                }
                 if (o.has("hidden") && o.optBoolean("hidden") != mgr.isHidden(pkg)) mgr.setHidden(pkg, o.optBoolean("hidden"))
                 if (o.has("suspended") && o.optBoolean("suspended") != mgr.isSuspended(pkg)) mgr.setSuspended(pkg, o.optBoolean("suspended"))
                 if (o.has("noUninstall") && o.optBoolean("noUninstall") != mgr.isUninstallBlocked(pkg)) mgr.setUninstallBlocked(pkg, o.optBoolean("noUninstall"))
             }
             if (netChanged) fw.rebuild()
-            if (homeChanged && kiosk.isEnabled()) runCatching { kiosk.refreshLockTaskPackages() }
         } }
 
         // אייקון האפליקציה (מוצג / מוסתר) — נשלט מהאתר
@@ -258,7 +218,11 @@ object PolicyMapper {
     /** רשימת האפליקציות עם שמות ואייקונים — נשלחת רק כשהרשימה משתנה. */
     fun appCatalog(ctx: Context): JSONArray {
         val out = JSONArray()
-        com.kosherride.filter.apps.AppRepository(ctx).installedApps().take(400).forEach { a ->
+        // קודם אפליקציות שמשתמש רואה (מותקנות/עם אייקון), אחר כך שאר רכיבי המערכת — כך החיתוך ל-400
+        // לא מעלים אפליקציות אמיתיות מהאתר במכשירים עם הרבה רכיבי מערכת
+        com.kosherride.filter.apps.AppRepository(ctx).installedApps()
+            .sortedBy { if (!it.isSystem || it.launchable) 0 else 1 }
+            .take(400).forEach { a ->
             val o = JSONObject().put("p", a.packageName).put("l", a.label).put("s", a.isSystem).put("x", a.launchable)
             // אייקונים רק לאפליקציות שאפשר לפתוח (חוסך נפח)
             if (a.launchable) com.kosherride.filter.apps.IconLoader.pngBase64(ctx, a.packageName)?.let { o.put("i", it) }

@@ -14,7 +14,6 @@ data class AppPolicyState(
     val suspended: Boolean,
     val uninstallBlocked: Boolean,
     val netAllowed: Boolean,
-    val onHome: Boolean,
     val inAppBrowserBlocked: Boolean,
     val pendingApproval: Boolean
 )

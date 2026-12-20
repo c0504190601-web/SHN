@@ -70,10 +70,6 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("fw_filter_mode", true)
         set(v) = sp.edit().putBoolean("fw_filter_mode", v).apply()
 
-    // --- קיוסק ---
-    var kioskEnabled: Boolean
-        get() = sp.getBoolean("kiosk_enabled", false)
-        set(v) = sp.edit().putBoolean("kiosk_enabled", v).apply()
 
     // --- שרת וסנכרון ---
     /** כתובת השרת. ברירת מחדל: שרת הניהול של נסיעה כשרה, כך שאין צורך להזין כתובת ידנית. */

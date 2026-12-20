@@ -87,7 +87,6 @@ class AppManager(private val ctx: Context) {
         EventLog.info(ctx, "AppManager", "אינטרנט=${if (allowed) "מותר" else "חסום"}: $pkg")
     }
 
-    fun setOnHome(pkg: String, on: Boolean) = store.setOnHome(pkg, on)
     fun setInAppBrowserBlocked(pkg: String, blocked: Boolean) {
         store.setInAppBrowserBlocked(pkg, blocked)
         val ds = com.kosherride.filter.filter.DomainStore(ctx)
@@ -103,7 +102,6 @@ class AppManager(private val ctx: Context) {
         suspended = isSuspended(info.packageName),
         uninstallBlocked = isUninstallBlocked(info.packageName),
         netAllowed = store.isNetAllowed(info.packageName),
-        onHome = store.isOnHome(info.packageName),
         inAppBrowserBlocked = store.isInAppBrowserBlocked(info.packageName),
         pendingApproval = store.isPending(info.packageName)
     )

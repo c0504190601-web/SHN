@@ -4,32 +4,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.kosherride.filter.MainActivity
-import com.kosherride.filter.kiosk.KioskActivity
-import com.kosherride.filter.kiosk.KioskController
 import com.kosherride.filter.log.EventLog
 
 /**
- * קוד חייגן סודי: *#*#5374#*#* (יציאה/כניסה), *#*#5375#*#* (הפעלת קיוסק בלי קוד מנהל)
- * - כשהקיוסק פעיל: מכבה אותו וחוזר למסך הבית המקורי.
- * - כשהקיוסק כבוי: פותח את האפליקציה (עדיין נדרש קוד מנהל). שימושי כשהאייקון מוסתר.
+ * קוד חייגן סודי *#*#5374#*#*: פותח את האפליקציה כשהאייקון מוסתר (עדיין נדרש קוד מנהל).
  * הערה: חלק מהמכשירים/גרסאות מגבילים שידור SECRET_CODE — יש לבדוק לפי דגם.
  */
 class SecretCodeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "android.provider.Telephony.SECRET_CODE") {
-            val kiosk = KioskController(context)
-            if (intent.data?.host == "5375") {
-                // הפעלת קיוסק בלי קוד מנהל
-                EventLog.info(context, "SecretCode", "הפעלת קיוסק דרך קוד חייגן")
-                if (!kiosk.isEnabled()) kiosk.enable()
-                kiosk.openKiosk()
-            } else if (kiosk.isEnabled()) {
-                // קיוסק פעיל: אין יציאה דרך הקוד הזה (היציאה היחידה: #456* על מקלדת המכשיר)
-                return
-            } else {
-                EventLog.info(context, "SecretCode", "כניסה דרך קוד חייגן")
-                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        }
+        if (intent.action != "android.provider.Telephony.SECRET_CODE") return
+        if (intent.data?.host != "5374") return
+        EventLog.info(context, "SecretCode", "כניסה דרך קוד חייגן")
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
