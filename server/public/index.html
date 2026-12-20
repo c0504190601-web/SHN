@@ -4,19 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>נסיעה כשרה — ניהול מרחוק</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <!-- האייקון מוטמע בדף עצמו: נטפרי מחליף תמונות שנטענות מהרשת, אבל לא תמונה שמוטמעת בדף -->
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22-6%20-6%20144%20190%22%3E%3Cpath%20d%3D%22M66%200%20L132%2024%20L132%2086%20C132%20130%20102%20160%2066%20178%20C30%20160%200%20130%200%2086%20L0%2024%20Z%22%20fill%3D%22%230b2b2a%22%20stroke%3D%22%230F8F8C%22%20stroke-width%3D%2210%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M40%2084%20L60%20104%20L94%2062%22%20fill%3D%22none%22%20stroke%3D%22%230F8F8C%22%20stroke-width%3D%2216%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%22116%22%20height%3D%22116%22%20rx%3D%2224%22%20fill%3D%22%2300573F%22/%3E%3Cpath%20d%3D%22M60%2022%20L86%2032%20V58%20C86%2074%2075%2086%2060%2092%20C45%2086%2034%2074%2034%2058%20V32%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%228%22/%3E%3Cpath%20d%3D%22M47%2058%20L56%2067%20L73%2047%22%20fill%3D%22none%22%20stroke%3D%22%23FFC72C%22%20stroke-width%3D%2210%22/%3E%3C/svg%3E">
 </head>
 <body>
 <header>
-  <span class="brand-wrap"><svg class="logo-sm" viewBox="-4 -4 140 186" aria-hidden="true"><path d="M66 0 L132 24 L132 86 C132 130 102 160 66 178 C30 160 0 130 0 86 L0 24 Z" fill="#0F8F8C" fill-opacity=".18" stroke="#0F8F8C" stroke-width="5" stroke-linejoin="round"/><path d="M44 74 L60 90 L88 58" fill="none" stroke="#0F8F8C" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 74 L60 90 L88 58" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 6" stroke-linecap="round"/></svg><span class="brand">נסיעה כשרה</span></span>
+  <span class="brand-wrap"><svg class="logo-sm" viewBox="0 0 30 36" aria-hidden="true"><path d="M15 1 L29 6 V18 C29 27 22 32 15 35 C8 32 1 27 1 18 V6 Z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M9 18 L13.5 22.5 L21 13" fill="none" stroke="#FFC72C" stroke-width="3" stroke-linecap="square"/></svg><span class="brand">נסיעה כשרה</span></span>
   <span class="who" id="who"></span>
 </header>
+<div class="stripe" aria-hidden="true"></div>
 
 <!-- כניסה -->
 <div class="container" id="view-login">
-  <div class="login-logo"><svg class="logo-lg" viewBox="-4 -4 140 186" aria-hidden="true"><path d="M66 0 L132 24 L132 86 C132 130 102 160 66 178 C30 160 0 130 0 86 L0 24 Z" fill="#0F8F8C" fill-opacity=".18" stroke="#0F8F8C" stroke-width="5" stroke-linejoin="round"/><path d="M44 74 L60 90 L88 58" fill="none" stroke="#0F8F8C" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 74 L60 90 L88 58" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 6" stroke-linecap="round"/><text x="66" y="136" text-anchor="middle" font-size="16" font-weight="700" fill="#0F8F8C">נסיעה כשרה</text></svg></div>
+  <div class="login-logo"><svg class="logo-lg" viewBox="0 0 120 120" aria-hidden="true"><rect x="2" y="2" width="116" height="116" rx="24" fill="#00573F"/><rect x="9" y="9" width="102" height="102" rx="18" fill="none" stroke="#fff" stroke-width="3"/><path d="M60 26 L84 35 V58 C84 73 74 84 60 90 C46 84 36 73 36 58 V35 Z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M48 58 L56 66 L72 48" fill="none" stroke="#FFC72C" stroke-width="7" stroke-linecap="square"/></svg></div>
   <div class="card" style="max-width:380px;margin:16px auto 40px">
     <h3>כניסת מנהל</h3>
     <input type="text" id="u" placeholder="שם משתמש" autocomplete="username" onkeydown="if(event.key==='Enter')document.getElementById('p').focus()">

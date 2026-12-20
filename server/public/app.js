@@ -173,10 +173,11 @@ function renderDevice() {
   const d = CUR;
   const seen = d.last_seen ? new Date(d.last_seen) : null;
   const online = seen && (Date.now() - seen.getTime() < 3 * 60000);
-  let h = `<div class="dev-head">
-      <div><span class="brand">נסיעה כשרה</span> <span class="muted">· ניהול</span></div>
-      <div class="dev-num">מכשיר מס' ${d.id}</div>
-    </div>
+  let h = `<div class="dev-head"><div class="dev-head-in">
+      <div class="dev-plate"><small>מכשיר</small><b>${esc(d.id)}</b></div>
+      <div style="flex:1;min-width:180px"><div class="dev-title">${esc(d.name || 'מכשיר ' + d.id)}</div>
+        <div style="font-size:14px;opacity:.9">${esc(d.model || '')}${d.android ? ' · אנדרואיד ' + esc(d.android) : ''}</div></div>
+    </div></div>
     <div class="savebar-top"><span class="chip ${online ? 'on' : 'off'}">${online ? 'מחובר' : 'לא מחובר'}</span>
       <span class="muted" id="saveMsg">${pendingText()}</span></div>
     <div class="tabs">${TABS.map((t, i) => `<span class="tab ${i === TAB ? 'sel' : ''}" onclick="setTab(${i})">${t}</span>`).join('')}</div>

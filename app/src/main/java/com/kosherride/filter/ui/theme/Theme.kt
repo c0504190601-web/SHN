@@ -1,33 +1,46 @@
 package com.kosherride.filter.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// פלטת "ניאון כהה"
-val BgDark = Color(0xFF0A0E1A)
-val SurfaceDark = Color(0xFF121829)
-val SurfaceElevated = Color(0xFF1A2238)
-val NeonCyan = Color(0xFF00E5FF)
-val NeonGreen = Color(0xFF00E676)
-val NeonAmber = Color(0xFFFFC400)
-val NeonRed = Color(0xFFFF5252)
-val NeonPurple = Color(0xFFB388FF)
-val TextPrimary = Color(0xFFE6ECF5)
-val TextMuted = Color(0xFF8A94A6)
+// עיצוב "שלט דרכים": ירוק של שילוט בין-עירוני, צהוב של קו הפרדה, שחור ולבן.
+val RoadGreen = Color(0xFF00573F)
+val RoadGreenDark = Color(0xFF003D2C)
+val RoadYellow = Color(0xFFFFC72C)
+val RoadInk = Color(0xFF111111)
+val RoadBg = Color(0xFFEDEFEA)
+val RoadLine = Color(0xFFDDE1DA)
 
-private val KosherRideColors = darkColorScheme(
-    primary = NeonCyan,
-    onPrimary = BgDark,
-    secondary = NeonPurple,
-    background = BgDark,
-    onBackground = TextPrimary,
-    surface = SurfaceDark,
-    onSurface = TextPrimary,
-    surfaceVariant = SurfaceElevated,
+// השמות הישנים נשארים (כל המסכים משתמשים בהם) — עכשיו הם מצביעים על צבעי "שלט דרכים".
+// כל צבע טקסט עומד ביחס ניגודיות 4.5:1 לפחות על לבן ועל רקע המסך.
+val BgDark = RoadBg
+val SurfaceDark = Color(0xFFFFFFFF)
+val SurfaceElevated = RoadLine
+val NeonCyan = RoadGreen                 // צבע ראשי: כותרות, בחירה, כפתורים
+val NeonGreen = Color(0xFF1B6E3A)        // "פועל" / "מותר"
+val NeonAmber = Color(0xFF8A5A00)        // אזהרה (טקסט כהה, קריא על לבן)
+val NeonRed = Color(0xFFB3261E)          // חסום / שגיאה
+val NeonPurple = Color(0xFF5B3C8C)
+val TextPrimary = RoadInk
+val TextMuted = Color(0xFF4A524C)
+
+private val KosherRideColors = lightColorScheme(
+    primary = RoadGreen,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD5E8DF),
+    onPrimaryContainer = RoadGreenDark,
+    secondary = RoadYellow,
+    onSecondary = RoadInk,
+    background = RoadBg,
+    onBackground = RoadInk,
+    surface = Color.White,
+    onSurface = RoadInk,
+    surfaceVariant = RoadLine,
+    onSurfaceVariant = TextMuted,
+    outline = Color(0xFF8E978F),
     error = NeonRed,
 )
 

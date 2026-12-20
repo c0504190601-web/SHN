@@ -3,10 +3,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- שלט דרכים: מגן לבן על ירוק, וי צהוב -->
     <path
-        android:fillColor="#00E5FF"
-        android:pathData="M54,30 L72,40 L72,58 C72,70 64,78 54,82 C44,78 36,70 36,58 L36,40 Z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,30 L72,37 L72,56 C72,68 64,76 54,80 C44,76 36,68 36,56 L36,37 Z" />
     <path
-        android:fillColor="#0A0E1A"
-        android:pathData="M48,54 l4,4 l9,-11 l3,2 l-12,15 l-7,-7 Z" />
+        android:strokeColor="#FFC72C"
+        android:strokeWidth="6"
+        android:strokeLineCap="square"
+        android:fillColor="#00000000"
+        android:pathData="M45,55 L51.5,61.5 L63,48" />
 </vector>

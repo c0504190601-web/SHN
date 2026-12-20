@@ -1,87 +1,87 @@
+/* עיצוב "שלט דרכים": ירוק של שילוט בין-עירוני, צהוב של קו הפרדה, שחור ולבן */
 :root{
-  --bg:#F3F6F9; --surface:#FFFFFF; --elev:#DCE3EA;
-  --cyan:#0F8F8C; --green:#178A4C; --amber:#B7791F; --red:#D33A3A;
-  --txt:#1B2430; --muted:#66717F;
+  --bg:#EDEFEA; --surface:#FFFFFF; --elev:#DDE1DA;
+  --cyan:#00573F; --green:#1B6E3A; --amber:#8A5A00; --red:#B3261E;
+  --yellow:#FFC72C; --ink:#111111;
+  --txt:#111111; --muted:#4A524C;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);
-  font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;direction:rtl}
-header{background:var(--surface);border-bottom:1px solid var(--elev);padding:14px 20px;display:flex;align-items:center;justify-content:space-between}
-header .brand{color:var(--cyan);font-weight:700;font-size:18px}
-header .who{color:var(--muted);font-size:13px}
-.container{max-width:900px;margin:0 auto;padding:20px}
-.card{background:var(--surface);border:1px solid var(--elev);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(20,40,60,.06)}
-.card h3{color:var(--cyan);margin:0 0 12px;font-size:16px}
+  font-family:Rubik,"Noto Sans Hebrew",-apple-system,"Segoe UI",Arial,sans-serif;direction:rtl}
+a{color:var(--cyan)}
+header{background:var(--cyan);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header .brand{color:#fff;font-weight:800;font-size:20px}
+header .who{color:#fff;font-size:14px}
+header .who a{color:var(--yellow);font-weight:700}
+.stripe{height:6px;background:repeating-linear-gradient(to left,var(--yellow) 0 32px,var(--cyan) 32px 56px)}
+.container{max-width:960px;margin:0 auto;padding:20px}
+.card{background:var(--surface);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h3{color:var(--txt);margin:0 0 12px;font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}
+.card h3::before{content:"";width:5px;height:18px;background:var(--yellow);border-radius:1px;flex:none}
 h4{color:var(--cyan);font-size:14px;margin:14px 0 6px}
 input,button{font-family:inherit}
-input[type=text],input[type=password]{width:100%;background:transparent;border:1px solid var(--elev);
-  border-radius:10px;padding:11px;color:var(--txt);margin:6px 0}
-button{background:var(--cyan);color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer}
-button.ghost{background:transparent;color:var(--cyan);border:1px solid var(--elev)}
+input[type=text],input[type=password]{width:100%;background:#fff;border:2px solid var(--elev);
+  border-radius:8px;padding:10px 11px;color:var(--txt);margin:6px 0;font-size:15px}
+input[type=text]:focus,input[type=password]:focus{outline:none;border-color:var(--cyan)}
+button{background:var(--cyan);color:#fff;border:none;border-radius:8px;padding:10px 18px;font-weight:700;cursor:pointer;min-height:40px;font-size:14px}
+button:hover{background:#003D2C}
+button.ghost{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+button.ghost:hover{background:var(--bg)}
 button:active{transform:scale(.98)}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #EDF1F5}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #E8EBE5}
 .row:last-child{border-bottom:none}
 .muted{color:var(--muted);font-size:13px}
 .err{color:var(--red);font-size:13px;min-height:16px}
-.chip{font-size:12px;padding:3px 9px;border-radius:8px}
-.on{color:var(--green);background:rgba(23,138,76,.14);border:1px solid rgba(23,138,76,.4)}
-.off{color:var(--muted);background:rgba(138,148,166,.1);border:1px solid rgba(138,148,166,.3)}
-.devitem{cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid var(--elev);border-radius:12px;margin-bottom:8px}
+.chip{font-size:12px;padding:3px 10px;border-radius:6px;font-weight:700}
+.on{color:var(--ink);background:var(--yellow)}
+.off{color:var(--muted);background:#fff;border:2px solid var(--elev)}
+.devitem{cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#fff;border:2px solid var(--elev);border-radius:10px;margin-bottom:8px}
 .devitem:hover{border-color:var(--cyan)}
-.sw{width:46px;height:26px;border-radius:14px;background:#C9D3DC;position:relative;cursor:pointer;transition:.2s;flex:0 0 auto}
+.sw{width:46px;height:26px;border-radius:14px;background:#C9CEC8;position:relative;cursor:pointer;transition:.2s;flex:0 0 auto}
 .sw.swon{background:var(--cyan)}
 .sw .k{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
 .sw.swon .k{right:23px}
 .hidden{display:none}
-.tag{display:inline-block;background:#E9EEF3;border-radius:8px;padding:3px 8px;margin:3px;font-size:12px}
+.tag{display:inline-block;background:var(--bg);border-radius:6px;padding:4px 9px;margin:3px;font-size:13px}
 .tag b{cursor:pointer;color:var(--red);margin-right:6px}
 .log{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted);direction:ltr;text-align:left;padding:2px 0}
-.grid2{display:flex;gap:6px;flex-wrap:wrap}
-.grid2 input{flex:1}
-.save-bar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--elev);padding:12px;margin:0 -16px -16px;border-radius:0 0 14px 14px;display:flex;gap:10px;align-items:center}
-/* דף מכשיר — כמו באפליקציה */
-.dev-head{display:flex;justify-content:space-between;align-items:center;margin:4px 0 6px}
-.dev-head .brand{color:var(--cyan);font-weight:700;font-size:20px}
-.dev-num{color:var(--cyan);font-weight:700;font-size:18px}
-.savebar-top{display:flex;gap:10px;align-items:center;margin-bottom:8px;min-height:24px}
-.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--elev);margin-bottom:14px;position:sticky;top:0;background:var(--bg);z-index:5}
-.tab{padding:10px 14px;cursor:pointer;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent}
-.tab.sel{color:var(--cyan);border-bottom-color:var(--cyan)}
-.big-num{color:var(--cyan);font-size:44px;font-weight:700;line-height:1.1}
+.grid2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grid2 input{flex:1;min-width:180px}
+/* דף מכשיר */
+.dev-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0 8px;background:var(--cyan);color:#fff;border-radius:12px;padding:6px}
+.dev-head-in{flex:1;display:flex;align-items:center;gap:16px;border:3px solid #fff;border-radius:9px;padding:12px 16px;flex-wrap:wrap}
+.dev-plate{background:#fff;color:var(--cyan);border-radius:8px;padding:4px 14px;text-align:center;line-height:1}
+.dev-plate small{display:block;font-size:11px;font-weight:700;margin-bottom:2px}
+.dev-plate b{font-size:34px;font-weight:800}
+.dev-title{font-size:22px;font-weight:800}
+.savebar-top{display:flex;gap:10px;align-items:center;margin-bottom:8px;min-height:24px;flex-wrap:wrap}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:var(--ink);border-radius:10px;padding:4px;margin-bottom:14px;position:sticky;top:0;z-index:5}
+.tab{padding:9px 14px;cursor:pointer;color:#C9CEC8;white-space:nowrap;border-radius:7px;font-size:14px}
+.tab.sel{color:var(--yellow);font-weight:700;background:#2A2D2B}
+.big-num{color:var(--cyan);font-size:48px;font-weight:800;line-height:1.1}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
-.fchip{padding:6px 12px;border-radius:10px;border:1px solid var(--elev);color:var(--muted);cursor:pointer;font-size:13px}
-.fchip.sel{border-color:var(--cyan);color:var(--cyan);background:rgba(15,143,140,.08)}
-.app-row{background:var(--surface);border:1px solid var(--elev);border-radius:14px;padding:12px;margin:8px 0;cursor:pointer}
+.fchip{padding:6px 12px;border-radius:6px;border:2px solid #9AA39B;color:var(--ink);cursor:pointer;font-size:13px;background:#fff}
+.fchip.sel{border-color:var(--ink);color:#fff;background:var(--ink);font-weight:700}
+.app-row{background:var(--surface);border-radius:10px;padding:12px;margin:8px 0;cursor:pointer;border:2px solid transparent}
+.app-row:hover{border-color:var(--elev)}
 .app-top{display:flex;align-items:center;gap:10px}
-.app-ic{width:38px;height:38px;border-radius:10px;flex:0 0 auto}
-.app-ic.ph{display:inline-block;background:#E6ECF1}
-.app-l{font-size:15px;font-weight:600}
+.app-ic{width:38px;height:38px;border-radius:9px;flex:0 0 auto}
+.app-ic.ph{display:inline-block;background:var(--elev)}
+.app-l{font-size:15px;font-weight:700}
 .app-p{font-size:11px;color:var(--muted);font-family:ui-monospace,monospace;direction:ltr;text-align:right}
 .minis{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-.mini{font-size:11px;padding:2px 8px;border-radius:7px;border:1px solid}
-.m-green{color:var(--green);border-color:rgba(23,138,76,.45);background:rgba(23,138,76,.1)}
-.m-red{color:var(--red);border-color:rgba(211,58,58,.45);background:rgba(211,58,58,.1)}
-.m-amber{color:var(--amber);border-color:rgba(183,121,31,.45);background:rgba(183,121,31,.1)}
-.m-cyan{color:var(--cyan);border-color:rgba(15,143,140,.45);background:rgba(15,143,140,.08)}
-.m-purple{color:#6F4CC3;border-color:rgba(111,76,195,.45);background:rgba(111,76,195,.1)}
+.mini{font-size:11px;padding:2px 8px;border-radius:5px;font-weight:700;border:2px solid}
+.m-green{color:var(--green);border-color:var(--green)}
+.m-red{color:#fff;border-color:var(--red);background:var(--red)}
+.m-amber{color:var(--ink);border-color:var(--yellow);background:var(--yellow)}
+.m-cyan{color:var(--cyan);border-color:var(--cyan)}
+.m-purple{color:#5B3C8C;border-color:#5B3C8C}
 .app-acts{margin-top:8px;border-top:1px solid var(--elev);padding-top:4px;cursor:default}
 .clickrow{cursor:pointer}
-.clickrow:hover{background:rgba(15,143,140,.04)}
-.learn-box{margin:6px 0 6px 0;padding:10px;border:1px solid rgba(111,76,195,.4);border-radius:10px;cursor:default}
-.brand-wrap{display:inline-flex;align-items:center;gap:8px}
-.logo-sm{width:26px;height:34px}
+.clickrow:hover{background:#F4F6F2}
+.learn-box{margin:6px 0;padding:10px;border:2px solid #5B3C8C;border-radius:8px;cursor:default}
+.brand-wrap{display:inline-flex;align-items:center;gap:10px}
+.logo-sm{width:26px;height:32px}
 .login-logo{text-align:center;margin-top:28px}
-.logo-lg{width:120px;height:160px}
-
-/* תפריט הקיוסק */
-.menu-screen{position:relative;width:270px;max-width:100%;aspect-ratio:3/4;margin:12px auto;background-size:100% 100%;direction:ltr;container-type:inline-size}
-.menu-screen img{position:absolute;width:25.42%;height:18.44%;cursor:pointer}
-.menu-title{position:absolute;top:8%;width:100%;text-align:center;color:#fff;font-size:6.25cqw;direction:rtl}
-.menu-row{justify-content:flex-start}
-.menu-row img{width:40px;height:40px;flex:none}
-.menu-app{color:var(--cyan);font-size:13px}
-.picker{position:fixed;inset:0;background:rgba(15,23,35,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
-.picker-box{background:var(--surface);border-radius:14px;padding:16px;width:420px;max-width:100%;max-height:90vh;display:flex;flex-direction:column}
-.picker-box h3{color:var(--cyan);margin:0 0 6px;font-size:16px}
-#pickRows{overflow-y:auto;flex:1;min-height:120px}
-.picker-acts{display:flex;gap:8px;justify-content:space-between;margin-top:10px}
+.logo-lg{width:110px;height:110px}

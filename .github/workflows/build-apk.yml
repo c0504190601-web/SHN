@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, kdroid/v2-from-scratch, kdroid/kiosk-phone-menu ]
+    branches: [ main, kdroid/v2-from-scratch, kdroid/kiosk-phone-menu, 'claude/**' ]
 
 permissions:
   contents: write
@@ -49,8 +49,10 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      # קובץ APK ישיר (לא ZIP) בעמוד Releases, מתעדכן בכל בנייה
+      # קובץ APK ישיר (לא ZIP) בעמוד Releases, מתעדכן בכל בנייה.
+      # ענפי בדיקה (claude/*) רק נבנים — הם לא מחליפים את ה-APK שמותקן במכשירים.
       - name: Publish APK as release
+        if: ${{ !startsWith(github.ref_name, 'claude/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

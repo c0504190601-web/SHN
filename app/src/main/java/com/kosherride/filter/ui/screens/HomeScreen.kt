@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,23 +72,43 @@ fun HomeScreen() {
     var tab by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
+        // כותרת בסגנון שלט דרכים: פס ירוק, מגן, מספר מכשיר במסגרת, וקו הפרדה צהוב
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().background(com.kosherride.filter.ui.theme.RoadGreen)
+                .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("נסיעה כשרה", color = NeonCyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            Text("· ניהול", color = TextMuted, fontSize = 14.sp)
+            com.kosherride.filter.ui.RoadShield(Modifier.width(24.dp).height(29.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("נסיעה כשרה", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             val num = deviceNumberState()
-            if (num != null) Text("מכשיר מס' $num", color = NeonCyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (num != null) Text(
+                "מכשיר $num", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.border(2.dp, Color.White, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
         }
+        com.kosherride.filter.ui.RoadStripe()
         ScrollableTabRow(
             selectedTabIndex = tab,
-            edgePadding = 12.dp
+            edgePadding = 8.dp,
+            containerColor = com.kosherride.filter.ui.theme.RoadInk,
+            contentColor = com.kosherride.filter.ui.theme.RoadYellow,
+            indicator = { pos ->
+                androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
+                    Modifier.tabIndicatorOffset(pos[tab]), color = com.kosherride.filter.ui.theme.RoadYellow
+                )
+            },
+            divider = {}
         ) {
             TABS.forEachIndexed { i, title ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+                Tab(
+                    selected = tab == i, onClick = { tab = i },
+                    selectedContentColor = com.kosherride.filter.ui.theme.RoadYellow,
+                    unselectedContentColor = Color(0xFFC9CEC8),
+                    text = { Text(title, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
+                )
             }
         }
         // לשונית האפליקציות מנהלת גלילה בעצמה (LazyColumn); השאר בגלילה רגילה.
@@ -218,7 +239,7 @@ private fun DashboardTab() {
                 },
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NeonCyan),
                 modifier = Modifier.padding(top = 10.dp)
-            ) { Text(if (busy) "פועל…" else "הפעל ניהול אוטומטית", color = Color.Black) }
+            ) { Text(if (busy) "פועל…" else "הפעל ניהול אוטומטית", color = Color.White) }
 
             // יומן חי: רואים בכל רגע היכן זה אוחז
             if (logLines.isNotEmpty()) {
