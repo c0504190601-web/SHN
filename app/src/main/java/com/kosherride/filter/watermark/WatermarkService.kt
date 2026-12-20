@@ -66,7 +66,7 @@ class WatermarkService : Service() {
                         val v = client.ping()
                         val now = System.currentTimeMillis()
                         // שינוי מהאתר — מחילים מיד; ובנוסף דיווח מצב מלא כל 5 דקות
-                        if ((v != null && v > prefs.lastAppliedVersion) || now - lastFull > 5 * 60_000L) {
+                        if ((v != null && v != prefs.lastAppliedVersion) || now - lastFull > 5 * 60_000L) {
                             synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) { client.sync() }
                             lastFull = now
                         }

@@ -58,6 +58,7 @@ class FirewallController(private val ctx: Context) {
     }
 
     fun setBlockWholeDevice(block: Boolean) {
+        if (prefs.blockWholeDevice == block) return // בלי שינוי — לא בונים את המנהרה מחדש (כל בנייה מנתקת רגע את הרשת)
         prefs.blockWholeDevice = block
         if (isRunning()) startService(FirewallVpnService.ACTION_START) // בנייה מחדש של המנהרה
     }
@@ -66,6 +67,7 @@ class FirewallController(private val ctx: Context) {
 
     fun filterMode(): Boolean = prefs.filterMode
     fun setFilterMode(filter: Boolean) {
+        if (prefs.filterMode == filter) return
         prefs.filterMode = filter
         if (isRunning()) startService(FirewallVpnService.ACTION_START) // בנייה מחדש במצב החדש
     }
@@ -95,6 +97,9 @@ class FirewallController(private val ctx: Context) {
 
     private fun startService(action: String) {
         val i = Intent(ctx, FirewallVpnService::class.java).setAction(action)
-        ctx.startService(i)
+        // מרקע (סנכרון) אנדרואיד עלול לסרב להפעלת שירות. בלי הטיפול הזה החריגה מפילה את כל הסנכרון,
+        // והמדיניות מהאתר לא מוחלת לעולם. ב-Device Owner ה-Always-on מפעיל את ה-VPN לבד.
+        runCatching { ctx.startService(i) }
+            .onFailure { EventLog.warn(ctx, "Firewall", "הפעלת שירות חומת האש נדחתה ($action): ${it.message}") }
     }
 }

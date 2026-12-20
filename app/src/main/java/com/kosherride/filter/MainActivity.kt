@@ -26,6 +26,29 @@ class MainActivity : ComponentActivity() {
 
     private enum class Phase { ONBOARD, SETUP_PIN, ENTER_PIN, HOME }
 
+    // המצב נשמר ברמת ה-Activity כדי שאפשר יהיה לנעול מחדש כשהאפליקציה יוצאת לרקע
+    private var phase by mutableStateOf(Phase.ONBOARD)
+    private var stoppedAt = 0L
+
+    /** אזור הניהול ננעל מחדש אחרי יציאה לרקע (למשל דרך "אחרונים"), אחרת נשאר פתוח בלי קוד. */
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val away = android.os.SystemClock.elapsedRealtime() - stoppedAt
+        if (stoppedAt > 0 && away > RELOCK_AFTER_MS && phase == Phase.HOME && PinManager(this).isPinSet) {
+            phase = Phase.ENTER_PIN
+        }
+    }
+
+    companion object {
+        /** זמן חסד קצר: חזרה ממסך הרשאה של המערכת לא תדרוש קוד שוב. */
+        private const val RELOCK_AFTER_MS = 20_000L
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -38,6 +61,14 @@ class MainActivity : ComponentActivity() {
         com.kosherride.filter.firewall.FirewallController(this).fixLockdown()
         com.kosherride.filter.watermark.WatermarkController.sync(this)
         com.kosherride.filter.kiosk.KioskController(this).apply { applyShade(); grantDialCodePermission() }
+        // רשימת האפליקציות ה"ידועות" נקבעת כבר בפתיחה הראשונה (ולא רק כשנכנסים ללוח הבקרה),
+        // כך שאפליקציה שתותקן אחר כך תמיד תזוהה כחדשה וממתינה לאישור.
+        if (owner.isDeviceOwner()) Thread {
+            runCatching {
+                com.kosherride.filter.apps.AppPolicyStore(applicationContext)
+                    .seedKnownIfEmpty(com.kosherride.filter.apps.AppRepository(applicationContext).allPackageNames())
+            }
+        }.start()
 
         // סדר פתיחה: קודם Device Owner, ורק אז קוד.
         fun initialPhase(): Phase = when {
@@ -46,11 +77,11 @@ class MainActivity : ComponentActivity() {
             else -> Phase.ONBOARD
         }
 
+        phase = initialPhase()
         setContent {
             KosherRideTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(Modifier.fillMaxSize()) {
-                        var phase by remember { mutableStateOf(initialPhase()) }
                         when (phase) {
                             Phase.ONBOARD -> OnboardingScreen(
                                 onReady = { phase = Phase.SETUP_PIN },

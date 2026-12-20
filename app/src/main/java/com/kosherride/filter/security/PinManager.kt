@@ -44,7 +44,13 @@ class PinManager(private val ctx: Context) {
 
     /** מחזיר מספר אלפיות שנותרו לנעילה, או 0 אם מותר לנסות. */
     fun lockRemainingMs(): Long {
-        val remain = prefs.lockUntil - System.currentTimeMillis()
+        var remain = prefs.lockUntil - System.currentTimeMillis()
+        // אם השעון של המכשיר הוחזר אחורה, ההשהיה עלולה להפוך לנעילה של ימים — מגבילים אותה לאורך המקסימלי שנקבע
+        val maxDelay = BASE_DELAY_MS * (prefs.failedAttempts - MAX_BEFORE_DELAY + 1).coerceAtLeast(1)
+        if (remain > maxDelay) {
+            prefs.lockUntil = System.currentTimeMillis() + maxDelay
+            remain = maxDelay
+        }
         return if (remain > 0) remain else 0
     }
 

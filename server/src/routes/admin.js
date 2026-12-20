@@ -31,10 +31,11 @@ adminRouter.put('/devices/:id/name', requireAdmin, async (req, res) => {
 /** קישור מכשיר לחשבון לפי קוד חד-פעמי (לתאימות לאחור). */
 adminRouter.post('/devices/link', requireAdmin, async (req, res) => {
   const { code, name } = req.body || {};
-  const r = await q('SELECT id FROM devices WHERE link_code=$1', [code]);
+  if (!code) return res.status(400).json({ error: 'חסר קוד קישור' });
+  const r = await q('SELECT id FROM devices WHERE link_code=$1', [String(code)]);
   if (r.rowCount === 0) return res.status(404).json({ error: 'קוד קישור לא נמצא' });
   await q('UPDATE devices SET admin_id=$1, name=$2, link_code=NULL WHERE id=$3',
-    [req.admin.id, name || null, r.rows[0].id]);
+    [req.admin.id, name ? String(name).slice(0, 80) : null, r.rows[0].id]);
   res.json({ ok: true, deviceId: r.rows[0].id });
 });
 
@@ -51,6 +52,8 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
 });
 
 async function ownDevice(adminId, id) {
+  // מזהה לא מספרי היה מפיל את השאילתה ב-500; עכשיו פשוט "לא נמצא"
+  if (!/^\d{1,9}$/.test(String(id))) return null;
   const r = await q('SELECT * FROM devices WHERE id=$1 AND admin_id=$2', [id, adminId]);
   return r.rowCount ? r.rows[0] : null;
 }
@@ -67,12 +70,19 @@ adminRouter.get('/devices/:id', requireAdmin, async (req, res) => {
 adminRouter.put('/devices/:id/policy', requireAdmin, async (req, res) => {
   const d = await ownDevice(req.admin.id, req.params.id);
   if (!d) return res.status(404).json({ error: 'מכשיר לא נמצא' });
-  const policy = req.body?.policy ?? {};
-  const summary = (req.body?.summary || 'עדכון מדיניות מהאתר').slice(0, 200);
-  const r = await q(
-    'UPDATE devices SET policy=$2, policy_version=policy_version+1 WHERE id=$1 RETURNING policy_version',
-    [d.id, policy]
-  );
+  const policy = req.body?.policy;
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return res.status(400).json({ error: 'מדיניות לא תקינה' });
+  const summary = String(req.body?.summary || 'עדכון מדיניות מהאתר').slice(0, 200);
+  // הגנה מדריסה: אם מאז שהדף נטען המכשיר (או לשונית אחרת) שמר שינוי — לא דורסים אותו בשקט.
+  const base = req.body?.baseVersion;
+  const params = [d.id, policy];
+  let sql = 'UPDATE devices SET policy=$2, policy_version=policy_version+1 WHERE id=$1';
+  if (Number.isInteger(base)) { sql += ' AND policy_version=$3'; params.push(base); }
+  const r = await q(sql + ' RETURNING policy_version', params);
+  if (r.rowCount === 0) {
+    const cur = await q('SELECT policy_version FROM devices WHERE id=$1', [d.id]);
+    return res.status(409).json({ error: 'המדיניות השתנתה בינתיים (מהמכשיר או מחלון אחר)', version: cur.rows[0]?.policy_version });
+  }
   const v = r.rows[0].policy_version;
   await q(`INSERT INTO change_log (device_id, actor, summary, version) VALUES ($1,$2,$3,$4)`,
     [d.id, `web:${req.admin.username}`, summary, v]);

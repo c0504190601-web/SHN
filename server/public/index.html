@@ -19,8 +19,8 @@
   <div class="login-logo"><svg class="logo-lg" viewBox="-4 -4 140 186" aria-hidden="true"><path d="M66 0 L132 24 L132 86 C132 130 102 160 66 178 C30 160 0 130 0 86 L0 24 Z" fill="#0F8F8C" fill-opacity=".18" stroke="#0F8F8C" stroke-width="5" stroke-linejoin="round"/><path d="M44 74 L60 90 L88 58" fill="none" stroke="#0F8F8C" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 74 L60 90 L88 58" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 6" stroke-linecap="round"/><text x="66" y="136" text-anchor="middle" font-size="16" font-weight="700" fill="#0F8F8C">נסיעה כשרה</text></svg></div>
   <div class="card" style="max-width:380px;margin:16px auto 40px">
     <h3>כניסת מנהל</h3>
-    <input type="text" id="u" placeholder="שם משתמש" autocomplete="username">
-    <input type="password" id="p" placeholder="סיסמה" autocomplete="current-password">
+    <input type="text" id="u" placeholder="שם משתמש" autocomplete="username" onkeydown="if(event.key==='Enter')document.getElementById('p').focus()">
+    <input type="password" id="p" placeholder="סיסמה" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
     <div class="err" id="loginErr"></div>
     <button onclick="doLogin()">כניסה</button>
   </div>

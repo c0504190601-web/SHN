@@ -6,7 +6,7 @@ let CUR = null; // מכשיר נוכחי + policy
 const RESTRICTIONS = [
   ['מכשיר ורשת', [
     ['wifi','שינוי הגדרות Wi-Fi'],['bt_cfg','שינוי Bluetooth'],['bt','חסימת Bluetooth'],
-    ['hotspot','נקודה חמה'],['roaming','נדידה'],['mobile','נתונים סלולריים'],['airplane','מצב טיסה'],
+    ['hotspot','נקודה חמה'],['roaming','נדידה'],['mobile','שינוי הגדרות רשת סלולרית'],['airplane','מצב טיסה'],
     ['net_reset','איפוס רשת'],['private_dns','Private DNS'],['vpn','הגדרות VPN (נעילת חומת אש)'],
     ['cell_broadcast','Cell Broadcast'],['nfc_beam','NFC']]],
   ['אבטחה ומערכת', [
@@ -26,9 +26,12 @@ const RESTRICTIONS = [
 async function api(path, opts = {}) {
   opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
   if (TOKEN) opts.headers.Authorization = 'Bearer ' + TOKEN;
-  const r = await fetch('/api' + path, opts);
+  let r;
+  try { r = await fetch('/api' + path, opts); }
+  catch { throw new Error('אין חיבור לשרת'); }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'שגיאה');
+  if (r.status === 401 && TOKEN && path !== '/auth/login') { logout(); throw new Error('פג תוקף הכניסה — היכנס שוב'); }
+  if (!r.ok) { const e = new Error(data.error || 'שגיאה'); e.status = r.status; e.data = data; throw e; }
   return data;
 }
 
@@ -42,7 +45,10 @@ async function doLogin() {
   try {
     const d = await api('/auth/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
     TOKEN = d.token; localStorage.setItem('kosherride_token', TOKEN);
-    document.getElementById('who').textContent = d.username;
+    localStorage.setItem('kosherride_user', d.username || '');
+    document.getElementById('loginErr').textContent = '';
+    document.getElementById('p').value = '';
+    renderWho();
     showDevices();
   } catch (e) { document.getElementById('loginErr').textContent = e.message; }
 }
@@ -50,13 +56,14 @@ async function doLogin() {
 let DEVICES = [];
 
 async function showDevices() {
+  await flushSave();
   show('view-devices');
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
     renderDeviceList();
   } catch (e) {
-    if (String(e.message).includes('אימות') || String(e.message).includes('אסימון')) logout();
+    document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
   }
 }
 
@@ -94,8 +101,8 @@ function renderDeviceList() {
       const div = document.createElement('div');
       div.className = 'devitem';
       div.onclick = () => openDevice(dev.id);
-      div.innerHTML = `<div><b>#${dev.id}</b> ${dev.name ? '· ' + dev.name : ''}
-        <div class="muted">${dev.model || ''} ${dev.android ? '· Android ' + dev.android : ''}</div></div>
+      div.innerHTML = `<div><b>#${esc(dev.id)}</b> ${dev.name ? '· ' + esc(dev.name) : ''}
+        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span>`;
       el.appendChild(div);
     });
@@ -128,7 +135,15 @@ function defPolicy(p) {
   return p;
 }
 
+/** שינוי שעוד ממתין לשמירה (700ms) נשמר מיד לפני מעבר למכשיר אחר/לרשימה — אחרת הוא אבד או נשמר למכשיר הלא נכון. */
+async function flushSave() {
+  if (!SAVE_T) return;
+  clearTimeout(SAVE_T); SAVE_T = null;
+  if (CUR && POL) await savePolicy();
+}
+
 async function openDevice(id) {
+  await flushSave();
   show('view-device');
   document.getElementById('deviceBody').innerHTML = '<div class="card muted">טוען…</div>';
   const d = await api('/devices/' + id);
@@ -285,7 +300,7 @@ function appRow(a) {
   if (st.noUninstall) chips += mini('חסומה להסרה', 'm-cyan');
   if (st.browser) chips += mini('דפדפן פנימי חסום', 'm-purple');
   if (st.home) chips += mini('במסך הבית', 'm-cyan');
-  const icon = a.i ? `<img class="app-ic" src="data:image/png;base64,${a.i}" alt="">` : '<span class="app-ic ph"></span>';
+  const icon = a.i ? `<img class="app-ic" src="data:image/png;base64,${esc(a.i)}" alt="">` : '<span class="app-ic ph"></span>';
   let h = `<div class="app-row" onclick="OPEN_APP=OPEN_APP==='${P}'?null:'${P}';renderAppRows()">
     <div class="app-top">${icon}<div><div class="app-l">${esc(a.l)}</div><div class="app-p">${esc(a.p)}</div></div></div>
     <div class="minis">${chips}</div>`;
@@ -575,19 +590,38 @@ function changed() {
   const m = document.getElementById('saveMsg');
   if (m) m.textContent = 'שומר…';
   clearTimeout(SAVE_T);
-  SAVE_T = setTimeout(savePolicy, 700);
+  SAVE_T = setTimeout(() => { SAVE_T = null; savePolicy(); }, 700);
 }
 
+let SAVING = false, SAVE_AGAIN = false;
 async function savePolicy() {
+  // שמירה אחת בכל פעם: שתי שמירות במקביל היו נשלחות עם אותה גרסת בסיס
+  if (SAVING) { SAVE_AGAIN = true; return; }
+  SAVING = true;
   const m = document.getElementById('saveMsg');
+  const id = CUR.id;
   try {
-    const r = await api('/devices/' + CUR.id + '/policy', {
-      method: 'PUT', body: JSON.stringify({ policy: POL, summary: 'עדכון מהאתר' })
+    const r = await api('/devices/' + id + '/policy', {
+      method: 'PUT', body: JSON.stringify({ policy: POL, summary: 'עדכון מהאתר', baseVersion: CUR.policy_version })
     });
+    if (!CUR || CUR.id !== id) return;
     CUR.policy_version = r.version;
     if (m) m.textContent = 'נשמר · נשלח למכשיר…';
     watchApplied(r.version);
-  } catch (e) { if (m) m.textContent = 'השמירה נכשלה: ' + e.message; }
+  } catch (e) {
+    if (e.status === 409) {
+      // בינתיים נשמר שינוי מהמכשיר: טוענים את המצב העדכני במקום לדרוס אותו
+      SAVE_AGAIN = false;
+      alert('בזמן שהדף היה פתוח נשמרו שינויים מהמכשיר או מחלון אחר.\nהדף ייטען מחדש עם המצב העדכני — בצע שוב את השינוי האחרון.');
+      SAVING = false;
+      openDevice(id).catch(() => {});
+      return;
+    }
+    if (m) m.textContent = 'השמירה נכשלה: ' + e.message;
+  } finally {
+    SAVING = false;
+    if (SAVE_AGAIN) { SAVE_AGAIN = false; if (CUR && CUR.id === id) savePolicy(); }
+  }
 }
 
 // אחרי שמירה: בודקים כל 10 שניות (עד 3 דקות) אם המכשיר כבר החיל את השינוי
@@ -620,7 +654,24 @@ async function loadEvents(id) {
   renderEvents();
 }
 
-function logout() { closePicker(); TOKEN = null; localStorage.removeItem('kosherride_token'); show('view-login'); }
+function logout() {
+  closePicker(); clearTimeout(SAVE_T); clearTimeout(WATCH_T);
+  TOKEN = null; CUR = null;
+  localStorage.removeItem('kosherride_token'); localStorage.removeItem('kosherride_user');
+  renderWho(); show('view-login');
+}
+
+/** שם המנהל וכפתור יציאה בכותרת (נשמר גם אחרי רענון הדף). */
+function renderWho() {
+  const el = document.getElementById('who');
+  if (!el) return;
+  const u = TOKEN ? (localStorage.getItem('kosherride_user') || 'מנהל') : '';
+  el.innerHTML = u ? `${esc(u)} · <a href="#" onclick="logout();return false">יציאה</a>` : '';
+}
+
+// סגירת הלשונית לפני שהשמירה האחרונה נשלחה
+window.addEventListener('beforeunload', (e) => { if (SAVE_T || SAVING) { e.preventDefault(); e.returnValue = ''; } });
 
 // אתחול
+renderWho();
 if (TOKEN) showDevices(); else show('view-login');

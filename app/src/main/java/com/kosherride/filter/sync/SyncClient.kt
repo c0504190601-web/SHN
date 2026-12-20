@@ -75,7 +75,8 @@ class SyncClient(private val ctx: Context) {
             val pulled = request("GET", "$base/api/device/sync?applied=$applied", null, token = token)
                 ?: return false
             val version = pulled.optInt("version", applied)
-            if (version > applied) {
+            // השרת הוא המקור: כל גרסה שונה מזו שהוחלה מוחלת (גם נמוכה יותר — למשל אחרי שחזור מסד הנתונים)
+            if (version != applied) {
                 val policy = pulled.optJSONObject("policy") ?: JSONObject()
                 PolicyMapper.apply(ctx, policy)
                 prefs.lastAppliedVersion = version
@@ -85,11 +86,22 @@ class SyncClient(private val ctx: Context) {
                 request("GET", "$base/api/device/sync?applied=$version", null, token = token)
             }
             prefs.lastSyncAt = System.currentTimeMillis()
+            prefs.lastSyncError = null
             true
         } catch (e: Exception) {
-            EventLog.warn(ctx, "Sync", "סנכרון נכשל: ${e.message}")
+            prefs.lastSyncError = describe(e)
+            EventLog.warn(ctx, "Sync", "סנכרון נכשל: ${describe(e)}")
             false
         }
+    }
+
+    /** תיאור שגיאה קריא — בעיקר כדי לזהות חסימת תעודה (נטפרי) לעומת אין רשת. */
+    private fun describe(e: Exception): String = when (e) {
+        is javax.net.ssl.SSLException -> "שגיאת אבטחת חיבור (TLS) — ייתכן שסינון ברשת מחליף את התעודה: ${e.message}"
+        is java.net.UnknownHostException -> "אין תרגום כתובת לשרת (DNS) — אין אינטרנט או שה-DNS חסום"
+        is java.net.SocketTimeoutException -> "השרת לא ענה בזמן"
+        is java.net.ConnectException -> "אין חיבור לשרת: ${e.message}"
+        else -> "${e.javaClass.simpleName}: ${e.message}"
     }
 
     /** דחיפת המצב המקומי הנוכחי כמדיניות חדשה לשרת. */
@@ -127,6 +139,14 @@ class SyncClient(private val ctx: Context) {
             val text = stream?.bufferedReader()?.readText().orEmpty()
             if (code !in 200..299) {
                 EventLog.warn(ctx, "Sync", "HTTP $code ל-$url")
+                prefs.lastSyncError = "HTTP $code"
+                // 401 על נתיב מכשיר = השרת לא מכיר את האסימון (מכשיר נמחק / מסד הנתונים הוחלף).
+                // בלי זה המכשיר נשאר תקוע לתמיד. מוחקים את האסימון — הרישום הבא ייתן מספר מכשיר חדש.
+                if (code == 401 && auth && token != null && token == prefs.deviceToken) {
+                    EventLog.error(ctx, "Sync", "השרת לא מכיר את המכשיר (401) — נרשם מחדש לשרת")
+                    prefs.deviceToken = null
+                    prefs.lastAppliedVersion = 0
+                }
                 return null
             }
             if (text.isBlank()) JSONObject() else JSONObject(text)

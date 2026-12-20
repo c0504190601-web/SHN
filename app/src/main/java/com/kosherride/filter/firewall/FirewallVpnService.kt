@@ -66,6 +66,10 @@ class FirewallVpnService : VpnService() {
 
         safeDisallow(builder, packageName) // הניהול תמיד מחובר
 
+        // רכיבי ליבה של המערכת (UID מתחת ל-10000: מערכת, טלפון, רשת) אינם אפליקציות גלישה.
+        // חסימתם משבשת את כל המכשיר (שעון, רשת סלולרית, אימות רשת), ולכן הם תמיד מחוץ למנהרה.
+        coreSystemPackages().forEach { safeDisallow(builder, it) }
+
         if (!prefs.blockWholeDevice) {
             // אפליקציה מורשית יוצאת מהמנהרה וגולשת רגיל; כל השאר נכנסות למנהרה ונחסמות
             AppRepository(this).allPackageNames()
@@ -153,6 +157,13 @@ class FirewallVpnService : VpnService() {
             } finally { pool.shutdownNow() }
         }.also { it.isDaemon = true; it.start() }
     }
+
+    /** חבילות שה-UID שלהן הוא UID מערכת (מתחת ל-FIRST_APPLICATION_UID = 10000). */
+    private fun coreSystemPackages(): List<String> = runCatching {
+        packageManager.getInstalledApplications(0)
+            .filter { it.uid in 1 until android.os.Process.FIRST_APPLICATION_UID }
+            .map { it.packageName }
+    }.getOrDefault(emptyList())
 
     private fun safeDisallow(builder: Builder, pkg: String) {
         try { builder.addDisallowedApplication(pkg) } catch (_: Exception) { /* חבילה לא קיימת */ }

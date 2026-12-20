@@ -31,6 +31,9 @@ class AppRepository(private val ctx: Context) {
         return pm.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }.toSet()
     }
 
+    /** כל החבילות, כולל מוסתרות (אחרת אפליקציה שהוסתרה ואז הוחזרה נחשבת "חדשה" ונחסמת). */
     fun allPackageNames(): Set<String> =
-        pm.getInstalledApplications(0).map { it.packageName }.toSet()
+        pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            .filter { (it.flags and ApplicationInfo.FLAG_INSTALLED) != 0 }
+            .map { it.packageName }.toSet()
 }

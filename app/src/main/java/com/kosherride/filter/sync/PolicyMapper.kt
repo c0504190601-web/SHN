@@ -93,7 +93,7 @@ object PolicyMapper {
         val ds = DomainStore(ctx)
 
         // הגבלות
-        policy.optJSONObject("restrictions")?.let { r ->
+        section(ctx, "restrictions") { policy.optJSONObject("restrictions")?.let { r ->
             if (rm.isDeviceOwner()) {
                 r.keys().forEach { id ->
                     val def = rm.byId(id) ?: return@forEach
@@ -101,10 +101,10 @@ object PolicyMapper {
                     if (rm.isApplied(def) != want) rm.apply(def, want)
                 }
             }
-        }
+        } }
 
         // חומת אש
-        policy.optJSONObject("firewall")?.let { f ->
+        section(ctx, "firewall") { policy.optJSONObject("firewall")?.let { f ->
             fw.setFilterMode(f.optBoolean("filterMode", fw.filterMode()))
             fw.setBlockWholeDevice(f.optBoolean("blockWholeDevice", fw.blockWholeDevice()))
             if (f.has("defaultAllow")) {
@@ -114,10 +114,10 @@ object PolicyMapper {
             val wantOn = f.optBoolean("enabled", fw.isRunning())
             if (wantOn && !fw.isRunning()) fw.enable()
             else if (!wantOn && fw.isRunning()) fw.disable()
-        }
+        } }
 
         // קיוסק
-        policy.optJSONObject("kiosk")?.let { k ->
+        section(ctx, "kiosk") { policy.optJSONObject("kiosk")?.let { k ->
             // קודם שיוך האייקונים, כדי שהפעלת הקיוסק תכלול את האפליקציות החדשות
             val opts = MenuStore(ctx)
             var shadeChanged = false
@@ -138,24 +138,27 @@ object PolicyMapper {
             val want = k.optBoolean("enabled", kiosk.isEnabled())
             if (want && !kiosk.isEnabled()) kiosk.enable()
             else if (!want && kiosk.isEnabled()) kiosk.disable()
-        }
+        } }
 
         // דומיינים
-        policy.optJSONObject("domains")?.let { d ->
+        section(ctx, "domains") { policy.optJSONObject("domains")?.let { d ->
             runCatching { ds.listMode = DomainStore.ListMode.valueOf(d.optString("mode", "BLOCK")) }
             ds.setBlockedAll(toList(d.optJSONArray("blocked")))
             ds.setAllowedAll(toList(d.optJSONArray("allowed")))
-        }
+        } }
 
         // אפליקציות
-        policy.optJSONObject("apps")?.let { a ->
+        section(ctx, "apps") { policy.optJSONObject("apps")?.let { a ->
             val mgr = com.kosherride.filter.apps.AppManager(ctx)
             val store = com.kosherride.filter.apps.AppPolicyStore(ctx)
             var netChanged = false
             var homeChanged = false
             a.keys().forEach { pkg ->
                 val o = a.optJSONObject(pkg) ?: return@forEach
-                if (o.has("net") && o.optBoolean("net") != store.isNetAllowed(pkg)) {
+                // "net:false + pending:true" הוא רק דיווח של המכשיר על אפליקציה שממתינה לאישור — לא החלטה של המנהל.
+                // בלי הבדיקה הזו הדיווח חוזר מהשרת והופך לחסימה קבועה, שנשארת גם אחרי שהאפליקציה מאושרת.
+                val reportedPending = o.optBoolean("pending", false) && !o.optBoolean("net", true)
+                if (o.has("net") && !reportedPending && o.optBoolean("net") != store.isNetAllowed(pkg)) {
                     mgr.setNetAllowed(pkg, o.optBoolean("net")); netChanged = true
                 }
                 if (o.has("browser") && o.optBoolean("browser") != store.isInAppBrowserBlocked(pkg))
@@ -174,37 +177,47 @@ object PolicyMapper {
             }
             if (netChanged) fw.rebuild()
             if (homeChanged && kiosk.isEnabled()) runCatching { kiosk.refreshLockTaskPackages() }
-        }
+        } }
 
         // אייקון האפליקציה (מוצג / מוסתר) — נשלט מהאתר
-        policy.optJSONObject("icon")?.let { i ->
+        section(ctx, "icon") { policy.optJSONObject("icon")?.let { i ->
             val want = i.optBoolean("hidden", com.kosherride.filter.icon.IconVisibility.isHidden(ctx))
             if (want != com.kosherride.filter.icon.IconVisibility.isHidden(ctx)) com.kosherride.filter.icon.IconVisibility.setHidden(ctx, want)
-        }
+        } }
 
         // הגנת איפוס (FRP)
-        policy.optJSONObject("frp")?.let { f ->
+        section(ctx, "frp") { policy.optJSONObject("frp")?.let { f ->
             val fm = com.kosherride.filter.devadmin.FrpManager
             val on = f.optBoolean("enabled", fm.enabled(ctx))
             val ids = f.optJSONArray("accounts")?.let { toList(it) } ?: fm.accounts(ctx)
             if (on != fm.enabled(ctx) || ids != fm.accounts(ctx)) fm.set(ctx, on, ids)
-        }
+        } }
 
         // סמל כשרות על המסך
-        policy.optJSONObject("watermark")?.let { w ->
+        section(ctx, "watermark") { policy.optJSONObject("watermark")?.let { w ->
             val wc = com.kosherride.filter.watermark.WatermarkController
             if (w.has("position")) wc.setPosition(ctx, w.optString("position"))
             wc.setEnabled(ctx, w.optBoolean("enabled", wc.enabled(ctx)))
-        }
+        } }
 
         // סינון גוגל מפות
-        policy.optJSONObject("mapsFilter")?.let { m ->
+        section(ctx, "mapsFilter") { policy.optJSONObject("mapsFilter")?.let { m ->
             val mf = MapsFilter(ctx)
             mf.enabled = m.optBoolean("enabled", mf.enabled)
             mf.setExtraAll(toList(m.optJSONArray("extra")))
-        }
+        } }
 
         EventLog.info(ctx, "Sync", "מדיניות מהשרת הוחלה")
+    }
+
+    /**
+     * כל חלק במדיניות מוחל בנפרד: כשל בחלק אחד (למשל שירות שהמערכת סירבה להפעיל) נרשם ביומן
+     * ולא עוצר את שאר החלקים — ולא מכשיל את כל הסנכרון שוב ושוב.
+     */
+    private inline fun section(ctx: Context, name: String, block: () -> Unit) {
+        try { block() } catch (e: Exception) {
+            EventLog.error(ctx, "Sync", "החלת '$name' נכשלה: ${e.javaClass.simpleName}: ${e.message}")
+        }
     }
 
     fun deviceStatus(ctx: Context): JSONObject {

@@ -420,6 +420,7 @@ private fun ReleaseCard(onDone: () -> Unit) {
     val isDO = remember { DeviceOwnerManager(ctx).isDeviceOwner() }
     var ask by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     if (!isDO && result == null) return
 
     KCard("הסרת ניהול") {
@@ -445,8 +446,14 @@ private fun ReleaseCard(onDone: () -> Unit) {
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     ask = false
-                    result = com.kosherride.filter.devadmin.ReleaseManager.release(ctx).message
-                    onDone()
+                    result = "מסיר ניהול…"
+                    // עובר על כל החבילות במכשיר — ברקע, כדי שהמסך לא ייתקע (ANR)
+                    scope.launch {
+                        result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.kosherride.filter.devadmin.ReleaseManager.release(ctx).message
+                        }
+                        onDone()
+                    }
                 }) { Text("כן, הסר ניהול", color = NeonRed) }
             },
             dismissButton = {

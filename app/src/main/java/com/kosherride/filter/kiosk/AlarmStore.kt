@@ -27,7 +27,11 @@ object AlarmStore {
 
     fun save(ctx: Context, list: List<Alarm>) {
         val arr = JSONArray()
-        list.forEach { arr.put(JSONObject().put("id", it.id).put("h", it.h).put("m", it.m).put("on", it.on).put("rep", it.rep)) }
+        // נשמרים גם הנדנוד והרינגטון — אחרת כל שמירה (גם כיבוי אחרי צלצול) מחזירה אותם לברירת המחדל
+        list.forEach {
+            arr.put(JSONObject().put("id", it.id).put("h", it.h).put("m", it.m).put("on", it.on).put("rep", it.rep)
+                .put("snooze", it.snooze).put("tone", it.tone))
+        }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
     }
 

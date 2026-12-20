@@ -70,7 +70,8 @@ deviceRouter.get('/ping', requireDevice, async (req, res) => {
 
 /** המכשיר דוחף שינוי מקומי במדיניות. */
 deviceRouter.put('/policy', requireDevice, async (req, res) => {
-  const policy = req.body?.policy ?? {};
+  const policy = req.body?.policy;
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return res.status(400).json({ error: 'מדיניות לא תקינה' });
   const r = await q(
     `UPDATE devices SET policy=$2, policy_version=policy_version+1,
        applied_version=policy_version+1, last_seen=now()
@@ -88,7 +89,7 @@ deviceRouter.post('/events', requireDevice, async (req, res) => {
   for (const e of events.slice(0, 200)) {
     await q(
       `INSERT INTO events (device_id, source, level, message) VALUES ($1,'device',$2,$3)`,
-      [req.device.id, (e.level || 'INFO').slice(0, 8), String(e.message || '').slice(0, 500)]
+      [req.device.id, String(e?.level || 'INFO').slice(0, 8), String(e?.message || '').slice(0, 500)]
     );
   }
   res.json({ ok: true, stored: events.length });

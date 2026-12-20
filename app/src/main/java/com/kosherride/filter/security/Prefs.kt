@@ -97,5 +97,10 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("last_sync_at", 0L)
         set(v) = sp.edit().putLong("last_sync_at", v).apply()
 
+    /** שגיאת הסנכרון האחרונה (null = הסנכרון האחרון הצליח). מוצג באבחון ובאתר. */
+    var lastSyncError: String?
+        get() = sp.getString("last_sync_error", null)
+        set(v) = sp.edit().putString("last_sync_error", v).apply()
+
     val isEnrolled: Boolean get() = deviceToken != null
 }

@@ -24,6 +24,21 @@ class DnsFilter(
     private val service: VpnService,
     private val ctx: Context
 ) {
+    companion object {
+        val ENCRYPTED_DNS = setOf(
+            "use-application-dns.net",               // Firefox: NXDOMAIN כאן = כיבוי DoH אוטומטי
+            "dns.google", "dns.google.com", "8888.google",
+            "cloudflare-dns.com", "one.one.one.one", "1dot1dot1dot1.cloudflare-dns.com",
+            "mozilla.cloudflare-dns.com", "chrome.cloudflare-dns.com",
+            "dns.quad9.net", "dns9.quad9.net", "dns10.quad9.net", "dns11.quad9.net",
+            "doh.opendns.com", "dns.opendns.com", "doh.familyshield.opendns.com",
+            "dns.adguard.com", "dns.adguard-dns.com", "family.adguard-dns.com", "unfiltered.adguard-dns.com",
+            "dns.nextdns.io", "doh.cleanbrowsing.org", "doh.dns.sb", "dns.sb",
+            "doh.mullvad.net", "dns.mullvad.net", "dns.controld.com", "freedns.controld.com",
+            "doh.libredns.gr", "dns.alidns.com", "doh.pub", "dns.twnic.tw"
+        )
+    }
+
     private val store = DomainStore(ctx)
     private val appStore = AppPolicyStore(ctx)
     private val maps = MapsFilter(ctx)
@@ -70,10 +85,16 @@ class DnsFilter(
 
     /** true = מותר, false = חסום. */
     private fun decide(host: String, uid: Int): Boolean {
+        // DNS מוצפן (DoH/DoT) עוקף את הסינון: חוסמים את שמות השרתים שלו, כך שהדפדפן חוזר ל-DNS הרגיל (המסונן).
+        if (isEncryptedDnsHost(host)) return false
+        // רכיבי ליבה של המערכת (UID < 10000) אינם אפליקציות גלישה — לא נחסמים לפי אפליקציה,
+        // אחרת במצב "הכול חסום חוץ ממה שאישרתי" כל המכשיר מאבד רשת. רשימות הדומיינים עדיין חלות עליהם.
+        val appUid = uid >= android.os.Process.FIRST_APPLICATION_UID
         // מיפוי אפליקציה (אם זמין): אפליקציה חסומה לרשת ⇒ אין רזולוציה.
-        val pkgs = if (uid > 0) runCatching { ctx.packageManager.getPackagesForUid(uid) }.getOrNull() else null
+        val pkgs = if (appUid) runCatching { ctx.packageManager.getPackagesForUid(uid) }.getOrNull() else null
         // סינון גוגל מפות: לפי אפליקציה כשהזיהוי זמין (Android 10+), אחרת לכל המכשיר.
-        if (maps.blocks(host) && (pkgs.isNullOrEmpty() || maps.isMapsApp(pkgs))) return false
+        val unknownApp = uid <= 0 || (appUid && pkgs.isNullOrEmpty())
+        if (maps.blocks(host) && (unknownApp || maps.isMapsApp(pkgs))) return false
         if (pkgs != null && pkgs.isNotEmpty()) {
             val anyAllowed = pkgs.any { appStore.isNetAllowed(it) }
             if (!anyAllowed) return false
@@ -98,6 +119,12 @@ class DnsFilter(
             DomainStore.ListMode.BLOCK -> !store.matches(host, store.blocked())
             DomainStore.ListMode.ALLOW -> store.matches(host, store.allowed())
         }
+    }
+
+    /** שרתי DNS מוצפן מוכרים, ושם ה-"canary" שגורם ל-Firefox לכבות DoH מעצמו. */
+    private fun isEncryptedDnsHost(host: String): Boolean {
+        val h = host.trim().lowercase().trimEnd('.')
+        return ENCRYPTED_DNS.any { h == it || h.endsWith(".$it") }
     }
 
     private fun ownerUid(packet: ByteArray, ihl: Int, srcPort: Int, dstPort: Int): Int {
