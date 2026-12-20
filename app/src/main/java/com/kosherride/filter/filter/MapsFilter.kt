@@ -26,7 +26,13 @@ class MapsFilter(private val ctx: Context) {
             "streetviewpixels-pa.googleapis.com",
             "cbk0.google.com", "cbk1.google.com", "cbk2.google.com", "cbk3.google.com",
             "lh3.google.com", "lh4.google.com", "lh5.google.com", "lh6.google.com",
-            "photos.google.com", "video.google.com"
+            "photos.google.com", "video.google.com",
+            // Street View ותמונות פנורמיות בשרתים נוספים
+            "cbk0.googleapis.com", "cbk1.googleapis.com", "cbk2.googleapis.com", "cbk3.googleapis.com",
+            "cbks0.googleapis.com", "cbks1.googleapis.com", "cbks2.googleapis.com", "cbks3.googleapis.com",
+            "geo0.ggpht.com", "geo1.ggpht.com", "geo2.ggpht.com", "geo3.ggpht.com",
+            // תמונות ממוזערות של סרטונים בדפי מקומות
+            "ytimg.com", "youtube.com", "youtu.be", "photos.app.goo.gl"
         )
 
         fun clean(raw: String): String {

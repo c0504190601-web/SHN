@@ -63,7 +63,7 @@ class DnsFilter(
             val decision = decide(qname, uid)
 
             return if (decision) {
-                val resp = forwardUpstream(packet, dnsStart, len) ?: return null
+                val resp = cachedOrForward(packet, dnsStart, len) ?: return null
                 buildReply(packet, ihl, srcPort, dstPort, resp)
             } else {
                 logBlocked(qname)
@@ -217,6 +217,98 @@ class DnsFilter(
             } catch (_: Exception) { /* מנסים את השרת הבא */ }
         }
         return null
+    }
+
+    // ---- מטמון פנימי + TTL אפס ----
+    // אנדרואיד שומר מטמון DNS אחד לכל הרשת — משותף לכל האפליקציות. בלי טיפול, כתובת שאפליקציה מורשית
+    // תרגמה (למשל googleusercontent.com של Play) מוגשת מהמטמון גם לאפליקציה חסומה או לגוגל מפות,
+    // בלי לעבור כאן בכלל — ואז החסימה לפי אפליקציה וסינון המפות לא עובדים.
+    // לכן כל תשובה חוזרת עם TTL=0 (המערכת לא שומרת אותה), וכל שאילתה מגיעה לכאן עם ה-UID הנכון.
+    // כדי לא להעמיס על שרת ה-DNS, התשובות נשמרות כאן במטמון פנימי לפי זמן התפוגה המקורי.
+    private class Cached(val resp: ByteArray, val expires: Long)
+    private val cache = object : java.util.LinkedHashMap<String, Cached>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?) = size > 1024
+    }
+
+    private fun cachedOrForward(p: ByteArray, dnsStart: Int, len: Int): ByteArray? {
+        val key = questionKey(p, dnsStart, len)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (key != null) {
+            val hit = synchronized(cache) { cache[key] }
+            if (hit != null && hit.expires > now) {
+                val out = hit.resp.copyOf()
+                out[0] = p[dnsStart]; out[1] = p[dnsStart + 1] // מזהה השאילתה הנוכחית
+                return out
+            }
+        }
+        val resp = forwardUpstream(p, dnsStart, len) ?: return null
+        val minTtl = zeroTtls(resp)
+        if (key != null && minTtl != null) {
+            val rcode = resp[3].toInt() and 0x0F
+            if (rcode == 0 || rcode == 3) {
+                val secs = minTtl.coerceIn(5L, 300L)
+                synchronized(cache) { cache[key] = Cached(resp.copyOf(), now + secs * 1000) }
+            }
+        }
+        return resp
+    }
+
+    /** מפתח המטמון: השם (באותיות קטנות), סוג הרשומה והמחלקה. */
+    private fun questionKey(p: ByteArray, dnsStart: Int, len: Int): String? {
+        var i = dnsStart + 12
+        val sb = StringBuilder()
+        while (i < len) {
+            val l = p[i].toInt() and 0xFF
+            if (l == 0) { i++; break }
+            if (l and 0xC0 != 0) return null
+            if (i + 1 + l > len) return null
+            for (j in 1..l) sb.append(Character.toLowerCase((p[i + j].toInt() and 0xFF).toChar()))
+            sb.append('.')
+            i += l + 1
+        }
+        if (i + 4 > len) return null
+        val qtype = ((p[i].toInt() and 0xFF) shl 8) or (p[i + 1].toInt() and 0xFF)
+        val qclass = ((p[i + 2].toInt() and 0xFF) shl 8) or (p[i + 3].toInt() and 0xFF)
+        return "$sb/$qtype/$qclass"
+    }
+
+    /**
+     * מאפס את ה-TTL בכל הרשומות של התשובה (חוץ מרשומת OPT, ששם השדה הזה אינו TTL).
+     * מחזיר את ה-TTL המקורי הנמוך ביותר (שניות), או null אם התשובה לא פוענחה — ואז היא מוחזרת כמו שהיא.
+     */
+    private fun zeroTtls(d: ByteArray): Long? {
+        try {
+            if (d.size < 12) return null
+            fun u16(o: Int) = ((d[o].toInt() and 0xFF) shl 8) or (d[o + 1].toInt() and 0xFF)
+            val qd = u16(4); val rrs = u16(6) + u16(8) + u16(10)
+            var i = 12
+            fun skipName(): Boolean {
+                while (i < d.size) {
+                    val l = d[i].toInt() and 0xFF
+                    if (l == 0) { i += 1; return true }
+                    if (l and 0xC0 == 0xC0) { i += 2; return true }
+                    if (l and 0xC0 != 0) return false
+                    i += l + 1
+                }
+                return false
+            }
+            repeat(qd) { if (!skipName() || i + 4 > d.size) return null; i += 4 }
+            var minTtl = Long.MAX_VALUE
+            repeat(rrs) {
+                if (!skipName() || i + 10 > d.size) return null
+                val type = u16(i)
+                val rdlen = u16(i + 8)
+                if (type != 41) {
+                    val ttl = ((d[i + 4].toLong() and 0xFF) shl 24) or ((d[i + 5].toLong() and 0xFF) shl 16) or
+                        ((d[i + 6].toLong() and 0xFF) shl 8) or (d[i + 7].toLong() and 0xFF)
+                    if (ttl < minTtl) minTtl = ttl
+                    d[i + 4] = 0; d[i + 5] = 0; d[i + 6] = 0; d[i + 7] = 0
+                }
+                i += 10 + rdlen
+                if (i > d.size) return null
+            }
+            return if (minTtl == Long.MAX_VALUE) 30L else minTtl
+        } catch (_: Exception) { return null }
     }
 
     /** הופך את השאילתה לתשובת NXDOMAIN (QR=1, RCODE=3). */
