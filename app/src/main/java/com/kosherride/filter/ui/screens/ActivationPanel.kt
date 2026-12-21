@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +25,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -105,44 +109,12 @@ private fun OptionsBody(ctx: Context, owner: DeviceOwnerManager, onMarkDone: () 
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
 
-        val hour = java.text.SimpleDateFormat("HH", java.util.Locale.US).format(java.util.Date())
-
-        // ---- 1. מכשיר מולטימדיה — בלי מחשב, בלי רוט (הדרך הראשית) ----
-        var mmBusy by remember { mutableStateOf(false) }
-        val mmLines = remember { mutableStateListOf<String>() }
+        // ---- 1. מכשיר מולטימדיה — אשף שלב-אחר-שלב (הדרך הראשית) ----
         Option(
             n = "1", title = "מכשיר מולטימדיה — בלי מחשב",
-            sub = "בלי מחשב ובלי רוט. צריך להדליק פעם אחת \"ניפוי באגים ב-USB\"."
+            sub = "אשף פשוט, שלב אחרי שלב. בלי מחשב ובלי רוט."
         ) {
-            Step("א", "פתח את אפשרויות המפתחים. אם מבקש קוד — הקלד:")
-            CodeBox("7890$hour")
-            Row(Modifier.padding(start = 30.dp, bottom = 6.dp)) {
-                OutlinedButton(onClick = { openDevOptions(ctx) }) { Text("פתח אפשרויות מפתחים", fontSize = 13.sp) }
-            }
-            Step("ב", "הדלק \"ניפוי באגים ב-USB\". אם מבקש קוד — הקלד:")
-            CodeBox("john@tw-desktop")
-            Step("ג", "חזור לכאן ולחץ. אם יקפוץ חלון \"לאפשר ניפוי באגים?\" — סמן \"אפשר תמיד\" ואשר.")
-            Button(
-                enabled = !mmBusy,
-                onClick = {
-                    mmBusy = true; mmLines.clear(); mmLines.add("מתחיל…")
-                    val onLog: (String) -> Unit = { l -> scope.launch(Dispatchers.Main) { mmLines.add(l) } }
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) { SelfEnroll.run(ctx, onLog) }
-                        mmBusy = false
-                        if (r.ok) onMarkDone()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = RoadGreen),
-                modifier = Modifier.padding(top = 8.dp)
-            ) { Text(if (mmBusy) "פועל… עקוב אחרי היומן" else "הפעל ניהול", color = Color.White) }
-            if (mmLines.isNotEmpty()) {
-                val sc = rememberScrollState()
-                LaunchedEffect(mmLines.size) { sc.animateScrollTo(sc.maxValue) }
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 200.dp).verticalScroll(sc)) {
-                    mmLines.forEach { Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
-                }
-            }
+            MultimediaWizard(ctx, scope, onMarkDone)
         }
 
         // ---- 2. מהמחשב ----
@@ -189,6 +161,124 @@ private fun OptionsBody(ctx: Context, owner: DeviceOwnerManager, onMarkDone: () 
             rootMsg?.let { (ok, m) ->
                 Text(m, color = if (ok) NeonGreen else NeonRed, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun MultimediaWizard(ctx: Context, scope: kotlinx.coroutines.CoroutineScope, onMarkDone: () -> Unit) {
+    var step by remember { mutableStateOf(1) }
+    var awaiting by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf("") }
+
+    // כשחוזרים מההגדרות אל האפליקציה — עוברים לבד לשלב הבא (זה מה שנותן תחושת "חזר אוטומטית").
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaiting) {
+                awaiting = false
+                if (step < 3) step++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    fun code1() = "7890" + java.text.SimpleDateFormat("HH", java.util.Locale.US).format(java.util.Date())
+    val code2 = "john@tw-desktop"
+
+    Column(Modifier.fillMaxWidth()) {
+        // נקודות התקדמות
+        Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (i in 1..3) {
+                Text(
+                    i.toString(), color = if (i == step) Color.White else RoadInk,
+                    fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.size(28.dp)
+                        .background(if (i == step) RoadGreen else RoadLine, androidx.compose.foundation.shape.CircleShape)
+                        .wrapContentSize(Alignment.Center)
+                )
+                if (i < 3) Text("—", color = RoadLine, modifier = Modifier.padding(horizontal = 2.dp))
+            }
+        }
+
+        when (step) {
+            1 -> {
+                BigTitle("שלב 1 — פותחים אפשרויות מפתחים")
+                BigText("1. לוחצים \"העתק קוד\".\n2. לוחצים \"פתח אפשרויות מפתחים\".\n3. אם מבקשים קוד — מדביקים ולוחצים אישור.\n4. חוזרים לכאן (לחיצה על \"חזור\").")
+                CodeCopyRow(code1(), copied == "1") { copyText(ctx, code1()); copied = "1" }
+                BigButton("פתח אפשרויות מפתחים") { awaiting = true; openDevOptions(ctx) }
+                TextButton(onClick = { if (step < 3) step++ }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("כבר פתחתי — המשך ←", color = TextMuted, fontSize = 15.sp)
+                }
+            }
+            2 -> {
+                BigTitle("שלב 2 — מדליקים ניפוי באגים")
+                BigText("1. לוחצים \"העתק קוד\".\n2. לוחצים \"פתח ניפוי באגים\".\n3. מדליקים את \"ניפוי באגים ב-USB\".\n4. אם מבקשים קוד — מדביקים ולוחצים אישור.\n5. חוזרים לכאן.")
+                CodeCopyRow(code2, copied == "2") { copyText(ctx, code2); copied = "2" }
+                BigButton("פתח ניפוי באגים") { awaiting = true; openDevOptions(ctx) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { step = 1 }) { Text("→ חזרה", color = TextMuted, fontSize = 15.sp) }
+                    TextButton(onClick = { step = 3 }) { Text("כבר הדלקתי — המשך ←", color = TextMuted, fontSize = 15.sp) }
+                }
+            }
+            else -> {
+                BigTitle("שלב 3 — מפעילים!")
+                BigText("לוחצים על הכפתור הירוק.\nאם יקפוץ חלון ששואל \"לאפשר ניפוי באגים?\" — מסמנים \"אפשר תמיד\" ולוחצים אישור.\nוזהו — סיימת!")
+                var busy by remember { mutableStateOf(false) }
+                val lines = remember { mutableStateListOf<String>() }
+                BigButton(if (busy) "מפעיל… רגע" else "הפעל ניהול", enabled = !busy) {
+                    busy = true; lines.clear(); lines.add("מתחיל…")
+                    val onLog: (String) -> Unit = { l -> scope.launch(Dispatchers.Main) { lines.add(l) } }
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SelfEnroll.run(ctx, onLog) }
+                        busy = false
+                        if (r.ok) onMarkDone()
+                    }
+                }
+                TextButton(onClick = { step = 2 }) { Text("→ חזרה", color = TextMuted, fontSize = 15.sp) }
+                if (lines.isNotEmpty()) {
+                    val sc = rememberScrollState()
+                    LaunchedEffect(lines.size) { sc.animateScrollTo(sc.maxValue) }
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 200.dp).verticalScroll(sc)) {
+                        lines.forEach { Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigTitle(t: String) {
+    Text(t, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 6.dp))
+}
+
+@Composable
+private fun BigText(t: String) {
+    Text(t, color = TextPrimary, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.padding(bottom = 10.dp))
+}
+
+@Composable
+private fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick, enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = RoadGreen),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).height(52.dp)
+    ) { Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun CodeCopyRow(code: String, copied: Boolean, onCopy: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            code, color = RoadGreen, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f).border(2.dp, RoadGreen, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = onCopy, colors = ButtonDefaults.buttonColors(containerColor = RoadYellow)) {
+            Text(if (copied) "הועתק ✓" else "העתק קוד", color = RoadInk, fontWeight = FontWeight.Bold)
         }
     }
 }
