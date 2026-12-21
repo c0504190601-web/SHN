@@ -131,6 +131,7 @@ function defPolicy(p) {
   p.frp.accounts = p.frp.accounts || [];
   p.mapsFilter = Object.assign({ enabled: false, extra: [] }, p.mapsFilter || {});
   p.mapsFilter.extra = p.mapsFilter.extra || [];
+  p.adBlock = Object.assign({ enabled: false }, p.adBlock || {});
   p.icon = Object.assign({ hidden: false }, p.icon || {});
   p.apps = p.apps || {};
   return p;
@@ -365,6 +366,12 @@ function tabFiltering() {
   let h = `<div class="card"><h3>מצב סינון</h3>
       <div class="fchips">${mode('BLOCK', 'רשימה שחורה (הכול מותר חוץ מ-)')}${mode('ALLOW', 'רשימה לבנה (הכול חסום חוץ מ-)')}</div>
       ${REP.upstreamDns ? `<div class="muted">שרת DNS במעלה הזרם: ${esc(REP.upstreamDns)}</div>` : ''}</div>`;
+  h += `<div class="card"><h3>חסימת פרסומות</h3>
+      ${toggleRow('חסימת פרסומות בתוך אפליקציות',
+        !pol.adBlock.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל — שרתי פרסום חסומים בכל האפליקציות</span>' : '<span style="color:var(--amber)">מופעל, ממתין לחומת האש במצב \'סינון דומיינים\'</span>'),
+        pol.adBlock.enabled, "toggleAds()")}
+      <div class="muted">חל על כל האפליקציות. מקום הפרסומת יכול להישאר ריק. אם אפליקציה נשברת — הוסף את הכתובת שלה ל"דומיינים מותרים" והיא תשוחרר. פרסומות בתוך סרטונים לא נחסמות.</div>
+    </div>`;
   h += `<div class="card"><h3>סינון גוגל מפות</h3>
       ${toggleRow('חסימת תמונות וסרטונים',
         !pol.mapsFilter.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל — תמונות, סרטונים ו-Street View חסומים</span>' : '<span style="color:var(--amber)">מופעל, אך ממתין למצב \'סינון דומיינים\'</span>'),
@@ -463,6 +470,14 @@ function renderEvents() {
 }
 
 // ---------- שינוי ושמירה אוטומטית ----------
+/** חסימת פרסומות עובדת דרך חומת האש במצב סינון — הדלקה שלה מדליקה גם אותה. */
+function toggleAds() {
+  POL.adBlock.enabled = !POL.adBlock.enabled;
+  if (POL.adBlock.enabled) { POL.firewall.enabled = true; POL.firewall.filterMode = true; }
+  changed();
+  renderTab();
+}
+
 /** סינון מפות עובד רק דרך חומת האש במצב סינון — הדלקה שלו מדליקה גם אותה. */
 function toggleMaps() {
   POL.mapsFilter.enabled = !POL.mapsFilter.enabled;

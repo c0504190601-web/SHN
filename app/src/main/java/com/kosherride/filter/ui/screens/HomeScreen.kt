@@ -775,6 +775,7 @@ private fun FilteringTab() {
         Text("שרת DNS במעלה הזרם: ${store.upstreamDns}", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     }
 
+    AdBlockCard()
     MapsFilterCard()
 
     DomainEditor(
@@ -800,6 +801,48 @@ private fun FilteringTab() {
 }
 
 /** סינון תמונות וסרטונים בגוגל מפות. */
+@Composable
+private fun AdBlockCard() {
+    val ctx = LocalContext.current
+    val ads = remember { com.kosherride.filter.filter.AdBlocker(ctx) }
+    val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
+    var refresh by remember { mutableStateOf(0) }
+    val on = remember(refresh) { ads.enabled }
+    val ready = remember(refresh) { fw.isRunning() && fw.filterMode() }
+
+    KCard("חסימת פרסומות") {
+        Row(
+            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("חסימת פרסומות בתוך אפליקציות", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    when {
+                        !on -> "כבוי"
+                        ready -> "פעיל — ${com.kosherride.filter.filter.AdBlocker.BUILTIN.size} שרתי פרסום חסומים"
+                        else -> "מופעל, ממתין לחומת האש במצב 'סינון דומיינים'"
+                    },
+                    color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = on,
+                onCheckedChange = {
+                    ads.enabled = it
+                    EventLog.info(ctx, "Ads", if (it) "חסימת פרסומות הופעלה" else "חסימת פרסומות כובתה")
+                    refresh++
+                }
+            )
+        }
+        Text(
+            "חל על כל האפליקציות. מקום הפרסומת יכול להישאר ריק. אם אפליקציה מפסיקה לעבוד — " +
+                "הוסף את הכתובת שלה ל'דומיינים מותרים' והיא תשוחרר. פרסומות בתוך סרטונים לא נחסמות.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
 @Composable
 private fun MapsFilterCard() {
     val ctx = LocalContext.current

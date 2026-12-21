@@ -42,6 +42,7 @@ class DnsFilter(
     private val store = DomainStore(ctx)
     private val appStore = AppPolicyStore(ctx)
     private val maps = MapsFilter(ctx)
+    private val ads = AdBlocker(ctx)
     private val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     /** מקבל מנת IPv4 גולמית; מחזיר מנת תשובה לכתיבה חזרה למנהרה, או null (drop). */
@@ -87,6 +88,8 @@ class DnsFilter(
     private fun decide(host: String, uid: Int): Boolean {
         // DNS מוצפן (DoH/DoT) עוקף את הסינון: חוסמים את שמות השרתים שלו, כך שהדפדפן חוזר ל-DNS הרגיל (המסונן).
         if (isEncryptedDnsHost(host)) return false
+        // חסימת פרסומות (לכל האפליקציות). כתובת ברשימת "דומיינים מותרים" משוחררת — חריג למקרה שאפליקציה נשברת.
+        if (ads.blocks(host) && !store.matches(host, store.allowed())) return false
         // רכיבי ליבה של המערכת (UID < 10000) אינם אפליקציות גלישה — לא נחסמים לפי אפליקציה,
         // אחרת במצב "הכול חסום חוץ ממה שאישרתי" כל המכשיר מאבד רשת. רשימות הדומיינים עדיין חלות עליהם.
         val appUid = uid >= android.os.Process.FIRST_APPLICATION_UID

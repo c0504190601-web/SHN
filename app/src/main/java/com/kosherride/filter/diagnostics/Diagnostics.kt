@@ -82,6 +82,8 @@ class Diagnostics(private val ctx: Context) {
         val mode = if (prefs.filterMode) "סינון דומיינים" else "חסימה לפי אפליקציה"
         val parts = mutableListOf(mode, if (store.defaultAllow) "ברירת מחדל: מותר" else "ברירת מחדל: חסום")
         if (prefs.blockWholeDevice && !prefs.filterMode) parts += "נתק אינטרנט לכל האפליקציות: פועל"
+        if (com.kosherride.filter.filter.AdBlocker(ctx).enabled) parts += "חסימת פרסומות"
+        if (com.kosherride.filter.filter.MapsFilter(ctx).enabled) parts += "סינון מפות"
         out += CapabilityReport(
             "fw_state", "חומת אש",
             if (running) CapabilityStatus.SUPPORTED else if (prefs.firewallEnabled) CapabilityStatus.FAILED else CapabilityStatus.UNSUPPORTED,

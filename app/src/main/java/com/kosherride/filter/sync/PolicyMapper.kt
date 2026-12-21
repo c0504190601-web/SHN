@@ -69,6 +69,7 @@ object PolicyMapper {
             .put("firewall", firewall)
             .put("domains", domains)
             .put("mapsFilter", maps)
+            .put("adBlock", JSONObject().put("enabled", com.kosherride.filter.filter.AdBlocker(ctx).enabled))
             .put("watermark", JSONObject()
                 .put("enabled", com.kosherride.filter.watermark.WatermarkController.enabled(ctx))
                 .put("position", com.kosherride.filter.watermark.WatermarkController.position(ctx)))
@@ -166,6 +167,12 @@ object PolicyMapper {
             mf.setExtraAll(toList(m.optJSONArray("extra")))
             // מוחל אחרי חומת האש: אם סינון המפות פעיל הוא דואג שחומת האש תפעל במצב סינון
             mf.enabled = m.optBoolean("enabled", mf.enabled)
+        } }
+
+        // חסימת פרסומות — אחרי חומת האש (כמו סינון המפות: הדלקה שלה מדליקה את חומת האש במצב סינון)
+        section(ctx, "adBlock") { policy.optJSONObject("adBlock")?.let { a ->
+            val ab = com.kosherride.filter.filter.AdBlocker(ctx)
+            ab.enabled = a.optBoolean("enabled", ab.enabled)
         } }
 
         EventLog.info(ctx, "Sync", "מדיניות מהשרת הוחלה")
