@@ -14,8 +14,8 @@ android {
         applicationId 'com.kosherride.filter'
         minSdk 26
         targetSdk 35
-        versionCode 58
-        versionName '3.49'
+        versionCode 59
+        versionName '3.50'
         vectorDrawables { useSupportLibrary true }
     }
 
@@ -34,7 +34,8 @@ android {
 
     signingConfigs {
         // מפתח חתימה קבוע: כל גרסה חתומה באותו מפתח, כך שאפשר לעדכן מעל הגרסה המותקנת.
-        // ב-CI המפתח מגיע מסודות של גיטהאב (SIGNING_*). עד שהסודות יוגדרו — נופלים לקובץ הישן שבריפו.
+        // המפתח לא נמצא בריפו (הריפו ציבורי): הוא מגיע מסודות של גיטהאב (SIGNING_*) דרך משתני סביבה.
+        // בבנייה מקומית בלי המשתנים — נחתם במפתח ה-debug הרגיל של המחשב.
         persistent {
             def envKs = System.getenv('PERSIST_KEYSTORE')
             if (envKs && new File(envKs).exists()) {
@@ -43,10 +44,10 @@ android {
                 keyAlias System.getenv('PERSIST_KEY_ALIAS')
                 keyPassword System.getenv('PERSIST_KEY_PASSWORD')
             } else {
-                storeFile file("${rootProject.projectDir}/signing/kdroid.keystore")
-                storePassword 'kdroid-sign-2026'
-                keyAlias 'kdroid'
-                keyPassword 'kdroid-sign-2026'
+                storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
             }
         }
         if (hasReleaseKeystore) {

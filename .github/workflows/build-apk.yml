@@ -52,7 +52,8 @@ jobs:
             export PERSIST_KEYSTORE="$RUNNER_TEMP/persist.keystore"
             echo "signing: from secrets"
           else
-            echo "signing: fallback to repo keystore (add SIGNING_* secrets)"
+            echo "::error::חסרים סודות החתימה (SIGNING_*). הוסף אותם ב-Settings > Secrets and variables > Actions"
+            exit 1
           fi
           gradle --no-daemon assembleDebug --stacktrace
 
