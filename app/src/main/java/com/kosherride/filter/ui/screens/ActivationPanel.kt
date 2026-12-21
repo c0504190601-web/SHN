@@ -71,7 +71,6 @@ const val ACTIVATE_URL = "nativ-server.onrender.com/activate"
 fun ActivationPanel(onActivated: () -> Unit) {
     val ctx = LocalContext.current
     val owner = remember { DeviceOwnerManager(ctx) }
-    val scope = rememberCoroutineScope()
     var isDO by remember { mutableStateOf(owner.isDeviceOwner()) }
     var notified by remember { mutableStateOf(false) }
 
@@ -97,7 +96,14 @@ fun ActivationPanel(onActivated: () -> Unit) {
                 color = if (isDO) Color.White else RoadInk, fontSize = 15.sp, fontWeight = FontWeight.Bold
             )
         }
-        if (isDO) return@Column
+        if (!isDO) OptionsBody(ctx, owner, onMarkDone = { isDO = true })
+    }
+}
+
+@Composable
+private fun OptionsBody(ctx: Context, owner: DeviceOwnerManager, onMarkDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth()) {
 
         // ---- 1. מהמחשב ----
         Option(
@@ -139,7 +145,7 @@ fun ActivationPanel(onActivated: () -> Unit) {
                         val r = withContext(Dispatchers.IO) { owner.activateViaRoot() }
                         rootMsg = r.ok to r.message
                         rootBusy = false
-                        if (r.ok) isDO = true
+                        if (r.ok) onMarkDone()
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = RoadGreen),
@@ -176,7 +182,7 @@ fun ActivationPanel(onActivated: () -> Unit) {
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { SelfEnroll.run(ctx, log) }
                         busy = false
-                        if (r.ok) isDO = true
+                        if (r.ok) onMarkDone()
                     }
                 },
                 modifier = Modifier.padding(top = 6.dp)
