@@ -163,8 +163,9 @@ object PolicyMapper {
         // סינון גוגל מפות
         section(ctx, "mapsFilter") { policy.optJSONObject("mapsFilter")?.let { m ->
             val mf = MapsFilter(ctx)
-            mf.enabled = m.optBoolean("enabled", mf.enabled)
             mf.setExtraAll(toList(m.optJSONArray("extra")))
+            // מוחל אחרי חומת האש: אם סינון המפות פעיל הוא דואג שחומת האש תפעל במצב סינון
+            mf.enabled = m.optBoolean("enabled", mf.enabled)
         } }
 
         EventLog.info(ctx, "Sync", "מדיניות מהשרת הוחלה")

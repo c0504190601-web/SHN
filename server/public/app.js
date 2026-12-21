@@ -368,7 +368,7 @@ function tabFiltering() {
   h += `<div class="card"><h3>סינון גוגל מפות</h3>
       ${toggleRow('חסימת תמונות וסרטונים',
         !pol.mapsFilter.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל — תמונות, סרטונים ו-Street View חסומים</span>' : '<span style="color:var(--amber)">מופעל, אך ממתין למצב \'סינון דומיינים\'</span>'),
-        pol.mapsFilter.enabled, "tgl('mapsFilter.enabled')")}
+        pol.mapsFilter.enabled, "toggleMaps()")}
       <div class="muted">המפה, החיפוש והניווט ממשיכים לעבוד. ללא Root. באנדרואיד מתחת ל-10 החסימה חלה על כל המכשיר.</div>
       ${pol.mapsFilter.enabled && !ready ? `<div class="muted" style="color:var(--amber)">הסינון עובד דרך חומת האש במצב 'סינון דומיינים'.</div>
         <button class="ghost" style="margin-top:6px" onclick="POL.firewall.filterMode=true;POL.firewall.enabled=true;changed();renderTab()">עבור למצב סינון דומיינים והפעל</button>` : ''}
@@ -463,6 +463,14 @@ function renderEvents() {
 }
 
 // ---------- שינוי ושמירה אוטומטית ----------
+/** סינון מפות עובד רק דרך חומת האש במצב סינון — הדלקה שלו מדליקה גם אותה. */
+function toggleMaps() {
+  POL.mapsFilter.enabled = !POL.mapsFilter.enabled;
+  if (POL.mapsFilter.enabled) { POL.firewall.enabled = true; POL.firewall.filterMode = true; }
+  changed();
+  renderTab();
+}
+
 function tgl(pathStr) {
   const parts = pathStr.split('.');
   let o = POL;

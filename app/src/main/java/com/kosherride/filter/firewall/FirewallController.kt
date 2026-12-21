@@ -41,6 +41,12 @@ class FirewallController(private val ctx: Context) {
                         dpm.setGlobalPrivateDnsModeOpportunistic(admin)
                     dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_CONFIG_PRIVATE_DNS)
                 }
+                // נעילת הגדרות VPN: בלי זה המשתמש יכול לנתק את חומת האש או להחליף אותה ב-VPN אחר.
+                // נרשם גם בהגבלות, כך שבאתר רואים אותה פעילה ואפשר לכבות משם במכוון.
+                runCatching {
+                    val rm = com.kosherride.filter.restrictions.RestrictionsManager(ctx)
+                    rm.byId("vpn")?.let { if (!rm.isApplied(it)) rm.apply(it, true) }
+                }
             } catch (e: Exception) {
                 EventLog.warn(ctx, "Firewall", "setAlwaysOnVpnPackage נכשל: ${e.message}")
             }

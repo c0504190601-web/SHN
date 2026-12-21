@@ -180,7 +180,17 @@ class DnsFilter(
      * שרתי DNS לשליחת השאילתה: ברירת מחדל — שרתי ה-DNS של הרשת עצמה (כך נשמר גם סינון
      * שקיים ברשת, כמו נטפרי, ואין תלות בשרת חיצוני שעלול להיחסם), ואחריהם גיבוי.
      */
+    @Volatile private var upCache: List<InetAddress> = emptyList()
+    @Volatile private var upCacheAt = 0L
+
+    /** רשימת השרתים נשמרת ל-10 שניות — במקום לשאול את מערכת הרשת על כל שאילתה. */
     private fun upstreams(): List<InetAddress> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (upCache.isNotEmpty() && now - upCacheAt < 10_000) return upCache
+        return computeUpstreams().also { upCache = it; upCacheAt = now }
+    }
+
+    private fun computeUpstreams(): List<InetAddress> {
         val out = ArrayList<InetAddress>()
         val custom = store.upstreamDns.trim()
         if (custom.isNotEmpty() && custom != "auto") runCatching { out.add(InetAddress.getByName(custom)) }
@@ -211,13 +221,34 @@ class DnsFilter(
                     val resp = DatagramPacket(buf, buf.size)
                     sock.receive(resp)
                     // מוודאים שהתשובה שייכת לשאילתה (אותו מזהה)
-                    if (resp.length >= 12 && buf[0] == payload[0] && buf[1] == payload[1])
+                    if (resp.length >= 12 && buf[0] == payload[0] && buf[1] == payload[1]) {
+                        // תשובה קטועה (TC): הלקוח היה מנסה שוב ב-TCP אלינו — ואנחנו לא מקבלים TCP.
+                        // לכן שואלים כאן את אותו שרת ב-TCP ומחזירים את התשובה המלאה.
+                        val truncated = (buf[2].toInt() and 0x02) != 0
+                        if (truncated) forwardTcp(payload, upstream)?.let { return it }
                         return buf.copyOfRange(0, resp.length)
+                    }
                 }
             } catch (_: Exception) { /* מנסים את השרת הבא */ }
         }
         return null
     }
+
+    private fun forwardTcp(payload: ByteArray, upstream: InetAddress): ByteArray? = try {
+        java.net.Socket().use { s ->
+            // Socket רגיל לא מוגן אוטומטית — מגנים עליו כדי שלא ייכנס למנהרה של עצמנו
+            service.protect(s)
+            s.connect(InetSocketAddress(upstream, 53), 3000)
+            s.soTimeout = 3000
+            val out = s.getOutputStream()
+            out.write(byteArrayOf((payload.size ushr 8).toByte(), (payload.size and 0xFF).toByte()))
+            out.write(payload); out.flush()
+            val inp = java.io.DataInputStream(s.getInputStream())
+            val n = inp.readUnsignedShort()
+            val r = ByteArray(n); inp.readFully(r)
+            if (n >= 12 && r[0] == payload[0] && r[1] == payload[1]) r else null
+        }
+    } catch (_: Exception) { null }
 
     // ---- מטמון פנימי + TTL אפס ----
     // אנדרואיד שומר מטמון DNS אחד לכל הרשת — משותף לכל האפליקציות. בלי טיפול, כתובת שאפליקציה מורשית

@@ -106,6 +106,9 @@ class FirewallVpnService : VpnService() {
         // שרתי DNS ציבוריים מנותבים גם הם למנהרה: שאילתות ישירות אליהם (בלי ה-DNS של המערכת)
         // עוברות סינון, ו-DNS מוצפן אליהם (DoH) נחסם — כך אפליקציות לא עוקפות את הסינון.
         for (ip in PUBLIC_DNS) runCatching { builder.addRoute(ip, 32) }
+        // בלי זה אנדרואיד חוסם את כל תעבורת IPv6 של האפליקציות (ל-VPN אין כתובת IPv6),
+        // מה שמאט או שובר גלישה ברשתות שמעדיפות IPv6. ה-DNS עצמו ממשיך לעבור דרכנו.
+        runCatching { builder.allowFamily(android.system.OsConstants.AF_INET6) }
         safeDisallow(builder, packageName)
 
         val fd = establishOrStop(builder, "סינון דומיינים") ?: return
@@ -147,7 +150,8 @@ class FirewallVpnService : VpnService() {
     private fun startFilterReader(fd: ParcelFileDescriptor) {
         val dns = DnsFilter(this, this)
         // כל שאילתה מטופלת במקביל: שאילתה איטית לא תוקעת את כל האינטרנט של המכשיר
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        // כל שאילתה מגיעה עכשיו לכאן (TTL=0), אז יותר חוטים — שרת DNS איטי לא יתקע את כל המכשיר
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(16)
         reader = Thread {
             val buf = ByteArray(32767)
             try {

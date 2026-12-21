@@ -47,18 +47,20 @@ class MapsFilter(private val ctx: Context) {
     var enabled: Boolean
         get() = sp.getBoolean("maps_filter", false)
         set(v) {
-            val was = sp.getBoolean("maps_filter", false)
             sp.edit().putBoolean("maps_filter", v).apply()
-            // הסינון עובד דרך מנוע ה-DNS — מעבר אוטומטי למצב "סינון דומיינים"
-            // (בו גם חסימת אפליקציות ממשיכה לעבוד)
-            if (v && !was) {
-                val prefs = com.kosherride.filter.security.Prefs(ctx)
-                if (!prefs.filterMode) {
-                    prefs.filterMode = true
-                    com.kosherride.filter.firewall.FirewallController(ctx).rebuild()
-                }
-            }
+            if (v) ensureFilterActive()
         }
+
+    /**
+     * הסינון עובד דרך מנוע ה-DNS, ולכן חייב חומת אש פועלת במצב "סינון דומיינים"
+     * (גם חסימת אפליקציות ממשיכה לעבוד בו). נבדק בכל הפעלה — לא רק בפעם הראשונה —
+     * כי סנכרון מהאתר יכול להחזיר את חומת האש למצב אחר או לכבות אותה.
+     */
+    fun ensureFilterActive() {
+        val fw = com.kosherride.filter.firewall.FirewallController(ctx)
+        fw.setFilterMode(true) // בונה מחדש רק אם המצב השתנה
+        if (!fw.isRunning()) fw.enable()
+    }
 
     /** כתובות נוספות שהמנהל הוסיף (למקרה שגוגל מחליפים שרת). */
     fun extra(): Set<String> = sp.getStringSet("maps_extra", emptySet())!!
