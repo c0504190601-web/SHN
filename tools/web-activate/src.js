@@ -71,6 +71,7 @@ async function connect() {
 /** בדיקות לפני ההפעלה — כדי לדעת מראש מה יחסום, ולא לגלות רק מהודעת שגיאה. */
 async function precheck() {
   let ok = true;
+  let soft = false; // בעיה שכמעט תמיד חוסמת, אבל נותנים לאנדרואיד להכריע
   const path = await sh(`pm path ${PKG}`);
   if (!path.includes("package:")) {
     log("✗ האפליקציה \"נסיעה כשרה\" לא מותקנת בטלפון. התקן אותה קודם.", "bad");
@@ -95,17 +96,18 @@ async function precheck() {
     const names = [...new Set(accTypes)].map(friendlyAccount).join(", ");
     log(`✗ יש בטלפון ${accTypes.length} חשבונות (${names}). אנדרואיד מאפשר להפעיל ניהול רק כשאין חשבונות.`, "bad");
     log("  הגדרות ← חשבונות (או \"משתמשים וחשבונות\") ← הסר כל חשבון. אחרי ההפעלה אפשר להחזיר אותם.", "bad");
-    ok = false;
+    soft = true; // לא חוסמים לגמרי: יש חשבונות מיוחדים שאנדרואיד כן מתיר — ההפעלה עצמה תכריע
   } else log("✓ אין חשבונות בטלפון", "ok");
 
   const users = (await sh("pm list users")).split("\n").filter((l) => l.includes("UserInfo{"));
   if (users.length > 1) {
     log(`✗ יש בטלפון ${users.length} משתמשים/פרופילים (למשל "תיקייה מאובטחת", פרופיל עבודה, אורח או "Dual App").`, "bad");
     log("  הסר אותם בהגדרות, ואז נסה שוב.", "bad");
-    ok = false;
+    soft = true;
   } else log("✓ משתמש אחד בטלפון", "ok");
 
-  if (ok) log("הכול מוכן. לחץ \"הפעל ניהול\".", "ok");
+  if (ok && !soft) log("הכול מוכן. לחץ \"הפעל ניהול\".", "ok");
+  else if (ok) log("מומלץ לתקן את מה שמסומן ב-✗ לפני שלוחצים \"הפעל ניהול\" (אפשר לנסות גם כך).", "warn");
   return ok;
 }
 
