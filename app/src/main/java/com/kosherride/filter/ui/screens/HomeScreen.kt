@@ -165,123 +165,13 @@ private fun DashboardTab() {
 
     if (!isDO) {
         KCard("הפעלת ניהול המכשיר") {
-            val scope = rememberCoroutineScope()
-            var busy by remember { mutableStateOf(false) }
-            val logLines = remember { androidx.compose.runtime.mutableStateListOf<String>() }
-
-            Text(
-                "שלוש פעולות בכפתור אחד: הדלקת ADB, חיבור והפעלת הניהול. " +
-                    "קודם הדלק 'ניפוי באגים אלחוטי' / 'ADB ברשת', ודא שאין חשבונות במכשיר, ואז לחץ.",
-                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
-            )
-
-            // הסבר מפורט על כל השלבים (ניתן לכווץ)
-            var showSteps by remember { mutableStateOf(true) }
-            Text(
-                (if (showSteps) "▾ " else "▸ ") + "הסבר מפורט על כל השלבים",
-                color = NeonCyan, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable { showSteps = !showSteps }.padding(vertical = 4.dp)
-            )
-            if (showSteps) {
-                val steps = listOf(
-                    "1. הסר את כל החשבונות: הגדרות ← חשבונות, והסר כל חשבון (Google וכו'). בלי זה ההפעלה נכשלת.",
-                    "2. ודא שנסיעה כשרה מותקנת (אתה כבר כאן, אז היא מותקנת).",
-                    "3. פתח אפשרויות מפתחים: לחץ על 'אפשרויות מפתחים' למטה. אם זה מבקש קוד — הקלד את הקוד שמופיע למטה (7890 + שעת היום). אם אין אפשרויות מפתחים כלל: הגדרות ← אודות ← לחץ 7 פעמים על 'מספר Build'.",
-                    "4. הדלק 'ניפוי באגים אלחוטי' (Wireless debugging) או 'ADB ברשת' בתוך אפשרויות המפתחים, ואשר את ההודעה.",
-                    "5. חזור לכאן ולחץ על 'הפעל ניהול אוטומטית'.",
-                    "6. אם יופיע חלון 'לאפשר ניפוי באגים?' עם הזיהוי john@tw-desktop — סמן 'אפשר תמיד ממחשב זה' ואשר.",
-                    "7. עקוב אחרי היומן החי למטה. כשמופיע 'הצליח! המכשיר מנוהל ✓' — סיימת. אם נכשל, היומן יגיד בדיוק מה חסר."
-                )
-                Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
-                    steps.forEach { Text(it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp)) }
-                }
-            }
-
-            // כפתורי פתיחת הגדרות: אנדרואיד לא מאפשר להקליד קוד לבד, אז פותחים את המסך
-            // ומראים את הקוד להעתקה.
-            Row {
-                OutlinedButton(onClick = { openDevOptions(ctx) }) { Text("אפשרויות מפתחים", fontSize = 13.sp) }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { openSettings(ctx) }) { Text("הגדרות", fontSize = 13.sp) }
-            }
-            // קוד אפשרויות מפתחים: 7890 ואז שעת היום (רק הספרות של השעה, 24 שעות). 15:37 → 789015
-            val nowHour = java.text.SimpleDateFormat("HH", java.util.Locale.US).format(java.util.Date())
-            val devCode = "7890$nowHour"
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                Text("קוד אפשרויות מפתחים:", color = TextMuted, fontSize = 12.sp)
-                Spacer(Modifier.width(6.dp))
-                Text(devCode, color = NeonCyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { copy(ctx, devCode) }) { Text("העתק", fontSize = 12.sp) }
-            }
-            Text("(7890 ואחריו שעת היום בלבד, למשל ב-15:37 → 789015)", color = TextMuted, fontSize = 11.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                Text("זיהוי בניפוי הבאגים:", color = TextMuted, fontSize = 12.sp)
-                Spacer(Modifier.width(6.dp))
-                Text("john@tw-desktop", color = NeonCyan, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { copy(ctx, "john@tw-desktop") }) { Text("העתק", fontSize = 12.sp) }
-            }
-
-            androidx.compose.material3.Button(
-                enabled = !busy,
-                onClick = {
-                    busy = true; logLines.clear(); logLines.add("מתחיל…")
-                    val main = kotlinx.coroutines.Dispatchers.Main
-                    val logger: (String) -> Unit = { line -> scope.launch(main) { logLines.add(line) } }
-                    scope.launch {
-                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.kosherride.filter.devadmin.SelfEnroll.run(ctx, logger)
-                        }
-                        busy = false; refresh++
-                        if (r.ok) com.kosherride.filter.sync.SyncScheduler.now(ctx)
-                    }
-                },
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NeonCyan),
-                modifier = Modifier.padding(top = 10.dp)
-            ) { Text(if (busy) "פועל…" else "הפעל ניהול אוטומטית", color = Color.White) }
-
-            // יומן חי: רואים בכל רגע היכן זה אוחז
-            if (logLines.isNotEmpty()) {
-                val logScroll = rememberScrollState()
-                androidx.compose.runtime.LaunchedEffect(logLines.size) { logScroll.animateScrollTo(logScroll.maxValue) }
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 180.dp)
-                        .verticalScroll(logScroll)
-                ) {
-                    logLines.forEach { Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text("אם יש Root — הפעלה בלחיצה אחת:", color = TextPrimary, fontSize = 13.sp)
-            if (RootUtil.isSuPresent()) {
-                OutlinedButton(
-                    onClick = { activationMsg = owner.activateViaRoot().message; refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) },
-                    modifier = Modifier.padding(top = 4.dp)
-                ) { Text("הפעל דרך Root") }
-            } else {
-                Text("לא זוהה Root במכשיר.", color = TextMuted, fontSize = 12.sp)
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text("אפשרות ממחשב (ADB):", color = TextPrimary, fontSize = 13.sp)
-            Text(
-                owner.adbCommand, color = NeonCyan, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-            Row {
-                OutlinedButton(onClick = { copy(ctx, owner.adbCommand) }) { Text("העתק פקודה", fontSize = 12.sp) }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) }) { Text("בדוק מצב", fontSize = 12.sp) }
-            }
-            activationMsg?.let { Text(it, color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+            ActivationPanel(onActivated = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) })
         }
     }
 }
 
 /** פותח את מסך אפשרויות המפתחים (אם מופעל); אחרת את ההגדרות הכלליות. */
-private fun openDevOptions(ctx: android.content.Context) {
+internal fun openDevOptions(ctx: android.content.Context) {
     val tries = listOf(
         android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
         android.provider.Settings.ACTION_SETTINGS
@@ -293,7 +183,7 @@ private fun openDevOptions(ctx: android.content.Context) {
     }
 }
 
-private fun openSettings(ctx: android.content.Context) {
+internal fun openSettings(ctx: android.content.Context) {
     runCatching {
         ctx.startActivity(
             android.content.Intent(android.provider.Settings.ACTION_SETTINGS)

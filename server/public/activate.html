@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>נסיעה כשרה · הפעלת ניהול המכשיר</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+  .steps{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+  .step{display:flex;gap:12px;align-items:flex-start;background:#fff;border-radius:12px;padding:14px;border:2px solid transparent}
+  .step.now{border-color:var(--yellow)}
+  .num{flex:none;width:32px;height:32px;border-radius:8px;background:var(--ink);color:var(--yellow);font-weight:800;display:flex;align-items:center;justify-content:center}
+  .step .t{display:block;font-size:16px;font-weight:800;margin-bottom:2px}
+  .step p{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+  .actions button{font-size:16px;min-height:48px;padding:0 22px}
+  #activate{background:var(--yellow);color:var(--ink)}
+  #activate:hover{background:#F0B400}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  #log{background:var(--ink);color:#E6E9E4;border-radius:12px;padding:14px;min-height:120px;max-height:340px;overflow:auto;font-size:14px;line-height:1.6}
+  #log .ok{color:#7FD99A}#log .bad{color:#FF9A92}#log .warn{color:var(--yellow)}#log .big{font-size:18px;font-weight:800}
+  .note{background:#fff;border-radius:12px;padding:14px;font-size:14px;line-height:1.6;margin-top:14px}
+  .note h3{margin:0 0 6px;font-size:15px}
+  .alert{background:#FFF4D6;border:2px solid var(--yellow);border-radius:12px;padding:12px;margin-bottom:14px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand-wrap"><svg class="logo-sm" viewBox="18 8 84 104" aria-hidden="true"><path d="M60 12 L98 25 V58 C98 83 81 100 60 108 C39 100 22 83 22 58 V25 Z" fill="#fff"/><path d="M50 98 L57 38 M70 98 L63 38" stroke="#00573F" stroke-width="6"/><path d="M60 94 V86 M60 78 V71 M60 64 V58 M60 52 V47" stroke="#FFC72C" stroke-width="6"/></svg><span class="brand">נסיעה כשרה</span></span>
+  <span class="who">הפעלת ניהול המכשיר</span>
+</header>
+<div class="stripe" aria-hidden="true"></div>
+
+<main class="container">
+  <h1 style="margin:4px 0 6px;font-size:26px">הפעלת ניהול בלחיצה</h1>
+  <p class="muted" style="font-size:15px;margin:0 0 16px">מחברים את הטלפון בכבל USB למחשב (או לטלפון אחר עם כבל OTG), ולוחצים. בלי התקנות ובלי פקודות. עובד עם "ניפוי באגים ב-USB" רגיל.</p>
+
+  <div id="nousb" class="alert" hidden>הדפדפן הזה לא תומך בחיבור לטלפון. פתח את הדף ב<b>גוגל כרום</b> (או Edge) — במחשב, או בטלפון אנדרואיד אחר.</div>
+
+  <ol class="steps">
+    <li class="step" data-n="1"><span class="num">1</span><div><span class="t">הכנת הטלפון</span>
+      <p>האפליקציה "נסיעה כשרה" מותקנת · אין חשבונות בטלפון (הגדרות ← חשבונות ← להסיר הכול, אפשר להחזיר אחרי) · בהגדרות ← "אודות הטלפון" לוחצים 7 פעמים על "מספר Build", ואז בהגדרות המפתח מדליקים <b>"ניפוי באגים ב-USB"</b>.</p></div></li>
+    <li class="step" data-n="2"><span class="num">2</span><div><span class="t">חיבור</span>
+      <p>מחברים בכבל, לוחצים "התחבר לטלפון" ובוחרים אותו ברשימה. בטלפון יופיע חלון "לאפשר ניפוי באגים ב-USB?" — מסמנים "אפשר תמיד" ומאשרים.</p></div></li>
+    <li class="step" data-n="3"><span class="num">3</span><div><span class="t">הפעלה</span>
+      <p>הדף בודק שהכול מוכן ומסמן מה צריך לתקן. כשהכול תקין — "הפעל ניהול".</p></div></li>
+    <li class="step" data-n="4"><span class="num">4</span><div><span class="t">סיום</span>
+      <p>האפליקציה נפתחת בטלפון — מגדירים קוד מנהל. אפשר לנתק את הכבל ולכבות את "ניפוי באגים".</p></div></li>
+  </ol>
+
+  <div class="actions">
+    <button id="connect" type="button">התחבר לטלפון</button>
+    <button id="activate" type="button" disabled>הפעל ניהול</button>
+  </div>
+
+  <div id="log" role="log" aria-live="polite"></div>
+
+  <div class="note">
+    <h3>לא מצליח להתחבר?</h3>
+    • ב-Windows: אם מותקנת תוכנה שמשתמשת ב-ADB (למשל Android Studio, תוכנות גיבוי/ניהול טלפון) — סגור אותה, או הרץ <code>adb kill-server</code>.<br>
+    • נסה כבל אחר — חלק מהכבלים טוענים בלבד ולא מעבירים נתונים.<br>
+    • אם הטלפון לא מופיע ברשימה — בטלפון, בהתראת ה-USB, בחר "העברת קבצים", ונסה שוב.<br>
+    • שיאומי/רדמי: בהגדרות המפתח הדלק גם "ניפוי באגים ב-USB (הגדרות אבטחה)".<br>
+    • עדיין לא מתחבר ב-Windows? הורד את <a href="activate-windows.bat" download>קובץ ההפעלה למחשב</a>, לחץ עליו פעמיים ועקוב אחרי ההוראות בחלון שנפתח.
+  </div>
+</main>
+<script src="activate.js"></script>
+</body>
+</html>

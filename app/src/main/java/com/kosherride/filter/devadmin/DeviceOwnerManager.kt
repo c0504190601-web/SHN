@@ -34,19 +34,17 @@ class DeviceOwnerManager(private val ctx: Context) {
             return ActivationResult(false, "לא זוהתה גישת Root במכשיר")
         }
         val sh = RootUtil.run("dpm set-device-owner com.kosherride.filter/.admin.AdminReceiver")
-        // אימות מצב בפועל, לא לפי פלט הפקודה בלבד
-        val now = isDeviceOwner()
+        // אימות מצב בפועל, לא לפי פלט הפקודה בלבד (המערכת מעדכנת תוך רגע)
+        var now = isDeviceOwner()
+        if (!now) { Thread.sleep(800); now = isDeviceOwner() }
         return if (now) {
+            RootUtil.run("appops set com.kosherride.filter SYSTEM_ALERT_WINDOW allow")
             EventLog.info(ctx, "DeviceOwner", "הופעל דרך Root")
-            ActivationResult(true, "Device Owner הופעל בהצלחה")
+            ActivationResult(true, "הניהול הופעל בהצלחה ✓")
         } else {
-            val reason = (sh.err.ifBlank { sh.out }).ifBlank { "הפקודה לא הצליחה" }
-            EventLog.error(ctx, "DeviceOwner", "כשל הפעלה דרך Root: $reason")
-            ActivationResult(
-                false,
-                "לא ניתן היה להפוך ל-Device Owner דרך Root במכשיר הזה.\n$reason\n" +
-                    "ייתכן שכבר קיים חשבון במכשיר. נסה דרך ADB על מכשיר נקי."
-            )
+            val raw = (sh.err + "\n" + sh.out).trim()
+            EventLog.error(ctx, "DeviceOwner", "כשל הפעלה דרך Root: $raw")
+            ActivationResult(false, ActivationErrors.explain(raw))
         }
     }
 }

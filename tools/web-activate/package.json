@@ -1,0 +1,14 @@
+{
+  "name": "kosherride-web-activate",
+  "private": true,
+  "description": "דף הפעלת ניהול המכשיר בלחיצה (WebUSB). נבנה לקובץ אחד ב-server/public/activate.js",
+  "scripts": {
+    "build": "esbuild src.js --bundle --minify --format=iife --target=chrome100 --outfile=../../server/public/activate.js"
+  },
+  "devDependencies": {
+    "@yume-chan/adb": "2.6.4",
+    "@yume-chan/adb-credential-web": "2.1.0",
+    "@yume-chan/adb-daemon-webusb": "2.3.2",
+    "esbuild": "0.28.2"
+  }
+}

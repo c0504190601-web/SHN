@@ -36,7 +36,7 @@ object SelfEnroll {
         }
 
         log("מנסה להדליק ADB ברשת מתוך האפליקציה…")
-        var sawAccounts = false
+        var lastOutput = ""
         for (c in listOf(
             arrayOf("setprop", "service.adb.tcp.port", "5555"),
             arrayOf("setprop", "ctl.restart", "adbd")
@@ -59,9 +59,9 @@ object SelfEnroll {
         if (dadb == null) {
             EventLog.warn(ctx, "SelfEnroll", "לא נמצא ADB מקומי")
             log("")
-            log("לא הצלחתי להתחבר ל-ADB המקומי.")
-            log("ודא שהדלקת 'ניפוי באגים אלחוטי' / 'ADB ברשת' מתפריט היצרן,")
-            log("ושאישרת את חלון 'לאפשר ניפוי באגים?' אם הופיע. ואז לחץ שוב.")
+            log("לא נמצא ADB ברשת בטלפון.")
+            log("עם 'ניפוי באגים ב-USB' רגיל אנדרואיד לא מאפשר לאפליקציה להתחבר לעצמה —")
+            log("השתמש בהפעלה מהמחשב (כבל USB + כרום), שמוסברת למעלה.")
             return Result(false)
         }
 
@@ -75,10 +75,8 @@ object SelfEnroll {
                     log("מריץ: $cmd")
                     val r = d.shell(cmd)
                     val out = (r.output + "\n" + r.errorOutput).trim()
-                    if (out.isNotEmpty()) {
-                        log("  $out")
-                        if (out.contains("already", true) || out.contains("account", true)) sawAccounts = true
-                    }
+                    if (out.isNotEmpty()) log("  $out")
+                    if (cmd.startsWith("dpm")) lastOutput = out
                 }
             }
         } catch (e: Exception) {
@@ -92,10 +90,7 @@ object SelfEnroll {
             log("הצליח! המכשיר מנוהל. ✓")
         } else {
             log("")
-            if (sawAccounts)
-                log("יש להסיר קודם את כל החשבונות במכשיר (הגדרות ← חשבונות), ואז לנסות שוב.")
-            else
-                log("ההפעלה לא הושלמה. ודא שאין חשבונות במכשיר ונסה שוב.")
+            log(ActivationErrors.explain(lastOutput))
         }
         return Result(ok)
     }

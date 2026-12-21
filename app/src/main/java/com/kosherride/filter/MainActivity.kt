@@ -71,12 +71,10 @@ class MainActivity : ComponentActivity() {
             }
         }.start()
 
-        // סדר פתיחה: קודם Device Owner, ורק אז קוד.
-        fun initialPhase(): Phase = when {
-            pm.isPinSet -> Phase.ENTER_PIN
-            owner.isDeviceOwner() || prefs.setupDone -> Phase.SETUP_PIN
-            else -> Phase.ONBOARD
-        }
+        // סדר פתיחה: אם האפליקציה עדיין לא מנהלת את המכשיר — קודם מסך ההפעלה (לפני הקוד),
+        // ורק אחריו הקוד (הזנה אם כבר הוגדר, אחרת הגדרה ראשונה).
+        fun afterOnboard(): Phase = if (pm.isPinSet) Phase.ENTER_PIN else Phase.SETUP_PIN
+        fun initialPhase(): Phase = if (!owner.isDeviceOwner()) Phase.ONBOARD else afterOnboard()
 
         phase = initialPhase()
         setContent {
@@ -85,8 +83,18 @@ class MainActivity : ComponentActivity() {
                     Surface(Modifier.fillMaxSize()) {
                         when (phase) {
                             Phase.ONBOARD -> OnboardingScreen(
-                                onReady = { phase = Phase.SETUP_PIN },
-                                onSkipLimited = { prefs.setupDone = true; phase = Phase.SETUP_PIN }
+                                onReady = {
+                                    // הניהול הופעל עכשיו: רישום לשרת וקביעת רשימת האפליקציות הקיימות
+                                    com.kosherride.filter.sync.SyncScheduler.now(applicationContext)
+                                    Thread {
+                                        runCatching {
+                                            com.kosherride.filter.apps.AppPolicyStore(applicationContext)
+                                                .seedKnownIfEmpty(com.kosherride.filter.apps.AppRepository(applicationContext).allPackageNames())
+                                        }
+                                    }.start()
+                                    phase = afterOnboard()
+                                },
+                                onSkipLimited = { phase = afterOnboard() }
                             )
                             Phase.SETUP_PIN -> PinSetupScreen(pm) {
                                 prefs.setupDone = true

@@ -17,9 +17,15 @@ object RootUtil {
         val paths = listOf(
             "/system/bin/su", "/system/xbin/su", "/sbin/su",
             "/su/bin/su", "/system/sbin/su", "/vendor/bin/su",
-            "/data/local/bin/su", "/data/local/xbin/su"
+            "/data/local/bin/su", "/data/local/xbin/su",
+            "/debug_ramdisk/su",                      // Magisk חדש
+            "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su" // KernelSU, APatch
         )
-        return paths.any { java.io.File(it).exists() }
+        if (paths.any { runCatching { java.io.File(it).exists() }.getOrDefault(false) }) return true
+        // כל תיקייה ב-PATH (חלק מפתרונות הרוט מוסיפים su רק לשם)
+        return (System.getenv("PATH") ?: "").split(':').any { dir ->
+            dir.isNotEmpty() && runCatching { java.io.File(dir, "su").exists() }.getOrDefault(false)
+        }
     }
 
     /** מריץ פקודה כ-root. מחזיר תוצאה אמיתית; אם su נכשל מחזיר exit!=0. */
@@ -31,8 +37,12 @@ object RootUtil {
                 os.writeBytes("exit\n")
                 os.flush()
             }
+            // קוראים את שגיאות התהליך במקביל — אחרת תהליך שכותב הרבה לשגיאות עלול להיתקע
+            var err = ""
+            val errReader = Thread { err = runCatching { p.errorStream.bufferedReader().readText() }.getOrDefault("") }
+                .apply { start() }
             val out = p.inputStream.bufferedReader().readText()
-            val err = p.errorStream.bufferedReader().readText()
+            errReader.join(10_000)
             val exit = p.waitFor()
             Shell(exit, out.trim(), err.trim())
         } catch (e: Exception) {
