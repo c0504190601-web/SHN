@@ -105,18 +105,54 @@ private fun OptionsBody(ctx: Context, owner: DeviceOwnerManager, onMarkDone: () 
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
 
-        // ---- 1. מהמחשב ----
+        val hour = java.text.SimpleDateFormat("HH", java.util.Locale.US).format(java.util.Date())
+
+        // ---- 1. מכשיר מולטימדיה — בלי מחשב, בלי רוט (הדרך הראשית) ----
+        var mmBusy by remember { mutableStateOf(false) }
+        val mmLines = remember { mutableStateListOf<String>() }
         Option(
-            n = "1", title = "מהמחשב או מטלפון אחר — מומלץ",
-            sub = "עובד עם \"ניפוי באגים ב-USB\" רגיל. בלי התקנות ובלי פקודות."
+            n = "1", title = "מכשיר מולטימדיה — בלי מחשב",
+            sub = "בלי מחשב ובלי רוט. צריך להדליק פעם אחת \"ניפוי באגים ב-USB\"."
         ) {
-            Step("א", "הסר את כל החשבונות בטלפון (הגדרות ← חשבונות). אפשר להחזיר אחרי ההפעלה.")
-            Step("ב", "הדלק \"ניפוי באגים ב-USB\" באפשרויות המפתחים. אם אין אפשרויות מפתחים: הגדרות ← אודות ← 7 לחיצות על \"מספר Build\".")
+            Step("א", "פתח את אפשרויות המפתחים. אם מבקש קוד — הקלד:")
+            CodeBox("7890$hour")
             Row(Modifier.padding(start = 30.dp, bottom = 6.dp)) {
                 OutlinedButton(onClick = { openDevOptions(ctx) }) { Text("פתח אפשרויות מפתחים", fontSize = 13.sp) }
             }
-            Step("ג", "חבר את הטלפון בכבל USB למחשב (או לטלפון אחר בכבל OTG).")
-            Step("ד", "במחשב, בגוגל כרום, פתח את הכתובת:")
+            Step("ב", "הדלק \"ניפוי באגים ב-USB\". אם מבקש קוד — הקלד:")
+            CodeBox("john@tw-desktop")
+            Step("ג", "חזור לכאן ולחץ. אם יקפוץ חלון \"לאפשר ניפוי באגים?\" — סמן \"אפשר תמיד\" ואשר.")
+            Button(
+                enabled = !mmBusy,
+                onClick = {
+                    mmBusy = true; mmLines.clear(); mmLines.add("מתחיל…")
+                    val onLog: (String) -> Unit = { l -> scope.launch(Dispatchers.Main) { mmLines.add(l) } }
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SelfEnroll.run(ctx, onLog) }
+                        mmBusy = false
+                        if (r.ok) onMarkDone()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = RoadGreen),
+                modifier = Modifier.padding(top = 8.dp)
+            ) { Text(if (mmBusy) "פועל… עקוב אחרי היומן" else "הפעל ניהול", color = Color.White) }
+            if (mmLines.isNotEmpty()) {
+                val sc = rememberScrollState()
+                LaunchedEffect(mmLines.size) { sc.animateScrollTo(sc.maxValue) }
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 200.dp).verticalScroll(sc)) {
+                    mmLines.forEach { Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                }
+            }
+        }
+
+        // ---- 2. מהמחשב ----
+        Option(
+            n = "2", title = "מהמחשב או מטלפון אחר",
+            sub = "אם יש מחשב עם כבל. בלי התקנות ובלי פקודות."
+        ) {
+            Step("א", "הדלק \"ניפוי באגים ב-USB\" (קוד הכניסה לאפשרויות המפתחים מופיע למעלה).")
+            Step("ב", "חבר את הטלפון בכבל USB למחשב (או לטלפון אחר בכבל OTG).")
+            Step("ג", "במחשב, בגוגל כרום, פתח את הכתובת:")
             Text(
                 ACTIVATE_URL, color = RoadGreen, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
@@ -126,22 +162,21 @@ private fun OptionsBody(ctx: Context, owner: DeviceOwnerManager, onMarkDone: () 
             Row(Modifier.padding(start = 30.dp, bottom = 6.dp)) {
                 OutlinedButton(onClick = { copyText(ctx, "https://$ACTIVATE_URL") }) { Text("העתק", fontSize = 13.sp) }
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { share(ctx, "https://$ACTIVATE_URL") }) { Text("שלח לטלפון/מחשב אחר", fontSize = 13.sp) }
+                OutlinedButton(onClick = { share(ctx, "https://$ACTIVATE_URL") }) { Text("שלח למחשב", fontSize = 13.sp) }
             }
-            Step("ה", "לחץ שם \"התחבר לטלפון\", אשר בטלפון את חלון ניפוי הבאגים (\"אפשר תמיד\"), ואז \"הפעל ניהול\". המסך הזה יזהה לבד כשזה הצליח.")
+            Step("ד", "לחץ שם \"התחבר לטלפון\", אשר בטלפון, ואז \"הפעל ניהול\". המסך הזה יזהה לבד כשיצליח.")
         }
 
-        // ---- 2. רוט ----
+        // ---- 3. רוט ----
         val hasRoot = remember { RootUtil.isSuPresent() }
         var rootBusy by remember { mutableStateOf(false) }
         var rootMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-        Option(n = "2", title = "עם רוט — בלחיצה", sub = if (hasRoot) "זוהה רוט במכשיר." else "לא זוהה רוט במכשיר (אפשר לנסות בכל זאת).") {
+        Option(n = "3", title = "עם רוט — בלחיצה", sub = if (hasRoot) "זוהה רוט במכשיר." else "לא זוהה רוט (אפשר לנסות בכל זאת).") {
             Button(
                 enabled = !rootBusy,
                 onClick = {
                     rootBusy = true; rootMsg = null
                     scope.launch {
-                        // רץ ברקע: חלון האישור של Magisk/KernelSU חוסם עד שמאשרים
                         val r = withContext(Dispatchers.IO) { owner.activateViaRoot() }
                         rootMsg = r.ok to r.message
                         rootBusy = false
@@ -155,47 +190,17 @@ private fun OptionsBody(ctx: Context, owner: DeviceOwnerManager, onMarkDone: () 
                 Text(m, color = if (ok) NeonGreen else NeonRed, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
-
-        // ---- 3. בלי מחשב (מתקדם) ----
-        var showLocal by remember { mutableStateOf(false) }
-        Text(
-            (if (showLocal) "▾ " else "▸ ") + "3. בלי מחשב (רק כש-ADB ברשת דלוק במכשיר)",
-            color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.fillMaxWidth().clickable { showLocal = !showLocal }.padding(vertical = 10.dp)
-        )
-        if (showLocal) {
-            var busy by remember { mutableStateOf(false) }
-            val lines = remember { mutableStateListOf<String>() }
-            Text(
-                "מתאים רק למכשירים שבהם אפשר להדליק \"ADB ברשת\" (למשל מתפריט היצרן). עם \"ניפוי באגים ב-USB\" רגיל " +
-                    "אנדרואיד לא מאפשר לאפליקציה להתחבר לעצמה — במקרה כזה השתמש באפשרות 1.",
-                color = TextMuted, fontSize = 12.sp
-            )
-            val hour = java.text.SimpleDateFormat("HH", java.util.Locale.US).format(java.util.Date())
-            Text("קוד תפריט המפתחים במכשירי היצרן: 7890$hour (7890 ואחריו שעת היום)", color = TextMuted, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp))
-            OutlinedButton(
-                enabled = !busy,
-                onClick = {
-                    busy = true; lines.clear(); lines.add("מתחיל…")
-                    val log: (String) -> Unit = { l -> scope.launch(Dispatchers.Main) { lines.add(l) } }
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) { SelfEnroll.run(ctx, log) }
-                        busy = false
-                        if (r.ok) onMarkDone()
-                    }
-                },
-                modifier = Modifier.padding(top = 6.dp)
-            ) { Text(if (busy) "פועל…" else "נסה הפעלה בלי מחשב") }
-            if (lines.isNotEmpty()) {
-                val sc = rememberScrollState()
-                LaunchedEffect(lines.size) { sc.animateScrollTo(sc.maxValue) }
-                Column(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(max = 180.dp).verticalScroll(sc)) {
-                    lines.forEach { Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
-                }
-            }
-        }
     }
+}
+
+@Composable
+private fun CodeBox(code: String) {
+    Text(
+        code, color = RoadGreen, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        modifier = Modifier.padding(start = 30.dp, top = 2.dp, bottom = 6.dp)
+            .border(2.dp, RoadGreen, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 6.dp)
+    )
 }
 
 @Composable

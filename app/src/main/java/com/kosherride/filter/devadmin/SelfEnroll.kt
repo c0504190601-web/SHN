@@ -9,13 +9,14 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * הפעלה עצמית של ניהול המכשיר (Device Owner) בלי מחשב ובלי רוט.
+ * הפעלה עצמית של ניהול המכשיר (Device Owner) בלי מחשב ובלי רוט — מתאים למכשירי מולטימדיה.
  *
- * האפליקציה מתחברת ל-ADB המקומי של המכשיר עצמו (127.0.0.1:5555) — בדיוק כמו ש-Bugjaeger
- * עושה — ומריצה את פקודת ה-dpm. כך כפתור אחד מחליף את Terminal + Bugjaeger ואת ארבע הפקודות.
+ * האפליקציה מדליקה בעצמה ADB-ברשת מקומי (setprop service.adb.tcp.port + ctl.restart adbd),
+ * מתחברת ל-127.0.0.1:5555 ומריצה את פקודת ה-dpm. כך כפתור אחד מחליף את הטרמינל + אפליקציית
+ * ה-ADB ואת כל הפקודות.
  *
- * תנאי: ADB ברשת כבר מאזין במכשיר (מתוך תפריט היצרן / "ניפוי באגים אלחוטי").
- * בפעם הראשונה המכשיר יציג חלון "לאפשר ניפוי באגים?" — מסמנים "אפשר תמיד" ומאשרים.
+ * תנאי מוקדם (ידני, חוק אבטחה של אנדרואיד): "ניפוי באגים ב-USB" כבר דלוק באפשרויות המפתחים.
+ * בפעם הראשונה המכשיר עשוי להציג חלון "לאפשר ניפוי באגים?" — מסמנים "אפשר תמיד" ומאשרים.
  *
  * כל שלב מדווח דרך log() כדי שרואים בזמן אמת היכן זה אוחז, בלי להמתין לשווא.
  */
@@ -35,33 +36,50 @@ object SelfEnroll {
             return Result(true)
         }
 
-        log("מנסה להדליק ADB ברשת מתוך האפליקציה…")
+        // מדליקים ADB-ברשת מתוך המכשיר עצמו (כמו setprop בטרמינל), בלי מחשב ובלי רוט.
+        // במכשירי מולטימדיה זה מותר לאפליקציה רגילה; צריך שניפוי באגים ב-USB כבר יהיה דלוק.
+        log("מדליק ADB מקומי במכשיר…")
         var lastOutput = ""
+        var spDenied = false
         for (c in listOf(
             arrayOf("setprop", "service.adb.tcp.port", "5555"),
             arrayOf("setprop", "ctl.restart", "adbd")
-        )) runCatching { Runtime.getRuntime().exec(c).waitFor() }
-            .onFailure { log("  (אין הרשאה להדליק לבד — זה תקין; הדלק מתפריט היצרן)") }
+        )) {
+            val out = runLocal(c)
+            if (out.isNotBlank()) {
+                log("  $out")
+                if (out.contains("denied", true) || out.contains("not allowed", true)) spDenied = true
+            }
+        }
 
         val keyPair = keyPair(ctx)
-        log("מחפש ADB מקומי פתוח…")
+        log("מחכה שה-ADB יתעורר…")
 
         var dadb: Dadb? = null
         var where = ""
-        outer@ for (h in HOSTS) for (p in PORTS) {
-            log("בודק $h:$p…")
-            if (!portOpen(h, p, 700)) continue
-            log("  פתוח — מתחבר. אם מופיע חלון 'לאפשר ניפוי באגים?' סמן 'אפשר תמיד' ואשר.")
-            val d = connect(h, p, keyPair, 30_000) { line -> log("  $line") }
-            if (d != null) { dadb = d; where = "$h:$p"; break@outer }
+        // adbd צריך רגע להתחיל להאזין אחרי ההפעלה מחדש — סורקים כמה פעמים לפני שמוותרים.
+        scan@ for (attempt in 1..3) {
+            Thread.sleep(1200)
+            for (h in HOSTS) for (p in PORTS) {
+                if (!portOpen(h, p, 500)) continue
+                log("נמצא ADB על $h:$p — מתחבר. אם יופיע חלון 'לאפשר ניפוי באגים?' סמן 'אפשר תמיד' ואשר.")
+                val d = connect(h, p, keyPair, 40_000) { line -> log("  $line") }
+                if (d != null) { dadb = d; where = "$h:$p"; break@scan }
+            }
+            if (attempt < 3) log("עדיין לא פתוח, מנסה שוב…")
         }
 
         if (dadb == null) {
-            EventLog.warn(ctx, "SelfEnroll", "לא נמצא ADB מקומי")
+            EventLog.warn(ctx, "SelfEnroll", "לא נמצא ADB מקומי (denied=$spDenied)")
             log("")
-            log("לא נמצא ADB ברשת בטלפון.")
-            log("עם 'ניפוי באגים ב-USB' רגיל אנדרואיד לא מאפשר לאפליקציה להתחבר לעצמה —")
-            log("השתמש בהפעלה מהמחשב (כבל USB + כרום), שמוסברת למעלה.")
+            if (spDenied) {
+                log("המכשיר לא איפשר להדליק ADB מקומי מתוך האפליקציה.")
+                log("הדלק ידנית בטרמינל: setprop service.adb.tcp.port 5555 ואז setprop ctl.restart adbd,")
+                log("או השתמש בהפעלה מהמחשב. ואז לחץ שוב.")
+            } else {
+                log("לא נמצא ADB פתוח במכשיר.")
+                log("ודא ש'ניפוי באגים ב-USB' דלוק באפשרויות המפתחים, ואז לחץ שוב.")
+            }
             return Result(false)
         }
 
@@ -94,6 +112,14 @@ object SelfEnroll {
         }
         return Result(ok)
     }
+
+    /** מריץ פקודה מקומית (לא דרך ADB) ומחזיר פלט+שגיאות, לזיהוי "permission denied". */
+    private fun runLocal(cmd: Array<String>): String = try {
+        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText().trim()
+        p.waitFor()
+        out
+    } catch (e: Exception) { e.message ?: "" }
 
     /** בדיקה מהירה אם הפורט פתוח, עם זמן קצוב — כדי לא להיתקע על פורט סגור. */
     private fun portOpen(host: String, port: Int, timeoutMs: Int): Boolean = try {
