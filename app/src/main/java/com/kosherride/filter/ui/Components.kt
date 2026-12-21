@@ -66,7 +66,7 @@ fun RoadStripe(modifier: Modifier = Modifier) {
     }
 }
 
-/** סמל המגן של נסיעה כשרה בסגנון שלט: מגן לבן עם וי צהוב. */
+/** לוגו 3 בגרסה לרקע ירוק: מגן לבן ובתוכו כביש עם קו הפרדה צהוב. */
 @Composable
 fun RoadShield(modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier) {
@@ -77,11 +77,18 @@ fun RoadShield(modifier: Modifier = Modifier) {
             cubicTo(w * 0.27f, h * 0.89f, w * 0.03f, h * 0.75f, w * 0.03f, h * 0.5f)
             lineTo(w * 0.03f, h * 0.17f); close()
         }
-        drawPath(shield, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.08f))
-        val check = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.3f, h * 0.5f); lineTo(w * 0.45f, h * 0.62f); lineTo(w * 0.7f, h * 0.36f)
+        drawPath(shield, Color.White)
+        val edges = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.36f, h * 0.86f); lineTo(w * 0.46f, h * 0.24f)
+            moveTo(w * 0.64f, h * 0.86f); lineTo(w * 0.54f, h * 0.24f)
         }
-        drawPath(check, RoadYellow, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.1f))
+        drawPath(edges, RoadGreen, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.08f))
+        var y = h * 0.82f
+        while (y > h * 0.28f) {
+            drawLine(RoadYellow, androidx.compose.ui.geometry.Offset(w * 0.5f, y),
+                androidx.compose.ui.geometry.Offset(w * 0.5f, y - h * 0.08f), strokeWidth = w * 0.07f)
+            y -= h * 0.14f
+        }
     }
 }
 

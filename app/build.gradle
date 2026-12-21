@@ -33,12 +33,21 @@ android {
     }
 
     signingConfigs {
-        // מפתח חתימה קבוע (בתוך הריפו): כל גרסה חתומה באותו מפתח, כך שאפשר לעדכן עם adb install -r
+        // מפתח חתימה קבוע: כל גרסה חתומה באותו מפתח, כך שאפשר לעדכן מעל הגרסה המותקנת.
+        // ב-CI המפתח מגיע מסודות של גיטהאב (SIGNING_*). עד שהסודות יוגדרו — נופלים לקובץ הישן שבריפו.
         persistent {
-            storeFile file("${rootProject.projectDir}/signing/kdroid.keystore")
-            storePassword 'kdroid-sign-2026'
-            keyAlias 'kdroid'
-            keyPassword 'kdroid-sign-2026'
+            def envKs = System.getenv('PERSIST_KEYSTORE')
+            if (envKs && new File(envKs).exists()) {
+                storeFile file(envKs)
+                storePassword System.getenv('PERSIST_STORE_PASSWORD')
+                keyAlias System.getenv('PERSIST_KEY_ALIAS')
+                keyPassword System.getenv('PERSIST_KEY_PASSWORD')
+            } else {
+                storeFile file("${rootProject.projectDir}/signing/kdroid.keystore")
+                storePassword 'kdroid-sign-2026'
+                keyAlias 'kdroid'
+                keyPassword 'kdroid-sign-2026'
+            }
         }
         if (hasReleaseKeystore) {
             release {

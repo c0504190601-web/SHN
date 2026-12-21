@@ -40,7 +40,21 @@ jobs:
           fi
 
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug --stacktrace
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          PERSIST_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          PERSIST_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          PERSIST_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          # מפתח החתימה מהסודות (אם הוגדרו) — לא מהריפו
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then
+            echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/persist.keystore"
+            export PERSIST_KEYSTORE="$RUNNER_TEMP/persist.keystore"
+            echo "signing: from secrets"
+          else
+            echo "signing: fallback to repo keystore (add SIGNING_* secrets)"
+          fi
+          gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

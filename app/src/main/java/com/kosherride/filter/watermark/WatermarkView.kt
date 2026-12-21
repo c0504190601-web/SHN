@@ -9,12 +9,12 @@ import android.graphics.Typeface
 import android.view.View
 
 /**
- * הסמל הקבוע: מגן עם סימן וי בצורת דרך, "כשר" ו"נסיעה כשרה".
+ * הסמל הקבוע (לוגו 3): מגן ובתוכו כביש שנמשך קדימה עם קו הפרדה, ומתחתיו "נסיעה כשרה".
  * מצויר בקוד (ולא כתמונה) כדי שיהיה חד בכל גודל מסך. מערכת צירים פנימית: 132×178.
  */
 class WatermarkView(ctx: Context) : View(ctx) {
 
-    private val teal = 0xFF0F8F8C.toInt()
+    private val green = 0xFF00573F.toInt()
 
     private val shield = Path().apply {
         moveTo(66f, 0f); lineTo(132f, 24f); lineTo(132f, 86f)
@@ -22,25 +22,26 @@ class WatermarkView(ctx: Context) : View(ctx) {
         cubicTo(30f, 160f, 0f, 130f, 0f, 86f)
         lineTo(0f, 24f); close()
     }
-    private val check = Path().apply { moveTo(44f, 74f); lineTo(60f, 90f); lineTo(88f, 58f) }
-
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = teal; alpha = 40 }
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = teal; strokeWidth = 4f; strokeJoin = Paint.Join.ROUND
+    // שולי הכביש: מתכנסים כלפי מעלה (פרספקטיבה)
+    private val roadEdges = Path().apply {
+        moveTo(48f, 118f); lineTo(61f, 30f)
+        moveTo(84f, 118f); lineTo(71f, 30f)
     }
-    private val road = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = teal; strokeWidth = 8f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    private val centerLine = Path().apply { moveTo(66f, 116f); lineTo(66f, 34f) }
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = green; alpha = 40 }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = green; strokeWidth = 4f; strokeJoin = Paint.Join.ROUND
+    }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = green; strokeWidth = 5f; strokeCap = Paint.Cap.ROUND
     }
     private val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 1.5f
-        strokeCap = Paint.Cap.ROUND; pathEffect = DashPathEffect(floatArrayOf(5f, 6f), 0f)
+        style = Paint.Style.STROKE; color = green; strokeWidth = 3.5f
+        pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
     }
     private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = teal; textSize = 16f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
-    }
-    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = teal; textSize = 12f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
+        color = green; textSize = 16f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -53,9 +54,9 @@ class WatermarkView(ctx: Context) : View(ctx) {
         canvas.scale(s, s)
         canvas.drawPath(shield, fill)
         canvas.drawPath(shield, ring)
-        canvas.drawPath(check, road)
-        canvas.drawPath(check, dash)
-        canvas.drawText("נסיעה כשרה", 66f, 136f, big)
+        canvas.drawPath(roadEdges, edge)
+        canvas.drawPath(centerLine, dash)
+        canvas.drawText("נסיעה כשרה", 66f, 146f, big)
         canvas.restore()
     }
 }
