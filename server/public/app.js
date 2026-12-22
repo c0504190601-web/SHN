@@ -55,13 +55,42 @@ async function doLogin() {
 
 let DEVICES = [];
 
+// רשימת המכשירים מתעדכנת כל 20 שניות, כדי שהודעה חדשה תופיע בלי לרענן את הדף
+let LIST_T = null, LAST_UNREAD = null;
+function unreadTotal() { return DEVICES.reduce((a, d) => a + (d.unread || 0), 0); }
+function noteUnread() {
+  const n = unreadTotal();
+  document.title = (n ? `(${n}) ` : '') + 'נסיעה כשרה · ניהול';
+  if (LAST_UNREAD !== null && n > LAST_UNREAD) beep();
+  LAST_UNREAD = n;
+}
+function beep() {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + 0.18);
+  } catch {}
+}
+function pollList() {
+  clearTimeout(LIST_T);
+  LIST_T = setTimeout(async () => {
+    if (!TOKEN) return;
+    try {
+      DEVICES = (await api('/devices')).devices; noteUnread();
+      if (!document.getElementById('view-devices').classList.contains('hidden')) renderDeviceList();
+    } catch {}
+    pollList();
+  }, 20000);
+}
+
 async function showDevices() {
+  clearTimeout(MSG_T);
   await flushSave();
   show('view-devices');
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
-    renderDeviceList();
+    renderDeviceList(); noteUnread(); pollList();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
   }
@@ -103,7 +132,8 @@ function renderDeviceList() {
       div.onclick = () => openDevice(dev.id);
       div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
         <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
-        <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span>`;
+        <span style="display:flex;gap:6px;align-items:center">${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();openDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
+        <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span></span>`;
       el.appendChild(div);
     });
   }
@@ -111,7 +141,7 @@ function renderDeviceList() {
 
 
 // ===================== דף מכשיר — זהה לאפליקציה =====================
-const TABS = ['לוח בקרה', 'אפליקציות', 'חומת אש', 'סינון', 'אבחון', 'הגבלות', 'יומן'];
+const TABS = ['לוח בקרה', 'אפליקציות', 'חומת אש', 'סינון', 'אבחון', 'הגבלות', 'יומן', 'הודעות'];
 let TAB = 0, POL = null, REP = {}, CAT = [], EVENTS = [];
 let APPQ = '', APPF = 'ALL', OPEN_APP = null, SAVE_T = null;
 
@@ -151,7 +181,7 @@ async function flushSave() {
   if (CUR && POL) await savePolicy();
 }
 
-async function openDevice(id) {
+async function openDevice(id, tab) {
   await flushSave();
   show('view-device');
   document.getElementById('deviceBody').innerHTML = '<div class="card muted">טוען…</div>';
@@ -164,7 +194,7 @@ async function openDevice(id) {
   const synced = (CUR.applied_version || 0) >= (CUR.policy_version || 0) && REP.state;
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
   CUR.policy = POL;
-  TAB = 0; OPEN_APP = null;
+  TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
   renderDevice();
   loadEvents(id);
 }
@@ -188,7 +218,7 @@ function renderDevice() {
     </div></div>
     <div class="savebar-top"><span class="chip ${online ? 'on' : 'off'}">${online ? 'מחובר' : 'לא מחובר'}</span>
       <span class="muted" id="saveMsg">${pendingText()}</span></div>
-    <div class="tabs">${TABS.map((t, i) => `<span class="tab ${i === TAB ? 'sel' : ''}" onclick="setTab(${i})">${t}</span>`).join('')}</div>
+    <div class="tabs">${TABS.map((t, i) => `<span class="tab ${i === TAB ? 'sel' : ''}" onclick="setTab(${i})">${t}${i === 7 && devUnread() ? ` <span class="tabbadge">${devUnread()}</span>` : ''}</span>`).join('')}</div>
     <div id="tabBody"></div>`;
   document.getElementById('deviceBody').innerHTML = h;
   renderTab();
@@ -205,8 +235,61 @@ function setTab(i) { TAB = i; renderDevice(); window.scrollTo(0, 0); }
 function renderTab() {
   const el = document.getElementById('tabBody');
   if (!el) return;
-  el.innerHTML = [tabDashboard, tabApps, tabFirewall, tabFiltering, tabDiag, tabRestrictions, tabLog][TAB]();
+  el.innerHTML = [tabDashboard, tabApps, tabFirewall, tabFiltering, tabDiag, tabRestrictions, tabLog, tabMessages][TAB]();
   if (TAB === 6) renderEvents();
+  if (TAB === 7) loadMessages(true); else clearTimeout(MSG_T);
+}
+
+// ---------- הודעות ----------
+let MSGS = [], MSG_T = null;
+function devUnread() { const d = DEVICES.find(x => x.id === CUR?.id); return d ? d.unread || 0 : 0; }
+function tabMessages() {
+  return `<div class="card"><h3>הודעות</h3>
+    <div class="muted" style="margin-bottom:8px">הודעות שנשלחו מהמכשיר, דרך "הודעה למנהל" במסך הפתיחה. תשובה מגיעה למכשיר תוך חצי דקה, כשהוא מחובר לאינטרנט.</div>
+    <div id="msgBox" class="msgbox"></div>
+    <div class="msgform"><textarea id="msgText" rows="2" maxlength="1000" placeholder="כתיבת תשובה" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}"></textarea>
+      <button onclick="sendMessage()">שליחה</button></div>
+    <div id="msgErr" class="muted" style="color:var(--red)" aria-live="polite"></div></div>`;
+}
+function fmtTime(t) {
+  const d = new Date(t), today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+function renderMessages() {
+  const box = document.getElementById('msgBox');
+  if (!box) return;
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.innerHTML = MSGS.length ? MSGS.map(m => `<div class="msg ${m.from_admin ? 'me' : 'them'}">
+      <div class="mtext">${esc(m.body)}</div>
+      <div class="mtime">${m.from_admin ? 'אני' : 'המכשיר'} · ${fmtTime(m.created_at)}${m.from_admin ? (m.read_by_device ? ' · התקבל' : ' · ממתין') : ''}</div></div>`).join('')
+    : '<div class="muted">עוד אין הודעות.</div>';
+  if (atBottom || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = '1'; }
+}
+async function loadMessages(first) {
+  clearTimeout(MSG_T);
+  // רק כשהשיחה באמת פתוחה על המסך (אחרת היינו מסמנים הודעות כנקראו בלי שראו אותן)
+  if (!CUR || TAB !== 7 || document.getElementById('view-device').classList.contains('hidden')) return;
+  const id = CUR.id;
+  try {
+    const r = await api('/devices/' + id + '/messages');
+    if (!CUR || CUR.id !== id) return;
+    MSGS = r.messages || [];
+    const d = DEVICES.find(x => x.id === id);
+    if (d && d.unread) { d.unread = 0; noteUnread(); if (first) renderDevice(); }
+    renderMessages();
+  } catch {}
+  if (TAB === 7) MSG_T = setTimeout(() => loadMessages(false), 8000);
+}
+async function sendMessage() {
+  const t = document.getElementById('msgText'), err = document.getElementById('msgErr');
+  const body = t.value.trim();
+  if (!body) { err.textContent = 'כותבים הודעה לפני השליחה'; return; }
+  err.textContent = '';
+  try {
+    const r = await api('/devices/' + CUR.id + '/messages', { method: 'POST', body: JSON.stringify({ body }) });
+    MSGS.push(r.message); t.value = ''; renderMessages();
+    const box = document.getElementById('msgBox'); if (box) box.scrollTop = box.scrollHeight;
+  } catch (e) { err.textContent = e.message; }
 }
 
 // ---------- לוח בקרה ----------
@@ -592,7 +675,7 @@ async function loadEvents(id) {
 }
 
 function logout() {
-  clearTimeout(SAVE_T); clearTimeout(WATCH_T);
+  clearTimeout(SAVE_T); clearTimeout(WATCH_T); clearTimeout(LIST_T); clearTimeout(MSG_T);
   TOKEN = null; CUR = null;
   localStorage.removeItem('kosherride_token'); localStorage.removeItem('kosherride_user');
   renderWho(); show('view-login');

@@ -44,7 +44,8 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
   const r = await q(
     `SELECT id, name, model, android, device_owner, firewall_on, policy_version,
             applied_version, last_seen,
-            (now() - last_seen < interval '3 minutes') AS online
+            (now() - last_seen < interval '3 minutes') AS online,
+            (SELECT count(*)::int FROM messages m WHERE m.device_id=devices.id AND NOT m.from_admin AND NOT m.read_by_admin) AS unread
      FROM devices WHERE admin_id=$1 ORDER BY id`,
     [req.admin.id]
   );
@@ -103,4 +104,26 @@ adminRouter.get('/devices/:id/changes', requireAdmin, async (req, res) => {
   if (!d) return res.status(404).json({ error: 'מכשיר לא נמצא' });
   const r = await q('SELECT actor, summary, version, created_at FROM change_log WHERE device_id=$1 ORDER BY id DESC LIMIT 200', [d.id]);
   res.json({ changes: r.rows });
+});
+
+/** השיחה עם מכשיר (200 ההודעות האחרונות). פתיחה מסמנת את הודעות המכשיר כנקראו. */
+adminRouter.get('/devices/:id/messages', requireAdmin, async (req, res) => {
+  const d = await ownDevice(req.admin.id, req.params.id);
+  if (!d) return res.status(404).json({ error: 'מכשיר לא נמצא' });
+  const r = await q(
+    `SELECT id, from_admin, body, read_by_device, created_at FROM
+       (SELECT * FROM messages WHERE device_id=$1 ORDER BY id DESC LIMIT 200) t ORDER BY id`, [d.id]);
+  if (req.query.peek !== '1') await q('UPDATE messages SET read_by_admin=true WHERE device_id=$1 AND NOT from_admin AND NOT read_by_admin', [d.id]);
+  res.json({ messages: r.rows });
+});
+
+/** תשובה מהמנהל למכשיר. */
+adminRouter.post('/devices/:id/messages', requireAdmin, async (req, res) => {
+  const d = await ownDevice(req.admin.id, req.params.id);
+  if (!d) return res.status(404).json({ error: 'מכשיר לא נמצא' });
+  const body = String(req.body?.body || '').trim().slice(0, 1000);
+  if (!body) return res.status(400).json({ error: 'הודעה ריקה' });
+  const r = await q(`INSERT INTO messages (device_id, from_admin, body, read_by_admin) VALUES ($1, true, $2, true)
+                     RETURNING id, from_admin, body, read_by_device, created_at`, [d.id, body]);
+  res.json({ message: r.rows[0] });
 });
