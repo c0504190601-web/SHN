@@ -175,6 +175,26 @@ class ScreensPreviewTest {
         }
     }
 
+    @Test fun m_chat() = paparazzi.snapshot {
+        Frame {
+            val ctx = LocalContext.current
+            com.kosherride.filter.security.Prefs(ctx).apply { deviceId = "103"; deviceToken = "preview" }
+            ctx.getSharedPreferences("kosherride_chat", 0).edit().putString("msgs",
+                "[{\"id\":1,\"a\":false,\"b\":\"שלום, אפשר לפתוח את האתר של הבנק?\",\"t\":\"2026-12-22T11:36:00Z\"}," +
+                "{\"id\":2,\"a\":true,\"b\":\"כן, פתחתי. תנסה עכשיו\",\"t\":\"2026-12-22T11:38:00Z\"}]").apply()
+            com.kosherride.filter.ui.screens.ChatScreen {}
+        }
+    }
+
+    @Test fun n_status_unseen() = paparazzi.snapshot {
+        Frame {
+            val ctx = LocalContext.current
+            com.kosherride.filter.security.Prefs(ctx).apply { deviceId = "103"; deviceToken = "preview" }
+            ctx.getSharedPreferences("kosherride_chat", 0).edit().putInt("unseen", 1).apply()
+            com.kosherride.filter.ui.screens.StatusScreen({}, {})
+        }
+    }
+
     @Test fun k_home_with_number() = paparazzi.snapshot {
         Frame {
             com.kosherride.filter.security.Prefs(LocalContext.current).apply { deviceId = "103"; deviceToken = "preview" }
