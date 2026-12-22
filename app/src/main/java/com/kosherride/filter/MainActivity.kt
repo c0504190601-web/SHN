@@ -19,11 +19,12 @@ import com.kosherride.filter.ui.screens.HomeScreen
 import com.kosherride.filter.ui.screens.OnboardingScreen
 import com.kosherride.filter.ui.screens.PinEntryScreen
 import com.kosherride.filter.ui.screens.PinSetupScreen
+import com.kosherride.filter.ui.screens.StatusScreen
 import com.kosherride.filter.ui.theme.KosherRideTheme
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Phase { ONBOARD, SETUP_PIN, ENTER_PIN, HOME }
+    private enum class Phase { ONBOARD, SETUP_PIN, STATUS, ENTER_PIN, HOME }
 
     // המצב נשמר ברמת ה-Activity כדי שאפשר יהיה לנעול מחדש כשהאפליקציה יוצאת לרקע
     private var phase by mutableStateOf(Phase.ONBOARD)
@@ -39,9 +40,13 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val away = android.os.SystemClock.elapsedRealtime() - stoppedAt
         if (stoppedAt > 0 && away > RELOCK_AFTER_MS && phase == Phase.HOME && PinManager(this).isPinSet) {
-            phase = Phase.ENTER_PIN
+            phase = lockedPhase()
         }
     }
+
+    /** מכשיר מנוהל ננעל למסך הפתיחה ("המכשיר שלך מסונן"); בלי ניהול ישר לקוד. */
+    private fun lockedPhase(): Phase =
+        if (DeviceOwnerManager(this).isDeviceOwner()) Phase.STATUS else Phase.ENTER_PIN
 
     companion object {
         /** זמן חסד קצר: חזרה ממסך הרשאה של המערכת לא תדרוש קוד שוב. */
@@ -71,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
         // סדר פתיחה: אם האפליקציה עדיין לא מנהלת את המכשיר — קודם מסך ההפעלה (לפני הקוד),
         // ורק אחריו הקוד (הזנה אם כבר הוגדר, אחרת הגדרה ראשונה).
-        fun afterOnboard(): Phase = if (pm.isPinSet) Phase.ENTER_PIN else Phase.SETUP_PIN
+        fun afterOnboard(): Phase = if (pm.isPinSet) lockedPhase() else Phase.SETUP_PIN
         fun initialPhase(): Phase = if (!owner.isDeviceOwner()) Phase.ONBOARD else afterOnboard()
 
         phase = initialPhase()
@@ -95,7 +100,12 @@ class MainActivity : ComponentActivity() {
                                 onSkipLimited = { phase = afterOnboard() }
                             )
                             Phase.SETUP_PIN -> PinSetupScreen(pm) { phase = Phase.HOME }
-                            Phase.ENTER_PIN -> PinEntryScreen(pm) { phase = Phase.HOME }
+                            Phase.STATUS -> StatusScreen(onAdmin = { phase = Phase.ENTER_PIN })
+                            Phase.ENTER_PIN -> {
+                                // חזרה מהקוד למסך הפתיחה (במכשיר מנוהל)
+                                androidx.activity.compose.BackHandler(enabled = owner.isDeviceOwner()) { phase = Phase.STATUS }
+                                PinEntryScreen(pm) { phase = Phase.HOME }
+                            }
                             Phase.HOME -> HomeScreen()
                         }
                     }
