@@ -61,6 +61,7 @@ class LogicTest {
     private lateinit var info: PackageInfo
 
     @Before fun setup() {
+        fwRunning(false)
         // מצב התהליך מתאפס כאילו האפליקציה עלתה מחדש
         for ((n, v) in listOf("rebooting" to false))
             AppUpdater::class.java.getDeclaredField(n).apply { isAccessible = true }.set(AppUpdater, v)
@@ -198,5 +199,235 @@ class LogicTest {
         val ds = (1..8).map { DomainStore(ctx) }; val ap = (1..8).map { AppPolicyStore(ctx) }
         (0 until 8).map { t -> Thread { repeat(100) { ds[t].addAppAllowed("p", "h$t-$it.com"); ap[t].markKnown("a$t-$it") } }.apply { start() } }.forEach { it.join() }
         assertEquals(800, DomainStore(ctx).appAllowed("p").size); assertEquals(800, AppPolicyStore(ctx).knownPackages().size)
+    }
+
+    // ---- חומת האש נדלקת וננעלת לבד ----
+    private val me = "com.kosherride.filter"
+    private fun prefs() = ctx.getSharedPreferences("kosherride_prefs", 0)
+    private fun fwRunning(v: Boolean) =
+        com.kosherride.filter.firewall.FirewallVpnService::class.java.getDeclaredField("running").apply { isAccessible = true }.set(null, v)
+    private fun fw(running: Boolean = false): com.kosherride.filter.firewall.FirewallController { fwRunning(running); return com.kosherride.filter.firewall.FirewallController(ctx) }
+    private fun turnedOn(n: Int = 1) = verify(dpm, times(n)).setAlwaysOnVpnPackage(any(), eq(me), eq(false))
+    private fun apply(json: String) = com.kosherride.filter.sync.PolicyMapper.apply(ctx, org.json.JSONObject(json))
+
+    @Test fun nothingBlocked_firewallNotTouched() {
+        assertNull(fw().ensure()); turnedOn(0); assertFalse(prefs().getBoolean("fw_enabled", false))
+    }
+
+    @Test fun blockingAnApp_turnsOnAndLocks() {
+        AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        fw().ensure()
+        turnedOn(); assertTrue(prefs().getBoolean("fw_enabled", false))
+        for (r in listOf(UserManager.DISALLOW_CONFIG_VPN, UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADD_USER)) verify(dpm).addUserRestriction(any(), eq(r))
+        verify(ctx).startService(any())
+    }
+
+    @Test fun alwaysOnRefused_isNotLocked() {
+        AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        doThrow(UnsupportedOperationException()).`when`(dpm).setAlwaysOnVpnPackage(any(), any(), anyBoolean())
+        fw().ensure(); verify(dpm, never()).addUserRestriction(any(), any())
+    }
+
+    @Test fun eachFilterFeature_switchesToFilterMode() {
+        val on = listOf<() -> Unit>(
+            { com.kosherride.filter.filter.AdBlocker(ctx).enabled = true }, { com.kosherride.filter.filter.MapsFilter(ctx).enabled = true },
+            { AppPolicyStore(ctx).setInAppBrowserBlocked("a.b", true) }, { DomainStore(ctx).addBlocked("x.com") },
+            { DomainStore(ctx).listMode = DomainStore.ListMode.ALLOW })
+        for (f in on) {
+            store.clear(); prefs().edit().putBoolean("fw_filter_mode", false).commit(); f(); fw().ensure()
+            assertTrue(prefs().getBoolean("fw_filter_mode", false)); assertTrue(prefs().getBoolean("fw_enabled", false))
+        }
+        turnedOn(on.size)
+    }
+
+    @Test fun blockedAppOnly_keepsChosenMode() {
+        prefs().edit().putBoolean("fw_filter_mode", false).commit(); AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        fw().ensure(); assertFalse(prefs().getBoolean("fw_filter_mode", true))
+    }
+
+    @Test fun wholeDeviceCut_isNotOpenedByAFilter_andFilterReturnsAfterwards() {
+        val f = fw(); f.setWholeDeviceCut(true)
+        assertTrue(prefs().getBoolean("fw_enabled", false)); assertFalse(prefs().getBoolean("fw_filter_mode", true))
+        fwRunning(true); com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; f.ensure()
+        assertFalse(prefs().getBoolean("fw_filter_mode", true)); assertTrue(f.blockWholeDevice())
+        f.setWholeDeviceCut(false); assertTrue(prefs().getBoolean("fw_filter_mode", false)); assertFalse(f.blockWholeDevice())
+    }
+
+    @Test fun siteTurnsFirewallOff_adsDoNotTurnItBackOn() {
+        prefs().edit().putBoolean("fw_enabled", true).commit(); fwRunning(true)
+        apply("""{"firewall":{"enabled":false,"filterMode":true},"adBlock":{"enabled":true},"mapsFilter":{"enabled":true,"extra":[]}}""")
+        turnedOn(0); assertFalse(prefs().getBoolean("fw_enabled", true)); assertTrue(com.kosherride.filter.filter.AdBlocker(ctx).enabled)
+        assertFalse(com.kosherride.filter.firewall.FirewallController(ctx).also { fwRunning(false) }.run { healIfDown(1); healIfDown(60_000) })
+    }
+
+    @Test fun siteTurnsFirewallOn_oncePerPolicy_andRespectsUnlockedExtras() {
+        fwRunning(false)
+        apply("""{"restrictions":{"vpn":true,"safe_boot":false},"firewall":{"enabled":true,"filterMode":true},"adBlock":{"enabled":true},"domains":{"mode":"BLOCK","blocked":["x.com"],"allowed":[]}}""")
+        turnedOn(); verify(ctx, times(1)).startService(any())
+        verify(dpm, never()).addUserRestriction(any(), eq(UserManager.DISALLOW_SAFE_BOOT)); verify(dpm).addUserRestriction(any(), eq(UserManager.DISALLOW_ADD_USER))
+    }
+
+    @Test fun stoppedFirewall_isRestarted_withSpacing_butNotDuringUpdate() {
+        val f = fw(); f.enable(); turnedOn(1)
+        assertFalse(f.healIfDown(1_000)); assertTrue(f.healIfDown(31_000)); turnedOn(2)
+        assertTrue(f.healIfDown(61_000)); assertTrue(f.healIfDown(91_000)); assertTrue(f.healIfDown(121_000)); assertFalse(f.healIfDown(151_000)); assertTrue(f.healIfDown(800_000))
+        fwRunning(true); assertFalse(f.healIfDown(900_000)); fwRunning(false)
+        upd().edit().putBoolean("lockdown", true).commit()
+        assertFalse(f.healIfDown(1_000_000)); assertFalse(f.healIfDown(1_100_000))
+    }
+
+    @Test fun turningOff_isNotUndone() {
+        AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        val f = fw(); f.ensure(); fwRunning(true); f.disable(); fwRunning(false)
+        assertFalse(f.healIfDown(1_000)); assertFalse(f.healIfDown(99_000)); turnedOn(1)
+        verify(dpm).setAlwaysOnVpnPackage(any(), isNull(), eq(false))
+    }
+
+    @Test fun oldWholeCut_doesNotReturn_whenSomethingElseIsBlocked() {
+        val f = fw(); f.setWholeDeviceCut(true); fwRunning(true); f.disable(); fwRunning(false)
+        assertFalse(f.blockWholeDevice())
+        prefs().edit().putBoolean("fw_block_all", true).putBoolean("fw_filter_mode", false).commit() // נשאר מגרסה קודמת
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; f.ensure()
+        assertFalse(f.blockWholeDevice()); assertTrue(f.filterMode()); assertTrue(prefs().getBoolean("fw_enabled", false))
+    }
+
+    @Test fun newApp_turnsFirewallOn_unlessAdminTurnedItOff() {
+        val f = fw(); f.onNewAppPending(); turnedOn(1); assertTrue(prefs().getBoolean("fw_enabled", false))
+        f.disable(); f.onNewAppPending(); turnedOn(1); assertFalse(prefs().getBoolean("fw_enabled", true))
+        f.enable(); turnedOn(2); f.onNewAppPending(); turnedOn(2)
+    }
+
+    @Test fun siteSwitchesDefaultToBlock_approvedAppStays_restBlocked() {
+        val a = AppPolicyStore(ctx)
+        apply("""{"firewall":{"enabled":true,"filterMode":true,"defaultAllow":false},"apps":{"ok.app":{"net":true},"other.app":{"hidden":false}}}""")
+        assertFalse(a.defaultAllow); assertTrue(a.isNetAllowed("ok.app")); assertFalse(a.isNetAllowed("other.app"))
+    }
+
+    @Test fun samePolicyTwice_doesNotRebuild() {
+        val p = """{"firewall":{"enabled":true,"filterMode":true,"defaultAllow":true,"blockWholeDevice":false},"adBlock":{"enabled":true}}"""
+        apply(p); fwRunning(true); apply(p); turnedOn(1); verify(ctx, times(1)).startService(any())
+    }
+
+    @Test fun modeChangedOnSite_rebuildsOnce() {
+        prefs().edit().putBoolean("fw_enabled", true).commit(); fwRunning(true)
+        apply("""{"firewall":{"enabled":true,"filterMode":false,"defaultAllow":false},"apps":{"a.b":{"net":true}}}""")
+        turnedOn(0); verify(ctx, times(1)).startService(any())
+    }
+
+    // ---- מנוע הסינון: ההחלטה על כל כתובת, והתשובה שחוזרת לאפליקציה ----
+    private val pkgOf = mapOf(10001 to "bank.app", 10002 to "blocked.app", 10003 to "new.app", 10004 to "com.google.android.apps.maps")
+    private fun dns(): com.kosherride.filter.filter.DnsFilter {
+        val pm = ctx.packageManager
+        `when`(pm.getPackagesForUid(anyInt())).thenAnswer { pkgOf[it.getArgument<Int>(0)]?.let { p -> arrayOf(p) } }
+        `when`(ctx.getSystemService(Context.CONNECTIVITY_SERVICE)).thenReturn(mock(android.net.ConnectivityManager::class.java))
+        return com.kosherride.filter.filter.DnsFilter(mock(android.net.VpnService::class.java), ctx)
+    }
+    private fun com.kosherride.filter.filter.DnsFilter.ok(host: String, uid: Int) =
+        javaClass.getDeclaredMethod("decide", String::class.java, Int::class.java).apply { isAccessible = true }.invoke(this, host, uid) as Boolean
+    private fun seeded() = AppPolicyStore(ctx).also { it.seedKnownIfEmpty(setOf("bank.app", "blocked.app", "com.google.android.apps.maps")) }
+
+    @Test fun dns_perApp_andNewApps() {
+        val a = seeded(); a.setNetAllowed("blocked.app", false); val d = dns()
+        assertTrue(d.ok("bank.co.il", 10001)); assertFalse(d.ok("bank.co.il", 10002)); assertFalse(d.ok("bank.co.il", 10003))
+        assertTrue(d.ok("time.android.com", 1000)) // רכיב ליבה לא נחסם
+        a.setNetAllowed("new.app", true); a.markKnown("new.app"); assertTrue(d.ok("x.com", 10003))
+        a.defaultAllow = false
+        assertFalse(d.ok("bank.co.il", 10001)); assertTrue(d.ok("x.com", 10003)); assertTrue(d.ok("time.android.com", 1000))
+        a.defaultAllow = true; assertTrue(d.ok("bank.co.il", 10001)); assertFalse(d.ok("bank.co.il", 10002))
+    }
+
+    @Test fun dns_ads_maps_lists_andEncryptedDns() {
+        seeded(); val d = dns(); val ds = DomainStore(ctx)
+        assertTrue(d.ok("ads.doubleclick.net", 10001))
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true
+        assertFalse(d.ok("ads.doubleclick.net", 10001)); assertFalse(d.ok("DoubleClick.net", 1000)); assertTrue(d.ok("notdoubleclick.net", 10001))
+        ds.addAllowed("ads.doubleclick.net"); assertTrue(d.ok("ads.doubleclick.net", 10001)); ds.removeAllowed("ads.doubleclick.net")
+        com.kosherride.filter.filter.MapsFilter(ctx).enabled = true
+        assertFalse(d.ok("lh5.googleusercontent.com", 10004)); assertTrue(d.ok("lh5.googleusercontent.com", 10001)); assertTrue(d.ok("maps.googleapis.com", 10004))
+        ds.addBlocked("www.Bad.com"); assertFalse(d.ok("bad.com", 10001)); assertFalse(d.ok("m.bad.com", 10001)); assertTrue(d.ok("notbad.com", 10001))
+        assertFalse(d.ok("dns.google", 10001)); assertFalse(d.ok("chrome.cloudflare-dns.com", 10001))
+        ds.listMode = DomainStore.ListMode.ALLOW; ds.addAllowed("good.com")
+        assertTrue(d.ok("www.good.com", 10001)); assertFalse(d.ok("other.com", 10001)); assertFalse(d.ok("ads.doubleclick.net", 10001))
+    }
+
+    @Test fun dns_inAppBrowser_learnsThenBlocks() {
+        seeded(); val d = dns(); val ds = DomainStore(ctx); val mgr = com.kosherride.filter.apps.AppManager(ctx)
+        mgr.setInAppBrowserBlocked("bank.app", true); assertTrue(ds.isLearning("bank.app"))
+        assertTrue(d.ok("api.bank.co.il", 10001)); assertTrue(d.ok("cdn.bank-static.com", 10001))
+        assertEquals(setOf("bank.co.il", "bank-static.com"), ds.appAllowed("bank.app"))
+        ds.stopLearning("bank.app")
+        assertTrue(d.ok("www.bank.co.il", 10001)); assertFalse(d.ok("news.com", 10001)); assertTrue(d.ok("news.com", 10004))
+        mgr.setInAppBrowserBlocked("bank.app", false); assertTrue(d.ok("news.com", 10001))
+    }
+
+    private fun query(host: String): ByteArray {
+        val q = java.io.ByteArrayOutputStream()
+        q.write(byteArrayOf(0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0)); host.split('.').forEach { q.write(it.length); q.write(it.toByteArray()) }
+        q.write(byteArrayOf(0, 0, 1, 0, 1)); val dns = q.toByteArray(); val total = 28 + dns.size
+        val p = ByteArray(total); p[0] = 0x45; p[2] = (total shr 8).toByte(); p[3] = total.toByte(); p[8] = 64; p[9] = 17
+        byteArrayOf(10, 111, 0, 2, 10, 111, 0, 1).copyInto(p, 12); p[20] = 0x9C.toByte(); p[21] = 0x40; p[23] = 53
+        p[24] = ((8 + dns.size) shr 8).toByte(); p[25] = (8 + dns.size).toByte(); dns.copyInto(p, 28); return p
+    }
+
+    @Test fun dns_blockedAnswer_isValidPacket_andBadPacketsAreDropped() {
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; val d = dns(); val q = query("ads.doubleclick.net")
+        val r = d.handle(q, q.size)!!
+        assertEquals(q.size, r.size); assertArrayEquals(byteArrayOf(10, 111, 0, 1, 10, 111, 0, 2), r.copyOfRange(12, 20)) // הכתובות התהפכו
+        assertEquals(53, r[21].toInt()); assertEquals(0x9C.toByte(), r[22]); assertEquals(0x40.toByte(), r[23])
+        var sum = 0; for (i in 0 until 20 step 2) sum += ((r[i].toInt() and 255) shl 8) or (r[i + 1].toInt() and 255)
+        while (sum ushr 16 != 0) sum = (sum and 0xFFFF) + (sum ushr 16); assertEquals(0xFFFF, sum) // checksum תקין
+        assertEquals(0x12.toByte(), r[28]); assertEquals(3, r[31].toInt() and 15); assertTrue(r[30].toInt() and 0x80 != 0)
+        val rnd = java.util.Random(7)
+        repeat(20000) { // מנות משובשות לא מפילות את המנוע
+            val b = q.copyOf(rnd.nextInt(q.size + 1)); repeat(rnd.nextInt(4)) { if (b.size > 0) b[rnd.nextInt(b.size)] = rnd.nextInt(256).toByte() }
+            if (b.size < 28 || b[9].toInt() != 17) assertNull(d.handle(b, b.size))
+        }
+    }
+
+    @Test fun dns_cacheTimesAreZeroed() {
+        val d = dns(); val q = query("a.co")
+        val dnsPart = q.copyOfRange(28, q.size); dnsPart[7] = 2 // שתי תשובות
+        fun rr(ttl: Int) = byteArrayOf(0xC0.toByte(), 12, 0, 1, 0, 1, 0, 0, (ttl shr 8).toByte(), ttl.toByte(), 0, 4, 1, 2, 3, 4)
+        val resp = dnsPart + rr(300) + rr(60)
+        val min = d.javaClass.getDeclaredMethod("zeroTtls", ByteArray::class.java).apply { isAccessible = true }.invoke(d, resp) as Long
+        assertEquals(60L, min); for (o in listOf(dnsPart.size, dnsPart.size + 16)) for (k in 6..9) assertEquals(0, resp[o + k].toInt())
+        assertNull(d.javaClass.getDeclaredMethod("zeroTtls", ByteArray::class.java).apply { isAccessible = true }.invoke(d, resp.copyOf(resp.size - 3)))
+    }
+
+    // ---- מהמכשיר לאתר וחזרה: אותן הגדרות בדיוק ----
+    @Test fun settingsSurviveRoundTrip_toSiteAndBack() {
+        val pm = ctx.packageManager
+        fun ai(p: String, u: Int) = android.content.pm.ApplicationInfo().apply { packageName = p; uid = u; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED }
+        `when`(pm.getInstalledApplications(anyInt())).thenReturn(listOf(ai("bank.app", 10001), ai("blocked.app", 10002), ai("hid.app", 10005), ai("new.app", 10003)))
+        val hidden = HashSet<String>(); val susp = HashSet<String>(); val nou = HashSet<String>(); val restr = HashSet<String>()
+        `when`(dpm.isApplicationHidden(any(), anyString())).thenAnswer { hidden.contains(it.getArgument(1)) }
+        `when`(dpm.setApplicationHidden(any(), anyString(), anyBoolean())).thenAnswer { if (it.getArgument(2)) hidden.add(it.getArgument(1)) else hidden.remove(it.getArgument<String>(1)); true }
+        `when`(dpm.isPackageSuspended(any(), anyString())).thenAnswer { susp.contains(it.getArgument(1)) }
+        `when`(dpm.setPackagesSuspended(any(), any(), anyBoolean())).thenAnswer { val p = it.getArgument<Array<String>>(1); if (it.getArgument(2)) susp.addAll(p) else susp.removeAll(p.toSet()); emptyArray<String>() }
+        `when`(dpm.isUninstallBlocked(any(), anyString())).thenAnswer { nou.contains(it.getArgument(1)) }
+        doAnswer { if (it.getArgument(2)) nou.add(it.getArgument(1)) else nou.remove(it.getArgument<String>(1)); null }.`when`(dpm).setUninstallBlocked(any(), anyString(), anyBoolean())
+        val um = ctx.getSystemService(Context.USER_SERVICE) as UserManager
+        `when`(um.hasUserRestriction(anyString())).thenAnswer { restr.contains(it.getArgument(0)) }
+        doAnswer { restr.add(it.getArgument(1)); null }.`when`(dpm).addUserRestriction(any(), anyString())
+        doAnswer { restr.remove(it.getArgument<String>(1)); null }.`when`(dpm).clearUserRestriction(any(), anyString())
+
+        val a = AppPolicyStore(ctx); a.seedKnownIfEmpty(setOf("bank.app", "blocked.app", "hid.app"))
+        val mgr = com.kosherride.filter.apps.AppManager(ctx); val ds = DomainStore(ctx)
+        a.setNetAllowed("blocked.app", false); a.setInAppBrowserBlocked("bank.app", true); ds.addAppAllowed("bank.app", "bank.co.il")
+        assertTrue(mgr.setHidden("hid.app", true).ok); assertTrue(mgr.setSuspended("blocked.app", true).ok); assertTrue(mgr.setUninstallBlocked("bank.app", true).ok)
+        ds.addBlocked("bad.com"); ds.addAllowed("ok.com"); com.kosherride.filter.filter.AdBlocker(ctx).enabled = true
+        com.kosherride.filter.filter.MapsFilter(ctx).apply { enabled = true; addExtra("extra.com") }
+        fw().ensure(); fwRunning(true)
+        val first = com.kosherride.filter.sync.PolicyMapper.toJson(ctx)
+        assertTrue(first.getJSONObject("apps").getJSONObject("new.app").getBoolean("pending")); assertTrue(first.getJSONObject("firewall").getBoolean("enabled"))
+
+        apply(first.toString()); assertTrue(first.similar(com.kosherride.filter.sync.PolicyMapper.toJson(ctx))) // החלה של אותו מצב לא משנה כלום
+
+        // מכשיר ריק שמקבל את אותן הגדרות מגיע לאותו מצב
+        store.clear(); hidden.clear(); susp.clear(); nou.clear(); restr.clear(); fwRunning(false)
+        AppPolicyStore(ctx).seedKnownIfEmpty(setOf("bank.app", "blocked.app", "hid.app"))
+        apply(first.toString()); val second = com.kosherride.filter.sync.PolicyMapper.toJson(ctx)
+        for (o in listOf(first, second)) o.getJSONObject("apps").let { m -> m.keySet().forEach { m.getJSONObject(it).remove("learnUntil") } }
+        assertTrue("$first\n$second", first.similar(second))
     }
 }

@@ -80,6 +80,7 @@ object PolicyMapper {
         val rm = RestrictionsManager(ctx)
         val fw = FirewallController(ctx)
         val ds = DomainStore(ctx)
+        var rebuild = false // בנייה מחדש של המנהרה מנתקת לרגע את הרשת, ולכן היא נעשית פעם אחת בסוף
 
         // הגבלות
         section(ctx, "restrictions") { policy.optJSONObject("restrictions")?.let { r ->
@@ -92,26 +93,21 @@ object PolicyMapper {
             }
         } }
 
-        // חומת אש
-        section(ctx, "firewall") { policy.optJSONObject("firewall")?.let { f ->
-            fw.setFilterMode(f.optBoolean("filterMode", fw.filterMode()))
-            fw.setBlockWholeDevice(f.optBoolean("blockWholeDevice", fw.blockWholeDevice()))
-            if (f.has("defaultAllow")) {
-                val st = com.kosherride.filter.apps.AppPolicyStore(ctx)
-                if (st.defaultAllow != f.optBoolean("defaultAllow")) { st.defaultAllow = f.optBoolean("defaultAllow"); fw.rebuild() }
-            }
-            val wantOn = f.optBoolean("enabled", fw.isRunning())
-            if (wantOn && !fw.isRunning()) fw.enable()
-            else if (!wantOn && fw.isRunning()) fw.disable()
-        } }
-
-
         // דומיינים
         section(ctx, "domains") { policy.optJSONObject("domains")?.let { d ->
             runCatching { ds.listMode = DomainStore.ListMode.valueOf(d.optString("mode", "BLOCK")) }
             ds.setBlockedAll(toList(d.optJSONArray("blocked")))
             ds.setAllowedAll(toList(d.optJSONArray("allowed")))
         } }
+
+        // ברירת המחדל לאינטרנט, לפני האפליקציות: מצב כל אפליקציה נבדק מולה
+        section(ctx, "defaultAllow") {
+            val st = com.kosherride.filter.apps.AppPolicyStore(ctx)
+            val f = policy.optJSONObject("firewall")
+            if (f != null && f.has("defaultAllow") && st.defaultAllow != f.optBoolean("defaultAllow")) {
+                st.defaultAllow = f.optBoolean("defaultAllow"); rebuild = true
+            }
+        }
 
         // אפליקציות
         section(ctx, "apps") { policy.optJSONObject("apps")?.let { a ->
@@ -149,7 +145,7 @@ object PolicyMapper {
                 if (o.has("suspended") && o.optBoolean("suspended") != mgr.isSuspended(pkg)) mgr.setSuspended(pkg, o.optBoolean("suspended"))
                 if (o.has("noUninstall") && o.optBoolean("noUninstall") != mgr.isUninstallBlocked(pkg)) mgr.setUninstallBlocked(pkg, o.optBoolean("noUninstall"))
             }
-            if (netChanged) fw.rebuild()
+            if (netChanged) rebuild = true
         } }
 
         // אייקון האפליקציה (מוצג / מוסתר) — נשלט מהאתר
@@ -177,15 +173,34 @@ object PolicyMapper {
         section(ctx, "mapsFilter") { policy.optJSONObject("mapsFilter")?.let { m ->
             val mf = MapsFilter(ctx)
             mf.setExtraAll(toList(m.optJSONArray("extra")))
-            // מוחל אחרי חומת האש: אם סינון המפות פעיל הוא דואג שחומת האש תפעל במצב סינון
             mf.enabled = m.optBoolean("enabled", mf.enabled)
         } }
 
-        // חסימת פרסומות — אחרי חומת האש (כמו סינון המפות: הדלקה שלה מדליקה את חומת האש במצב סינון)
+        // חסימת פרסומות
         section(ctx, "adBlock") { policy.optJSONObject("adBlock")?.let { a ->
             val ab = com.kosherride.filter.filter.AdBlocker(ctx)
             ab.enabled = a.optBoolean("enabled", ab.enabled)
         } }
+
+        // חומת אש: אחרונה, אחרי שכל הרשימות מוכנות. האתר קובע אם היא דלוקה, וחסימת פרסומות או מפות
+        // לא מדליקות אותה נגד הבחירה שלו (כשמדליקים אותן באתר, הוא מדליק גם אותה).
+        section(ctx, "firewall") {
+            val f = policy.optJSONObject("firewall")
+            if (f == null) { if (rebuild) fw.rebuild(); return@section }
+            val prefs = Prefs(ctx)
+            val filter = f.optBoolean("filterMode", prefs.filterMode)
+            val whole = f.optBoolean("blockWholeDevice", prefs.blockWholeDevice)
+            if (filter != prefs.filterMode || whole != prefs.blockWholeDevice) { prefs.filterMode = filter; prefs.blockWholeDevice = whole; rebuild = true }
+            val want = f.optBoolean("enabled", prefs.firewallEnabled)
+            when {
+                want && (!fw.isRunning() || !prefs.firewallEnabled) -> {
+                    val r = policy.optJSONObject("restrictions")
+                    fw.enable(keepOff = FirewallController.EXTRA_LOCKS.filter { r?.optBoolean(it, true) == false }.toSet())
+                }
+                !want && (fw.isRunning() || prefs.firewallEnabled) -> fw.disable()
+                rebuild -> fw.rebuild()
+            }
+        }
 
         EventLog.info(ctx, "Sync", "מדיניות מהשרת הוחלה")
     }

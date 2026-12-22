@@ -41,6 +41,9 @@ app.get(['/guide', '/g'], (_req, res) => res.sendFile(path.join(__dirname, '..',
 app.use('/', express.static(path.join(__dirname, '..', 'public')));
 
 app.use((err, _req, res, _next) => {
+  if (res.headersSent) return res.destroy();
+  // בקשה פגומה (JSON שבור, גדולה מדי) היא לא תקלה בשרת
+  if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'בקשה לא תקינה' });
   console.error(err);
   res.status(500).json({ error: 'שגיאת שרת' });
 });
@@ -51,9 +54,15 @@ process.on('unhandledRejection', (e) => console.error('unhandledRejection:', e))
 const port = process.env.PORT || 8080;
 
 // יצירת סכמה ומנהל ראשוני בעלייה (אידמפוטנטי), ואז הרצת השרת.
-ensureSchema()
-  .catch((e) => console.error('אתחול סכמה נכשל:', e.message))
-  .finally(() => {
-    app.listen(port, () => console.log(`נסיעה כשרה server על פורט ${port}`));
-    scheduleCleanup();
-  });
+// מסד הנתונים לפעמים לא עונה מיד. האתר עולה בכל מקרה, והאתחול ממשיך לנסות עד שמצליח.
+async function init(tries = 1) {
+  try { await ensureSchema(); if (tries > 1) console.log('אתחול הסכמה הצליח'); return true; } catch (e) {
+    console.error(`אתחול סכמה נכשל (ניסיון ${tries}):`, e.message);
+    setTimeout(() => init(tries + 1), Math.min(tries * 5000, 60_000));
+    return false;
+  }
+}
+init().finally(() => {
+  app.listen(port, () => console.log(`נסיעה כשרה server על פורט ${port}`));
+  scheduleCleanup();
+});

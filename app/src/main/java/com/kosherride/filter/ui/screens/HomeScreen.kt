@@ -189,13 +189,15 @@ private fun DashboardTab(wide: Boolean = false) {
     }
     if (!isDO) activation()
 
+    com.kosherride.filter.ui.ProtectionOffCard { refresh++ }
+
     ServerCard(refreshKey = refresh, onChanged = { refresh++ })
 
     WatermarkCard()
 
     KCard("מצב הגנה") {
         Text(
-            if (isDO) "המכשיר מנוהל. ההגבלות והחסימות פעילות."
+            if (isDO) "המכשיר מנוהל, וההגבלות פעילות."
             else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\".",
             color = if (isDO) NeonGreen else NeonAmber, fontSize = 15.sp, fontWeight = FontWeight.Medium
         )
@@ -479,7 +481,9 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
         }
         if (num != null) {
             val lastSync = if (prefs.lastSyncAt > 0)
-                java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(prefs.lastSyncAt))
+                // תאריך כשזה לא היום: שעה לבדה נראית כמו סנכרון מלפני רגע
+                java.text.SimpleDateFormat(if (android.text.format.DateUtils.isToday(prefs.lastSyncAt)) "HH:mm" else "dd/MM HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(prefs.lastSyncAt))
             else "—"
             KeyValueRow("סנכרון אחרון", lastSync)
             Row(Modifier.padding(top = 6.dp)) {
@@ -523,14 +527,22 @@ private fun FirewallTab() {
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val running = com.kosherride.filter.ui.rememberFirewallRunning()
-    val blockAll = remember(refresh) { fw.blockWholeDevice() }
+    val blockAll = remember(refresh, running) { fw.isWholeDeviceCut() }
+    val cut = com.kosherride.filter.ui.rememberWholeDeviceCut { refresh++ }
     val counts = remember(refresh) { fw.counts() }
+    val locked = remember(refresh, running) { fw.isLocked() }
 
-    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) { fw.enable(); refresh++ }
-    }
+    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall { refresh++ }
+    val turnOn = com.kosherride.filter.ui.rememberTurnOnFirewall { refresh++ }
+    // כיבוי שמפסיק חסימות פעילות: קודם מראים מה יפסיק לפעול
+    var askOff by remember { mutableStateOf(false) }
+    var askMode by remember { mutableStateOf(false) }
+    if (askOff) com.kosherride.filter.ui.ConfirmStops(
+        "לכבות את חומת האש?", remember { com.kosherride.filter.firewall.FirewallNeeds.list(ctx, pending = true) }.map { it.text },
+        "כיבוי", { askOff = false }) { fw.disable(); refresh++ }
+    if (askMode) com.kosherride.filter.ui.ConfirmStops(
+        "לעבור לחסימה לפי אפליקציה?", com.kosherride.filter.firewall.FirewallNeeds.list(ctx).filter { it.filter }.map { it.text },
+        "מעבר", { askMode = false }) { fw.setFilterMode(false); refresh++ }
 
     KCard("חומת אש") {
         Row(
@@ -540,32 +552,38 @@ private fun FirewallTab() {
             Column(Modifier.weight(1f)) {
                 Text("הגנת רשת", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    if (running) "פעילה. אפליקציות לא מורשות חסומות." else "כבויה",
-                    color = if (running) NeonGreen else TextMuted, fontSize = 12.sp
+                    when {
+                        !running -> "כבויה"
+                        locked -> "פעילה ונעולה. אי אפשר לנתק או להחליף אותה מהגדרות המכשיר."
+                        else -> "פעילה, אבל לא נעולה"
+                    },
+                    color = when { !running -> TextMuted; locked -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
                 )
             }
             androidx.compose.material3.Switch(
                 checked = running,
                 onCheckedChange = { on ->
-                    if (on) {
-                        val intent = fw.consentIntent()
-                        if (intent != null) launcher.launch(intent) else { fw.enable(); refresh++ }
-                    } else { fw.disable(); refresh++ }
+                    if (on) turnOn()
+                    else if (com.kosherride.filter.firewall.FirewallNeeds.list(ctx, pending = true).isNotEmpty()) askOff = true
+                    else { fw.disable(); refresh++ }
                 }
             )
         }
         Text(
-            "חומת האש פועלת בתוך הטלפון, בלי רוט. אילו אפליקציות גולשות קובעים בלשונית \"אפליקציות\".",
+            "נדלקת וננעלת לבד כשחוסמים אפליקציה, אתר, פרסומות או דפדפן פנימי. אין צורך להדליק אותה מראש.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
     }
 
     KCard("מצב פעולה") {
-        val filter = remember(refresh) { fw.filterMode() }
+        val filter = remember(refresh, running) { fw.filterMode() }
         Row {
             com.kosherride.filter.ui.RoadChip("סינון אתרים (מומלץ)", filter) { fw.setFilterMode(true); refresh++ }
             Spacer(Modifier.width(8.dp))
-            com.kosherride.filter.ui.RoadChip("חסימה לפי אפליקציה", !filter) { fw.setFilterMode(false); refresh++ }
+            com.kosherride.filter.ui.RoadChip("חסימה לפי אפליקציה", !filter) {
+                if (filter && com.kosherride.filter.firewall.FirewallNeeds.needsFilter(ctx)) askMode = true
+                else { fw.setFilterMode(false); refresh++ }
+            }
         }
         Text(
             if (filter) "חוסם אפליקציות לא מורשות, וגם מסנן אתרים, פרסומות, גוגל מפות ודפדפן פנימי."
@@ -596,7 +614,7 @@ private fun FirewallTab() {
                 checked = defAllow,
                 onCheckedChange = {
                     store.defaultAllow = it; defAllow = it
-                    fw.rebuild(); refresh++
+                    fw.rebuild(); if (!it) ensureFw(); refresh++
                 }
             )
         }
@@ -609,14 +627,11 @@ private fun FirewallTab() {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("ניתוק האינטרנט לכל האפליקציות", color = TextPrimary, fontSize = 14.sp)
-                Text("רק במצב \"חסימה לפי אפליקציה\". האפליקציה הזו נשארת מחוברת לאתר הניהול.", color = TextMuted, fontSize = 12.sp)
+                Text("האפליקציה הזו נשארת מחוברת לאתר הניהול. כשמכבים, החסימות האחרות חוזרות לפעול.", color = TextMuted, fontSize = 12.sp)
             }
-            val filterNow = remember(refresh) { fw.filterMode() }
             androidx.compose.material3.Switch(
                 checked = blockAll,
-                // במצב סינון אתרים המתג לא משפיע; אפשר רק לכבות אותו אם נשאר דלוק
-                enabled = !filterNow || blockAll,
-                onCheckedChange = { fw.setBlockWholeDevice(it); refresh++ }
+                onCheckedChange = { on -> cut(on) }
             )
         }
     }
@@ -625,7 +640,7 @@ private fun FirewallTab() {
         KeyValueRow("מורשות לאינטרנט", counts.allowed.toString())
         KeyValueRow("חסומות", counts.blocked.toString())
         Text(
-            "אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת תנתק את חומת האש.",
+            "אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת לא תפעל כשחומת האש דלוקה.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
         RoadOutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 6.dp)) { Text("רענון") }
@@ -638,10 +653,11 @@ private fun FilteringTab() {
     val store = remember { com.kosherride.filter.filter.DomainStore(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val mode = remember(refresh) { store.listMode }
+    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall { refresh++ }
 
     KCard("מצב סינון") {
         Text(
-            "פועל כשחומת האש דלוקה במצב \"סינון אתרים\".",
+            "חומת האש נדלקת וננעלת לבד כשיש מה לסנן.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
         )
         Row {
@@ -650,10 +666,10 @@ private fun FilteringTab() {
             }
             Spacer(Modifier.width(6.dp))
             com.kosherride.filter.ui.RoadChip("הכול חסום חוץ מהמותרים", mode == com.kosherride.filter.filter.DomainStore.ListMode.ALLOW) {
-                store.listMode = com.kosherride.filter.filter.DomainStore.ListMode.ALLOW; refresh++
+                store.listMode = com.kosherride.filter.filter.DomainStore.ListMode.ALLOW; ensureFw(); refresh++
             }
         }
-        FilterModeFix { refresh++ }
+        com.kosherride.filter.ui.FirewallOffNotice(filterOnly = true) { refresh++ }
     }
 
     AdBlockCard()
@@ -662,7 +678,7 @@ private fun FilteringTab() {
     DomainEditor(
         title = "אתרים חסומים",
         items = remember(refresh) { store.blocked().toList() },
-        onAdd = { store.addBlocked(it); refresh++ },
+        onAdd = { store.addBlocked(it); ensureFw(); refresh++ },
         onRemove = { store.removeBlocked(it); refresh++ }
     )
     DomainEditor(
@@ -689,8 +705,9 @@ private fun AdBlockCard() {
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val on = remember(refresh) { ads.enabled }
+    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall { refresh++ }
     val running = com.kosherride.filter.ui.rememberFirewallRunning()
-    val ready = running && remember(refresh) { fw.filterMode() }
+    val ready = running && remember(refresh, running) { fw.filterMode() }
 
     KCard("חסימת פרסומות") {
         Row(
@@ -703,7 +720,7 @@ private fun AdBlockCard() {
                     when {
                         !on -> "כבוי"
                         ready -> "פעיל: ${com.kosherride.filter.filter.AdBlocker.BUILTIN.size} שרתי פרסום חסומים"
-                        else -> "מופעל, אבל חומת האש לא במצב \"סינון אתרים\""
+                        else -> "מופעל, אבל עוד לא פועל"
                     },
                     color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
                 )
@@ -712,6 +729,7 @@ private fun AdBlockCard() {
                 checked = on,
                 onCheckedChange = {
                     ads.enabled = it
+                    if (it) ensureFw()
                     EventLog.info(ctx, "Ads", if (it) "חסימת פרסומות הופעלה" else "חסימת פרסומות כובתה")
                     refresh++
                 }
@@ -722,7 +740,7 @@ private fun AdBlockCard() {
                 "מוסיפים את הכתובת שלה ל\"אתרים מותרים\". פרסומות בתוך סרטונים לא נחסמות.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
-        if (on && !ready) FilterModeFix { refresh++ }
+        if (on) com.kosherride.filter.ui.FirewallOffNotice(filterOnly = true) { refresh++ }
     }
 }
 
@@ -733,8 +751,9 @@ private fun MapsFilterCard() {
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val on = remember(refresh) { maps.enabled }
+    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall { refresh++ }
     val running = com.kosherride.filter.ui.rememberFirewallRunning()
-    val ready = running && remember(refresh) { fw.filterMode() }
+    val ready = running && remember(refresh, running) { fw.filterMode() }
     val installed = remember {
         com.kosherride.filter.filter.MapsFilter.PACKAGES.any {
             runCatching { ctx.packageManager.getApplicationInfo(it, 0) }.isSuccess
@@ -752,7 +771,7 @@ private fun MapsFilterCard() {
                     when {
                         !on -> "כבוי"
                         ready -> "פעיל: תמונות, סרטונים ו-Street View חסומים"
-                        else -> "מופעל, אבל חומת האש לא במצב \"סינון אתרים\""
+                        else -> "מופעל, אבל עוד לא פועל"
                     },
                     color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
                 )
@@ -761,6 +780,7 @@ private fun MapsFilterCard() {
                 checked = on,
                 onCheckedChange = {
                     maps.enabled = it
+                    if (it) ensureFw()
                     EventLog.info(ctx, "Maps", if (it) "סינון גוגל מפות הופעל" else "סינון גוגל מפות כובה")
                     refresh++
                 }
@@ -773,7 +793,7 @@ private fun MapsFilterCard() {
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
         if (!installed) Text("גוגל מפות לא מותקנת במכשיר.", color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        if (on && !ready) FilterModeFix { refresh++ }
+        if (on) com.kosherride.filter.ui.FirewallOffNotice(filterOnly = true) { refresh++ }
         if (on) Text(
             "אחרי ההפעלה: עוצרים את גוגל מפות ומנקים את המטמון שלה, כדי שתמונות שכבר נשמרו לא יוצגו.",
             color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
@@ -786,38 +806,6 @@ private fun MapsFilterCard() {
         onAdd = { maps.addExtra(it); refresh++ },
         onRemove = { maps.removeExtra(it); refresh++ }
     )
-}
-
-/**
- * כשחומת האש כבויה או לא במצב "סינון אתרים": כפתור שמעביר למצב הנכון ומדליק אותה.
- * אם אנדרואיד צריך אישור VPN (כשאין ניהול מכשיר) — מציג את חלון האישור, ורק אחריו מדליק.
- */
-@Composable
-private fun FilterModeFix(onChanged: () -> Unit = {}) {
-    val ctx = LocalContext.current
-    val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
-    var tick by remember { mutableStateOf(0) }
-    val running = com.kosherride.filter.ui.rememberFirewallRunning()
-    val ready = running && remember(tick) { fw.filterMode() }
-    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) fw.enable(); tick++; onChanged() }
-    if (ready) return
-    Text(
-        if (!running) "חומת האש כבויה, ולכן הסינון לא פועל." else "חומת האש במצב \"חסימה לפי אפליקציה\", ולכן הסינון לא פועל.",
-        color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
-    )
-    RoadOutlinedButton(
-        onClick = {
-            fw.setFilterMode(true)
-            if (!fw.isRunning()) {
-                val consent = fw.consentIntent()
-                if (consent != null) launcher.launch(consent) else fw.enable()
-            }
-            tick++; onChanged()
-        },
-        modifier = Modifier.padding(top = 4.dp)
-    ) { Text("הדלקת חומת האש במצב סינון אתרים") }
 }
 
 @Composable
@@ -863,6 +851,8 @@ private fun RestrictionsTab() {
     val groups = remember { com.kosherride.filter.restrictions.RestrictionsManager.all().groupBy { it.group } }
 
     val msgs = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val fwOn = com.kosherride.filter.ui.rememberFirewallRunning()
+    var askUnlock by remember { mutableStateOf<String?>(null) }
     KCard {
         Text(
             if (isDO) "מתג דלוק = הפעולה חסומה במכשיר."
@@ -871,12 +861,20 @@ private fun RestrictionsTab() {
         )
     }
 
+    askUnlock?.let { id ->
+        com.kosherride.filter.ui.ConfirmStops(
+            "לבטל את הנעילה של חומת האש?", listOf("בלי ההגבלה הזו אפשר לנתק או לעקוף את הסינון מהגדרות המכשיר."),
+            "ביטול הנעילה", { askUnlock = null }, intro = null
+        ) { mgr.byId(id)?.let { mgr.apply(it, false) }; refresh++ }
+    }
+
     groups.forEach { (group, defs) ->
         KCard(group) {
             defs.forEach { def ->
                 val applied = remember(refresh) { mgr.isApplied(def) }
                 // לחיצה על כל השורה מחליפה את המתג. הודעת שגיאה נשמרת לפי הגבלה (לא נמחקת ברענון).
-                val toggle = { on: Boolean ->
+                val toggle: (Boolean) -> Unit = toggle@{ on ->
+                    if (!on && def.id in com.kosherride.filter.firewall.FirewallController.CORE_LOCKS && fwOn) { askUnlock = def.id; return@toggle }
                     val r = mgr.apply(def, on)
                     if (r.ok) msgs.remove(def.id) else msgs[def.id] = r.message
                     refresh++

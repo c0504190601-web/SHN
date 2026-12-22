@@ -61,6 +61,8 @@ class FirewallVpnService : VpnService() {
                 establish()
                 // סיום עדכון שנקטע, גם במכשירים שלא שולחים הודעת הפעלה מחדש: המערכת מעלה את השירות הזה בכל מקרה
                 val app = applicationContext
+                // אחרי הדלקה של המכשיר המערכת מעלה את ה-VPN גם אם הודעת ההפעלה לא הגיעה. מעירים איתו את הסנכרון מול האתר
+                com.kosherride.filter.watermark.WatermarkController.sync(app)
                 if (com.kosherride.filter.update.AppUpdater.needsRecovery(app)) Thread {
                     Thread.sleep(3000)
                     runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(app, afterBoot = false) }
@@ -131,7 +133,7 @@ class FirewallVpnService : VpnService() {
                 EventLog.error(this, "Firewall", "המנהרה לא נוצרה. ייתכן שחסר אישור VPN")
                 running = false; stopSelf(); null
             } else {
-                tun = fd; running = true; Prefs(this).firewallEnabled = true
+                tun = fd; running = true
                 EventLog.info(this, "Firewall", "חומת אש פעילה · מצב: $label")
                 fd
             }
@@ -204,7 +206,9 @@ class FirewallVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        EventLog.warn(this, "Firewall", "ההרשאה בוטלה (אולי VPN אחר), וחומת האש נעצרה")
+        // כיבוי מכוון עובר גם הוא כאן. אם זו תקלה, השירות הקבוע מדליק אותה מחדש (healIfDown)
+        if (Prefs(this).firewallEnabled) EventLog.warn(this, "Firewall", "המערכת ניתקה את חומת האש (אולי VPN אחר)")
+        else EventLog.info(this, "Firewall", "חומת האש כובתה")
         teardown(); stopSelf()
     }
 

@@ -12,7 +12,7 @@ import android.content.Context
  * באנדרואיד 10 ומעלה הסינון חל רק על אפליקציית המפות (זיהוי לפי UID).
  * בגרסאות ישנות יותר אין אפשרות לזהות איזו אפליקציה שאלה — ולכן הרשימה חלה על כל המכשיר.
  */
-class MapsFilter(private val ctx: Context) {
+class MapsFilter(ctx: Context) {
     private val sp = ctx.getSharedPreferences("kosherride_dns", Context.MODE_PRIVATE)
 
     companion object {
@@ -46,21 +46,7 @@ class MapsFilter(private val ctx: Context) {
 
     var enabled: Boolean
         get() = sp.getBoolean("maps_filter", false)
-        set(v) {
-            sp.edit().putBoolean("maps_filter", v).apply()
-            if (v) ensureFilterActive()
-        }
-
-    /**
-     * הסינון עובד דרך מנוע ה-DNS, ולכן חייב חומת אש פועלת במצב "סינון דומיינים"
-     * (גם חסימת אפליקציות ממשיכה לעבוד בו). נבדק בכל הפעלה — לא רק בפעם הראשונה —
-     * כי סנכרון מהאתר יכול להחזיר את חומת האש למצב אחר או לכבות אותה.
-     */
-    fun ensureFilterActive() {
-        val fw = com.kosherride.filter.firewall.FirewallController(ctx)
-        fw.setFilterMode(true) // בונה מחדש רק אם המצב השתנה
-        if (!fw.isRunning()) fw.enable()
-    }
+        set(v) = sp.edit().putBoolean("maps_filter", v).apply()
 
     /** כתובות נוספות שהמנהל הוסיף (למקרה שגוגל מחליפים שרת). */
     fun extra(): Set<String> = sp.getStringSet("maps_extra", emptySet())!!

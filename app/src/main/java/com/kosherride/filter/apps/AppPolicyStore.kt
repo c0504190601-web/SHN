@@ -39,6 +39,10 @@ class AppPolicyStore(ctx: Context) {
     }
 
 
+    /** אפליקציות שהמנהל חסם לאינטרנט, ואפליקציות שהדפדפן הפנימי שלהן חסום. */
+    fun blockedPackages(): Set<String> = getSet("net_blocked")
+    fun browserBlockedPackages(): Set<String> = getSet("browser_blocked")
+
     fun isInAppBrowserBlocked(pkg: String) = getSet("browser_blocked").contains(pkg)
     fun setInAppBrowserBlocked(pkg: String, blocked: Boolean) = toggle("browser_blocked", pkg, blocked)
 

@@ -30,7 +30,7 @@ class AppRepository(private val ctx: Context) {
     }
 
     private fun launchablePackages(): Set<String> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
         return pm.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }.toSet()
     }
 
