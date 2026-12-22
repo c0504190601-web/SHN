@@ -1,118 +1,161 @@
 package com.kosherride.filter.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kosherride.filter.security.PinManager
-import com.kosherride.filter.ui.theme.NeonCyan
+import com.kosherride.filter.ui.RoadButton
+import com.kosherride.filter.ui.RoadHeader
 import com.kosherride.filter.ui.theme.NeonRed
+import com.kosherride.filter.ui.theme.RoadBg
 import com.kosherride.filter.ui.theme.TextMuted
+import com.kosherride.filter.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+/**
+ * מסכי קוד המנהל. בדיקת הקוד (PBKDF2, 120 אלף סבבים) רצה ברקע —
+ * במכשירים חלשים היא לוקחת שנייה ויותר, ובחוט הראשי הייתה מקפיאה את המסך.
+ */
 @Composable
 fun PinSetupScreen(pm: PinManager, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
 
-    // אישור במקלדת של אנדרואיד שומר בדיוק כמו הכפתור
-    val submit = {
+    fun submit() {
+        if (busy) return
         when {
-            pin.length < PinManager.MIN_PIN_LEN -> error = "הקוד קצר מדי"
-            pin != confirm -> error = "הקודים אינם תואמים"
-            else -> if (pm.setPin(pin)) onDone() else error = "שמירת הקוד נכשלה"
+            pin.length < PinManager.MIN_PIN_LEN -> error = "הקוד צריך להיות באורך ${PinManager.MIN_PIN_LEN} ספרות לפחות."
+            pin != confirm -> error = "שני הקודים לא זהים. מקלידים שוב."
+            else -> {
+                busy = true; error = null
+                scope.launch {
+                    val ok = withContext(Dispatchers.Default) { pm.setPin(pin) }
+                    busy = false
+                    if (ok) onDone() else error = "שמירת הקוד נכשלה. מנסים שוב."
+                }
+            }
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+    PinFrame(
+        title = "בחירת קוד מנהל",
+        text = "הקוד נדרש בכל כניסה לאפליקציה. בוחרים קוד של ${PinManager.MIN_PIN_LEN} ספרות לפחות, ששומרים במקום בטוח."
     ) {
-        Text("הגדרת קוד מנהל", color = NeonCyan, fontSize = 24.sp)
-        Text(
-            "בחר קוד בן ${PinManager.MIN_PIN_LEN} ספרות לפחות. הקוד יידרש לכניסה לאזור הניהול.",
-            color = TextMuted, fontSize = 14.sp,
-            modifier = Modifier.padding(vertical = 12.dp)
-        )
-        OutlinedTextField(
-            value = pin, onValueChange = { pin = it.filter { c -> c.isDigit() } },
-            label = { Text("קוד חדש") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
-            modifier = Modifier.padding(vertical = 6.dp)
-        )
-        OutlinedTextField(
-            value = confirm, onValueChange = { confirm = it.filter { c -> c.isDigit() } },
-            label = { Text("אימות קוד") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.padding(vertical = 6.dp)
-        )
-        error?.let { Text(it, color = NeonRed, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
-        Button(
-            onClick = { submit() },
-            modifier = Modifier.padding(top = 16.dp)
-        ) { Text("שמור והמשך") }
+        PinField(pin, "קוד חדש", ImeAction.Next) { pin = it }
+        PinField(confirm, "הקלדה חוזרת של הקוד", ImeAction.Done, onDone = { submit() }) { confirm = it }
+        error?.let { Text(it, color = NeonRed, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+        RoadButton(
+            onClick = { submit() }, enabled = !busy,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 50.dp)
+        ) { Text(if (busy) "שומר…" else "שמירה והמשך", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
 fun PinEntryScreen(pm: PinManager, onSuccess: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
 
-    // אישור במקלדת של אנדרואיד נכנס בדיוק כמו הכפתור
-    val submit = {
-        when (val r = pm.verify(pin)) {
-            is PinManager.Result.Success -> onSuccess()
-            is PinManager.Result.Wrong -> error = "קוד שגוי (ניסיון ${r.attempts})"
-            is PinManager.Result.Locked ->
-                error = "יותר מדי ניסיונות. נסה שוב בעוד ${r.remainingMs / 1000} שניות"
-            is PinManager.Result.NotSet -> error = "לא הוגדר קוד"
+    fun submit() {
+        if (busy || pin.isEmpty()) return
+        busy = true
+        val attempt = pin
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { pm.verify(attempt) }
+            busy = false
+            pin = ""
+            when (r) {
+                is PinManager.Result.Success -> { error = null; onSuccess() }
+                is PinManager.Result.Wrong -> {
+                    val left = PinManager.MAX_BEFORE_DELAY - r.attempts
+                    error = if (left > 0) "קוד שגוי. נותרו $left ניסיונות לפני המתנה." else "קוד שגוי."
+                }
+                is PinManager.Result.Locked -> error = "יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${(r.remainingMs + 999) / 1000} שניות."
+                is PinManager.Result.NotSet -> error = "עדיין לא נבחר קוד מנהל."
+            }
         }
-        pin = ""
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("כניסת מנהל", color = NeonCyan, fontSize = 24.sp)
-        OutlinedTextField(
-            value = pin, onValueChange = { pin = it.filter { c -> c.isDigit() } },
-            label = { Text("קוד מנהל") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.padding(vertical = 12.dp)
-        )
-        error?.let { Text(it, color = NeonRed, fontSize = 13.sp) }
-        Button(
-            onClick = { submit() },
-            modifier = Modifier.padding(top = 12.dp)
-        ) { Text("כניסה") }
+    PinFrame(title = "כניסת מנהל", text = "מקלידים את קוד המנהל כדי להיכנס.") {
+        PinField(pin, "קוד מנהל", ImeAction.Done, onDone = { submit() }) { pin = it }
+        error?.let { Text(it, color = NeonRed, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+        RoadButton(
+            onClick = { submit() }, enabled = !busy,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 50.dp)
+        ) { Text(if (busy) "בודק…" else "כניסה", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
     }
+}
+
+@Composable
+private fun PinFrame(title: String, text: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(RoadBg)) {
+        RoadHeader()
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Column(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth()
+                    .background(Color.White, RoundedCornerShape(12.dp))
+                    .padding(20.dp)
+            ) {
+                Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text(text, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinField(
+    value: String, label: String, ime: ImeAction,
+    onDone: (() -> Unit)? = null, onChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value, onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(16)) },
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ime),
+        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    )
 }

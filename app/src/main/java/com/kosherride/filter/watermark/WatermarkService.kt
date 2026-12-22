@@ -28,9 +28,17 @@ class WatermarkService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var pkgReceiver: com.kosherride.filter.apps.PackageChangeReceiver? = null
+
     override fun onCreate() {
         super.onCreate()
         goForeground()
+        // התקנות והסרות של אפליקציות (הרכיב שבמניפסט לא מקבל אותן מאנדרואיד 8)
+        runCatching {
+            val r = com.kosherride.filter.apps.PackageChangeReceiver()
+            com.kosherride.filter.apps.PackageChangeReceiver.register(this, r)
+            pkgReceiver = r
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -155,6 +163,7 @@ class WatermarkService : Service() {
     }
 
     override fun onDestroy() {
+        pkgReceiver?.let { r -> runCatching { unregisterReceiver(r) } }; pkgReceiver = null
         poller?.interrupt(); poller = null
         hide()
         super.onDestroy()

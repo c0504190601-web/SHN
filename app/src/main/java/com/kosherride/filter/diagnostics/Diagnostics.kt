@@ -6,7 +6,6 @@ import android.os.Build
 import com.kosherride.filter.devadmin.DeviceOwnerManager
 import com.kosherride.filter.model.CapabilityReport
 import com.kosherride.filter.model.CapabilityStatus
-import com.kosherride.filter.root.RootUtil
 import com.kosherride.filter.security.Prefs
 
 /**
@@ -31,22 +30,9 @@ class Diagnostics(private val ctx: Context) {
         val reports = mutableListOf<CapabilityReport>()
 
         reports += CapabilityReport(
-            "device_owner", "Device Owner",
+            "device_owner", "ניהול המכשיר",
             if (isDO) CapabilityStatus.SUPPORTED else CapabilityStatus.NEEDS_DEVICE_OWNER,
-            if (isDO) "פעיל" else "לא פעיל — יש להפעיל דרך ADB או Root"
-        )
-
-        reports += CapabilityReport(
-            "device_admin", "מנהל מכשיר (Device Admin)",
-            if (owner.isAdminActive()) CapabilityStatus.SUPPORTED else CapabilityStatus.FAILED,
-            if (owner.isAdminActive()) "פעיל" else "לא פעיל"
-        )
-
-        val root = RootUtil.isSuPresent()
-        reports += CapabilityReport(
-            "root", "גישת Root",
-            if (root) CapabilityStatus.SUPPORTED else CapabilityStatus.UNSUPPORTED,
-            if (root) "זוהה su (אופציונלי להפעלה בלי מחשב)" else "לא זוהה — אין צורך בו לחומת האש"
+            if (isDO) "מופעל" else "לא מופעל. מפעילים בלשונית \"לוח בקרה\" באפליקציה."
         )
 
         reports += CapabilityReport(
@@ -54,14 +40,6 @@ class Diagnostics(private val ctx: Context) {
             if (Prefs(ctx).isPinSet) CapabilityStatus.SUPPORTED else CapabilityStatus.NEEDS_PERMISSION,
             if (Prefs(ctx).isPinSet) "מוגדר" else "טרם הוגדר"
         )
-
-        // דגימת הגבלות מפתח: נבדק אם הן זמינות תחת Device Owner.
-        reports += restriction("no_camera", "חסימת מצלמה", isDO)
-        reports += restriction("no_factory_reset", "מניעת איפוס להגדרות יצרן", isDO)
-        reports += restriction("no_install_apps", "מניעת התקנת אפליקציות", isDO)
-        reports += restriction("no_config_vpn", "נעילת הגדרות VPN (לחומת אש)", isDO)
-        reports += restriction("no_debugging", "חסימת אפשרויות מפתח", isDO)
-        reports += restriction("no_safe_boot", "חסימת מצב בטוח", isDO)
 
         reports += networkReports(isDO)
 
@@ -79,7 +57,7 @@ class Diagnostics(private val ctx: Context) {
         val store = com.kosherride.filter.apps.AppPolicyStore(ctx)
         val running = fw.isRunning()
 
-        val mode = if (prefs.filterMode) "סינון דומיינים" else "חסימה לפי אפליקציה"
+        val mode = if (prefs.filterMode) "סינון אתרים" else "חסימה לפי אפליקציה"
         val parts = mutableListOf(mode, if (store.defaultAllow) "ברירת מחדל: מותר" else "ברירת מחדל: חסום")
         if (prefs.blockWholeDevice && !prefs.filterMode) parts += "נתק אינטרנט לכל האפליקציות: פועל"
         if (com.kosherride.filter.filter.AdBlocker(ctx).enabled) parts += "חסימת פרסומות"
@@ -87,12 +65,12 @@ class Diagnostics(private val ctx: Context) {
         out += CapabilityReport(
             "fw_state", "חומת אש",
             if (running) CapabilityStatus.SUPPORTED else if (prefs.firewallEnabled) CapabilityStatus.FAILED else CapabilityStatus.UNSUPPORTED,
-            (if (running) "פעילה · " else if (prefs.firewallEnabled) "אמורה לפעול אך לא רצה · " else "כבויה · ") + parts.joinToString(" · ")
+            (if (running) "פעילה · " else if (prefs.firewallEnabled) "אמורה לפעול אבל לא רצה · " else "כבויה · ") + parts.joinToString(" · ")
         )
         // מצב שמנתק את כל המכשיר בכוונה — מסומן כדי שלא יתבלבל עם תקלה
         if (running && !prefs.filterMode && prefs.blockWholeDevice) {
             out += CapabilityReport("fw_all", "ניתוק אינטרנט מלא", CapabilityStatus.FAILED,
-                "המתג 'נתק אינטרנט לכל האפליקציות' פועל — אף אפליקציה (חוץ מהניהול) לא גולשת")
+                "המתג \"ניתוק האינטרנט לכל האפליקציות\" דלוק, ולכן אף אפליקציה לא גולשת (חוץ מהניהול).")
         }
 
         if (isDO && Build.VERSION.SDK_INT >= 29) runCatching {
@@ -104,7 +82,7 @@ class Diagnostics(private val ctx: Context) {
                 if (lockdown) CapabilityStatus.FAILED else CapabilityStatus.SUPPORTED,
                 when {
                     pkg == null -> "לא מוגדר"
-                    lockdown -> "Lockdown פעיל — מנתק אפליקציות מורשות! ($pkg)"
+                    lockdown -> "Lockdown פעיל ומנתק גם אפליקציות מורשות ($pkg)"
                     else -> "מוגדר, בלי Lockdown"
                 })
         }
@@ -127,7 +105,7 @@ class Diagnostics(private val ctx: Context) {
             out += CapabilityReport("net_phys", "רשת המכשיר",
                 when { caps == null -> CapabilityStatus.FAILED; validated -> CapabilityStatus.SUPPORTED; else -> CapabilityStatus.UNKNOWN },
                 when {
-                    caps == null -> "אין רשת פעילה (Wi-Fi/סלולרי) — הבעיה לפני חומת האש"
+                    caps == null -> "אין רשת פעילה (Wi-Fi או סלולרי). הבעיה לא בחומת האש."
                     validated -> "$kind · מחובר לאינטרנט"
                     else -> "$kind · מחובר, אבל המערכת לא אימתה גישה לאינטרנט"
                 })
@@ -141,7 +119,7 @@ class Diagnostics(private val ctx: Context) {
             }.getOrDefault(false)
             out += CapabilityReport("roaming", "חסימת נדידה",
                 if (roaming) CapabilityStatus.FAILED else CapabilityStatus.SUPPORTED,
-                if (roaming) "המכשיר בנדידה וההגבלה פעילה — הנתונים הסלולריים חסומים" else "פעילה (המכשיר לא בנדידה)")
+                if (roaming) "המכשיר בנדידה וההגבלה פעילה, ולכן הנתונים הסלולריים חסומים" else "פעילה (המכשיר לא בנדידה)")
         }
 
         val err = prefs.lastSyncError
@@ -157,15 +135,4 @@ class Diagnostics(private val ctx: Context) {
         return out
     }
 
-    /**
-     * הגבלות UserManager מיושמות ע"י Device Owner.
-     * כשאין DO הן אינן זמינות — מדווחים NEEDS_DEVICE_OWNER, בלי להעמיד פנים שהוחלו.
-     */
-    private fun restriction(key: String, title: String, isDO: Boolean): CapabilityReport {
-        return if (isDO) {
-            CapabilityReport(key, title, CapabilityStatus.SUPPORTED, "זמין להחלה")
-        } else {
-            CapabilityReport(key, title, CapabilityStatus.NEEDS_DEVICE_OWNER, "דורש Device Owner")
-        }
-    }
 }

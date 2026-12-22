@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.kosherride.filter.devadmin.DeviceOwnerManager
 import com.kosherride.filter.security.PinManager
-import com.kosherride.filter.security.Prefs
 import com.kosherride.filter.ui.screens.HomeScreen
 import com.kosherride.filter.ui.screens.OnboardingScreen
 import com.kosherride.filter.ui.screens.PinEntryScreen
@@ -53,7 +52,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val pm = PinManager(this)
-        val prefs = Prefs(this)
         val owner = DeviceOwnerManager(this)
 
         // חיבור אוטומטי לשרת (נרשם רק אחרי הפעלת Device Owner)
@@ -96,10 +94,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSkipLimited = { phase = afterOnboard() }
                             )
-                            Phase.SETUP_PIN -> PinSetupScreen(pm) {
-                                prefs.setupDone = true
-                                phase = Phase.HOME
-                            }
+                            Phase.SETUP_PIN -> PinSetupScreen(pm) { phase = Phase.HOME }
                             Phase.ENTER_PIN -> PinEntryScreen(pm) { phase = Phase.HOME }
                             Phase.HOME -> HomeScreen()
                         }

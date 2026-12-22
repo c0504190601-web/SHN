@@ -15,8 +15,6 @@ class DeviceOwnerManager(private val ctx: Context) {
     private val dpm =
         ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
 
-    val adbCommand = "adb shell dpm set-device-owner com.kosherride.filter/.admin.AdminReceiver"
-
     fun isDeviceOwner(): Boolean = dpm.isDeviceOwnerApp(ctx.packageName)
 
     fun isAdminActive(): Boolean = dpm.isAdminActive(AdminReceiver.component(ctx))

@@ -30,6 +30,15 @@ import com.kosherride.filter.ui.theme.RoadYellow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.Shape
+import com.kosherride.filter.ui.theme.RoadInk
+import com.kosherride.filter.ui.theme.RoadLine
 
 @Composable
 fun KCard(title: String? = null, content: @Composable () -> Unit) {
@@ -49,6 +58,77 @@ fun KCard(title: String? = null, content: @Composable () -> Unit) {
             }
             Column(Modifier.padding(top = 10.dp)) { content() }
         } else content()
+    }
+}
+
+/** פינות של שלט: מעוגלות מעט, לא "גלולה". */
+val RoadShape: Shape = RoundedCornerShape(8.dp)
+
+/** כפתור ראשי (מלא). */
+@Composable
+fun RoadButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = RoadGreen,
+    content: @Composable RowScope.() -> Unit
+) {
+    Button(
+        onClick = onClick, modifier = modifier, enabled = enabled, shape = RoadShape,
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+        content = content
+    )
+}
+
+/** כפתור משני (מסגרת). */
+@Composable
+fun RoadOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoadShape,
+    content: @Composable RowScope.() -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick, modifier = modifier, enabled = enabled, shape = shape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        content = content
+    )
+}
+
+/** בחירה אחת מכמה (למשל מצב פעולה): הנבחר בירוק מלא. */
+@Composable
+fun RoadChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .padding(vertical = 2.dp)
+            .background(if (selected) RoadGreen else Color.White, RoadShape)
+            .border(1.dp, if (selected) RoadGreen else RoadLine, RoadShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(label, color = if (selected) Color.White else RoadInk, fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
+/** כותרת עליונה משותפת: פס ירוק עם הלוגו, ומתחתיו קו הפרדה צהוב. */
+@Composable
+fun RoadHeader(subtitle: String? = null, trailing: @Composable () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().background(RoadGreen).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RoadShield(Modifier.width(26.dp).height(31.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("נסיעה כשרה", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+            }
+            trailing()
+        }
+        RoadStripe()
     }
 }
 

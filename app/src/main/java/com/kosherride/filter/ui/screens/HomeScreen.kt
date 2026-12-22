@@ -1,8 +1,5 @@
 package com.kosherride.filter.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
+import com.kosherride.filter.ui.RoadOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -72,24 +69,15 @@ fun HomeScreen() {
     var tab by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        // כותרת בסגנון שלט דרכים: פס ירוק, מגן, מספר מכשיר במסגרת, וקו הפרדה צהוב
-        Row(
-            Modifier.fillMaxWidth().background(com.kosherride.filter.ui.theme.RoadGreen)
-                .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            com.kosherride.filter.ui.RoadShield(Modifier.width(24.dp).height(29.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("נסיעה כשרה", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.weight(1f))
+        // כותרת: פס ירוק עם הלוגו ומספר המכשיר, וקו הפרדה צהוב
+        com.kosherride.filter.ui.RoadHeader {
             val num = deviceNumberState()
             if (num != null) Text(
                 "מכשיר $num", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.border(2.dp, Color.White, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                modifier = Modifier.border(2.dp, Color.White, com.kosherride.filter.ui.RoadShape)
                     .padding(horizontal = 10.dp, vertical = 3.dp)
             )
         }
-        com.kosherride.filter.ui.RoadStripe()
         ScrollableTabRow(
             selectedTabIndex = tab,
             edgePadding = 8.dp,
@@ -153,10 +141,10 @@ private fun DashboardTab() {
 
     KCard("מצב הגנה") {
         Text(
-            if (isDO) "המכשיר מנוהל כ-Device Owner." else "המכשיר אינו Device Owner — חלק מההגבלות לא יחולו.",
+            if (isDO) "המכשיר מנוהל. ההגבלות והחסימות פעילות."
+            else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\" למטה.",
             color = if (isDO) NeonGreen else NeonAmber, fontSize = 15.sp, fontWeight = FontWeight.Medium
         )
-        Text("קוד מנהל: מוגדר", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 
     KCard("פרטי מכשיר") { info.forEach { (k, v) -> KeyValueRow(k, v) } }
@@ -170,40 +158,18 @@ private fun DashboardTab() {
     }
 }
 
-/** פותח את מסך אפשרויות המפתחים (אם מופעל); אחרת את ההגדרות הכלליות. */
-internal fun openDevOptions(ctx: android.content.Context) {
-    val tries = listOf(
-        android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
-        android.provider.Settings.ACTION_SETTINGS
-    )
-    for (a in tries) {
-        if (runCatching {
-                ctx.startActivity(android.content.Intent(a).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.isSuccess) return
-    }
-}
-
-internal fun openSettings(ctx: android.content.Context) {
-    runCatching {
-        ctx.startActivity(
-            android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
-}
-
 @Composable
 private fun DiagnosticsTab() {
     val ctx = LocalContext.current
     val diag = remember { Diagnostics(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val reports = remember(refresh) { diag.run() }
-    var iconHidden by remember { mutableStateOf(IconVisibility.isHidden(ctx)) }
+    val iconHidden = remember(refresh) { IconVisibility.isHidden(ctx) }
 
-    KCard("אבחון יכולות") {
+    KCard("אבחון") {
         Text(
-            "מצב אמיתי מה-API. זו דגימה; כל מתגי ההגבלות נבנים בשלב 4.",
-            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
+            "המצב בפועל של רכיבי ההגנה, כפי שהמערכת מדווחת. אותו מידע מוצג גם באתר הניהול.",
+            color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)
         )
         reports.forEach { rep ->
             Row(
@@ -218,23 +184,15 @@ private fun DiagnosticsTab() {
                 StatusChip(rep.status)
             }
         }
-        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 8.dp)) { Text("רענן אבחון") }
+        RoadOutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 8.dp)) { Text("רענון") }
     }
 
     KCard("אייקון האפליקציה") {
+        KeyValueRow("מצב", if (iconHidden) "מוסתר" else "מוצג")
         Text(
-            "הסתרה והחזרה של האייקון נשלטות מאתר הניהול (שלב 5). " +
-                "הכפתור הבא זמני, לבדיקה בלבד, עד שהאתר יוקם.",
-            color = TextMuted, fontSize = 12.sp
+            "הסתרה והצגה של האייקון נעשות מאתר הניהול. כשהאייקון מוסתר נכנסים לאפליקציה בחייגן: *#*#5374#*#*",
+            color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)
         )
-        Text(
-            "מצב נוכחי: " + if (iconHidden) "מוסתר" else "מוצג",
-            color = TextPrimary, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)
-        )
-        OutlinedButton(
-            onClick = { IconVisibility.setHidden(ctx, !iconHidden); iconHidden = !iconHidden },
-            modifier = Modifier.padding(top = 6.dp)
-        ) { Text(if (iconHidden) "הצג אייקון (זמני)" else "הסתר אייקון (זמני)") }
     }
 }
 
@@ -293,7 +251,7 @@ private fun FrpCard() {
         if (deviceAccounts.isNotEmpty()) {
             Text("חשבונות במכשיר — הקש לבחירה:", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             deviceAccounts.forEach { acc ->
-                OutlinedButton(onClick = { email = acc }, modifier = Modifier.padding(top = 2.dp)) {
+                RoadOutlinedButton(onClick = { email = acc }, modifier = Modifier.padding(top = 2.dp)) {
                     Text(acc, fontSize = 12.sp)
                 }
             }
@@ -303,7 +261,7 @@ private fun FrpCard() {
                 color = NeonAmber, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
             )
         }
-        OutlinedButton(
+        RoadOutlinedButton(
             enabled = gms && !busy, onClick = { save(on || email.isNotBlank()) },
             modifier = Modifier.padding(top = 6.dp)
         ) { Text("שמור") }
@@ -327,12 +285,12 @@ private fun ReleaseCard(onDone: () -> Unit) {
                 "ומסיר את האפליקציה מניהול המכשיר. אחרי זה אפשר להסיר אותה כמו כל אפליקציה.",
             color = TextMuted, fontSize = 12.sp
         )
-        androidx.compose.material3.Button(
+        com.kosherride.filter.ui.RoadButton(
             onClick = { ask = true },
             enabled = isDO,
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = NeonRed),
+            color = NeonRed,
             modifier = Modifier.padding(top = 8.dp)
-        ) { Text("הסר ניהול והחזר את המכשיר למצב רגיל", color = Color.White) }
+        ) { Text("הסרת הניהול והחזרת המכשיר למצב רגיל") }
         result?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
     }
 
@@ -340,7 +298,7 @@ private fun ReleaseCard(onDone: () -> Unit) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("להסיר את הניהול?") },
-            text = { Text("כל ההגבלות יבוטלו והמכשיר יחזור למצב רגיל. לחזרה לניהול צריך להגדיר שוב Device Owner דרך מחשב.") },
+            text = { Text("כל ההגבלות יבוטלו והמכשיר יחזור למצב רגיל. כדי לנהל אותו שוב, צריך להפעיל מחדש את ניהול המכשיר.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     ask = false
@@ -396,7 +354,7 @@ private fun WatermarkCard() {
             )
         }
         Text(
-            "סמל מגן חצי-שקוף עם הכיתוב \"נסיעה כשרה\". לחיצות עוברות דרכו, כך שהוא לא מפריע לשימוש.",
+            "סמל מגן שקוף למחצה עם הכיתוב \"נסיעה כשרה\". הוא לא חוסם לחיצות ולא מפריע לשימוש.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
         // מיקום הסמל
@@ -404,29 +362,24 @@ private fun WatermarkCard() {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("מיקום:", color = TextPrimary, fontSize = 13.sp)
             Spacer(Modifier.width(8.dp))
-            ModeChip("במרכז (גדול)", pos == "center") { wc.setPosition(ctx, "center"); pos = "center" }
+            com.kosherride.filter.ui.RoadChip("במרכז, גדול", pos == "center") { wc.setPosition(ctx, "center"); pos = "center" }
             Spacer(Modifier.width(6.dp))
-            ModeChip("בצד שמאל (קטן)", pos == "left") { wc.setPosition(ctx, "left"); pos = "left" }
+            com.kosherride.filter.ui.RoadChip("בצד שמאל, קטן", pos == "left") { wc.setPosition(ctx, "left"); pos = "left" }
         }
         if (on && !perm) {
             Text(
-                "נדרשת הרשאה חד-פעמית: \"הצגה מעל אפליקציות אחרות\".",
+                "צריך לאשר פעם אחת את ההרשאה \"הצגה מעל אפליקציות אחרות\".",
                 color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
             )
             Row(Modifier.padding(top = 4.dp)) {
-                OutlinedButton(onClick = { runCatching { ctx.startActivity(wc.permissionIntent(ctx)) } }) { Text("פתח הרשאה") }
+                RoadOutlinedButton(onClick = { runCatching { ctx.startActivity(wc.permissionIntent(ctx)) } }) { Text("פתיחת ההרשאה") }
                 if (RootUtil.isSuPresent()) {
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = {
+                    RoadOutlinedButton(onClick = {
                         if (wc.grantViaRoot(ctx)) { perm = wc.hasPermission(ctx); wc.sync(ctx) }
-                    }) { Text("אשר דרך Root") }
+                    }) { Text("אישור ברוט") }
                 }
             }
-            Text(
-                "או דרך ADB: adb shell appops set com.kosherride.filter SYSTEM_ALERT_WINDOW allow",
-                color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(top = 4.dp)
-            )
         }
     }
 }
@@ -462,12 +415,12 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
             num != null -> {
                 Text(num, color = NeonCyan, fontSize = 44.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "זה מספר המכשיר באתר הניהול. כדי לשנות הגדרות מרחוק — נכנסים באתר למכשיר לפי המספר הזה.",
+                    "זה מספר המכשיר באתר הניהול. כדי לשנות הגדרות מרחוק, נכנסים באתר למכשיר לפי המספר הזה.",
                     color = TextMuted, fontSize = 12.sp
                 )
             }
             !isDO -> Text(
-                "המספר יינתן אוטומטית מיד אחרי הפעלת הרשאת הניהול (Device Owner).",
+                "המספר יינתן לבד מיד אחרי הפעלת ניהול המכשיר.",
                 color = NeonAmber, fontSize = 13.sp
             )
             else -> {
@@ -481,9 +434,9 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
                     Text("השרת יכול לקחת עד דקה להתעורר.", color = TextMuted, fontSize = 12.sp)
                 } else {
                     Text("ממתין לחיבור לאינטרנט", color = NeonAmber, fontSize = 13.sp)
-                    Text("אין צורך לעשות דבר — בפעם הראשונה שיהיה אינטרנט המכשיר יקבל מספר לבד.", color = TextMuted, fontSize = 12.sp)
+                    Text("אין צורך לעשות דבר. בפעם הראשונה שיהיה אינטרנט, המכשיר יקבל מספר לבד.", color = TextMuted, fontSize = 12.sp)
                 }
-                OutlinedButton(
+                RoadOutlinedButton(
                     onClick = { com.kosherride.filter.sync.SyncScheduler.now(ctx); msg = "מנסה שוב…" },
                     modifier = Modifier.padding(top = 6.dp)
                 ) { Text("נסה שוב") }
@@ -495,26 +448,35 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
             else "—"
             KeyValueRow("סנכרון אחרון", lastSync)
             Row(Modifier.padding(top = 6.dp)) {
-                OutlinedButton(enabled = !busy, onClick = {
+                RoadOutlinedButton(enabled = !busy, onClick = {
                     busy = true; msg = "מסנכרן..."
                     scope.launch {
                         val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.kosherride.filter.sync.SyncClient(ctx).sync()
+                            // אותה נעילה של הסנכרון ברקע — שני סנכרונים לא רצים יחד
+                            synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) {
+                                com.kosherride.filter.sync.SyncClient(ctx).sync()
+                            }
                         }
-                        msg = if (ok) "סונכרן" else "הסנכרון נכשל"; busy = false; onChanged()
+                        msg = if (ok) "הסנכרון הושלם" else "הסנכרון נכשל. בודקים חיבור לאינטרנט ומנסים שוב."; busy = false; onChanged()
                     }
                 }) { Text("סנכרן עכשיו") }
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(enabled = !busy, onClick = {
+                RoadOutlinedButton(enabled = !busy, onClick = {
                     busy = true; msg = "שולח..."
                     scope.launch {
                         val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            com.kosherride.filter.sync.SyncClient(ctx).pushLocal()
+                            synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) {
+                                com.kosherride.filter.sync.SyncClient(ctx).pushLocal()
+                            }
                         }
-                        msg = if (ok) "המצב נשלח לאתר" else "השליחה נכשלה"; busy = false
+                        msg = if (ok) "האתר עודכן לפי ההגדרות במכשיר" else "העדכון נכשל. בודקים חיבור לאינטרנט ומנסים שוב."; busy = false
                     }
-                }) { Text("שלח מצב נוכחי לאתר") }
+                }) { Text("עדכון האתר מהמכשיר") }
             }
+            Text(
+                "שינויים שעושים כאן נשמרים במכשיר. \"עדכון האתר מהמכשיר\" מעתיק אותם לאתר, כדי ששינוי הבא מהאתר לא יחזיר אותם.",
+                color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
+            )
         }
         msg?.let { Text(it, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
     }
@@ -558,33 +520,22 @@ private fun FirewallTab() {
             )
         }
         Text(
-            "ברירת המחדל: הכול חסום, ומאשרים לכל אפליקציה בנפרד בלשונית 'אפליקציות'. ללא Root.",
+            "חומת האש פועלת בתוך הטלפון, בלי רוט. אילו אפליקציות גולשות קובעים בלשונית \"אפליקציות\".",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
     }
 
     KCard("מצב פעולה") {
         val filter = remember(refresh) { fw.filterMode() }
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(if (filter) "סינון דומיינים (DNS)" else "חסימה לפי אפליקציה", color = TextPrimary, fontSize = 14.sp)
-                Text(
-                    if (filter) "רשימות אתרים מותרים/חסומים (לשונית 'סינון')"
-                    else "כל אפליקציה מותרת או חסומה לרשת במלואה",
-                    color = TextMuted, fontSize = 12.sp
-                )
-            }
-            androidx.compose.material3.Switch(
-                checked = filter,
-                onCheckedChange = { fw.setFilterMode(it); refresh++ }
-            )
+        Row {
+            com.kosherride.filter.ui.RoadChip("סינון אתרים (מומלץ)", filter) { fw.setFilterMode(true); refresh++ }
+            Spacer(Modifier.width(8.dp))
+            com.kosherride.filter.ui.RoadChip("חסימה לפי אפליקציה", !filter) { fw.setFilterMode(false); refresh++ }
         }
         Text(
-            "אנדרואיד מריץ VPN אחד, לכן בוחרים מצב אחד בכל רגע.",
-            color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+            if (filter) "חוסם אפליקציות לא מורשות, וגם מסנן אתרים, פרסומות, גוגל מפות ודפדפן פנימי."
+            else "חוסם את האינטרנט לאפליקציות לא מורשות בלבד. סינון אתרים, פרסומות ומפות לא פועלים במצב הזה.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
         )
     }
 
@@ -601,8 +552,8 @@ private fun FirewallTab() {
                     color = TextPrimary, fontSize = 14.sp
                 )
                 Text(
-                    if (defAllow) "חוסמים אפליקציה בלשונית 'אפליקציות' ← כיבוי 'אפשר אינטרנט'. אפליקציות חדשות ממתינות לאישור."
-                    else "רק אפליקציות שהופעל להן 'אפשר אינטרנט' גולשות.",
+                    if (defAllow) "חוסמים אפליקציה בלשונית \"אפליקציות\". אפליקציה חדשה חסומה עד שמאשרים אותה."
+                    else "גולשות רק אפליקציות שהודלק להן \"אינטרנט\" בלשונית \"אפליקציות\".",
                     color = TextMuted, fontSize = 12.sp
                 )
             }
@@ -621,7 +572,10 @@ private fun FirewallTab() {
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("נתק אינטרנט לכל האפליקציות (מצב חסימה)", color = TextPrimary, fontSize = 14.sp)
+            Column(Modifier.weight(1f)) {
+                Text("ניתוק האינטרנט לכל האפליקציות", color = TextPrimary, fontSize = 14.sp)
+                Text("רק במצב \"חסימה לפי אפליקציה\". האפליקציה הזו נשארת מחוברת לאתר הניהול.", color = TextMuted, fontSize = 12.sp)
+            }
             androidx.compose.material3.Switch(
                 checked = blockAll,
                 onCheckedChange = { fw.setBlockWholeDevice(it); refresh++ }
@@ -633,11 +587,10 @@ private fun FirewallTab() {
         KeyValueRow("מורשות לאינטרנט", counts.allowed.toString())
         KeyValueRow("חסומות", counts.blocked.toString())
         Text(
-            "אנדרואיד מאפשר בד\"כ VPN פעיל אחד; VPN אחר עלול להתנגש. " +
-                "סינון DNS ורשימות דומיינים (כולל דפדפן פנימי) מגיעים בשלב 3ב.",
+            "אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת תנתק את חומת האש.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
-        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 6.dp)) { Text("רענן") }
+        RoadOutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 6.dp)) { Text("רענון") }
     }
 }
 
@@ -650,32 +603,32 @@ private fun FilteringTab() {
 
     KCard("מצב סינון") {
         Text(
-            "פעיל רק כאשר חומת האש במצב 'סינון דומיינים'.",
+            "פועל כשחומת האש דלוקה במצב \"סינון אתרים\".",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
         )
         Row {
-            ModeChip("רשימה שחורה (הכול מותר חוץ מ-)", mode == com.kosherride.filter.filter.DomainStore.ListMode.BLOCK) {
+            com.kosherride.filter.ui.RoadChip("הכול פתוח חוץ מהחסומים", mode == com.kosherride.filter.filter.DomainStore.ListMode.BLOCK) {
                 store.listMode = com.kosherride.filter.filter.DomainStore.ListMode.BLOCK; refresh++
             }
             Spacer(Modifier.width(6.dp))
-            ModeChip("רשימה לבנה (הכול חסום חוץ מ-)", mode == com.kosherride.filter.filter.DomainStore.ListMode.ALLOW) {
+            com.kosherride.filter.ui.RoadChip("הכול חסום חוץ מהמותרים", mode == com.kosherride.filter.filter.DomainStore.ListMode.ALLOW) {
                 store.listMode = com.kosherride.filter.filter.DomainStore.ListMode.ALLOW; refresh++
             }
         }
-        Text("שרת DNS במעלה הזרם: ${store.upstreamDns}", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        FilterModeFix { refresh++ }
     }
 
     AdBlockCard()
     MapsFilterCard()
 
     DomainEditor(
-        title = "דומיינים חסומים",
+        title = "אתרים חסומים",
         items = remember(refresh) { store.blocked().toList() },
         onAdd = { store.addBlocked(it); refresh++ },
         onRemove = { store.removeBlocked(it); refresh++ }
     )
     DomainEditor(
-        title = "דומיינים מותרים (רשימה לבנה)",
+        title = "אתרים מותרים",
         items = remember(refresh) { store.allowed().toList() },
         onAdd = { store.addAllowed(it); refresh++ },
         onRemove = { store.removeAllowed(it); refresh++ }
@@ -683,14 +636,14 @@ private fun FilteringTab() {
 
     KCard {
         Text(
-            "סינון DNS אינו עמיד בפני DoH/DoT או כתובות IP קשיחות. לחסימה קשיחה של אפליקציה " +
-                "השתמש במצב 'חסימה לפי אפליקציה'. מומלץ לבדוק על מכשיר אמיתי.",
+            "סינון האתרים לא תופס אפליקציה שמתחברת ישירות לכתובת מספרית. כדי לחסום אפליקציה כזו לגמרי, " +
+                "מכבים לה את האינטרנט בלשונית \"אפליקציות\".",
             color = TextMuted, fontSize = 12.sp
         )
     }
 }
 
-/** סינון תמונות וסרטונים בגוגל מפות. */
+/** חסימת פרסומות בתוך אפליקציות (דרך מנוע ה-DNS). */
 @Composable
 private fun AdBlockCard() {
     val ctx = LocalContext.current
@@ -711,7 +664,7 @@ private fun AdBlockCard() {
                     when {
                         !on -> "כבוי"
                         ready -> "פעיל — ${com.kosherride.filter.filter.AdBlocker.BUILTIN.size} שרתי פרסום חסומים"
-                        else -> "מופעל, ממתין לחומת האש במצב 'סינון דומיינים'"
+                        else -> "מופעל, אבל חומת האש לא במצב \"סינון אתרים\""
                     },
                     color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
                 )
@@ -726,10 +679,11 @@ private fun AdBlockCard() {
             )
         }
         Text(
-            "חל על כל האפליקציות. מקום הפרסומת יכול להישאר ריק. אם אפליקציה מפסיקה לעבוד — " +
-                "הוסף את הכתובת שלה ל'דומיינים מותרים' והיא תשוחרר. פרסומות בתוך סרטונים לא נחסמות.",
+            "חל על כל האפליקציות. מקום הפרסומת יכול להישאר ריק. אם אפליקציה מפסיקה לעבוד, " +
+                "מוסיפים את הכתובת שלה ל\"אתרים מותרים\". פרסומות בתוך סרטונים לא נחסמות.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
+        if (on && !ready) FilterModeFix { refresh++ }
     }
 }
 
@@ -758,7 +712,7 @@ private fun MapsFilterCard() {
                     when {
                         !on -> "כבוי"
                         ready -> "פעיל — תמונות, סרטונים ו-Street View חסומים"
-                        else -> "מופעל, אך ממתין למצב 'סינון דומיינים'"
+                        else -> "מופעל, אבל חומת האש לא במצב \"סינון אתרים\""
                     },
                     color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
                 )
@@ -773,31 +727,15 @@ private fun MapsFilterCard() {
             )
         }
         Text(
-            "המפה, החיפוש והניווט ממשיכים לעבוד. ללא Root. " +
+            "המפה, החיפוש והניווט ממשיכים לעבוד. " +
                 (if (android.os.Build.VERSION.SDK_INT >= 29) "חל על גוגל מפות בלבד."
                  else "באנדרואיד מתחת ל-10 החסימה חלה על כל המכשיר (גם תמונות Google באפליקציות אחרות)."),
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
         )
         if (!installed) Text("גוגל מפות לא מותקנת במכשיר.", color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        if (on && !ready) {
-            Text(
-                "הסינון עובד דרך חומת האש במצב 'סינון דומיינים'. במצב 'חסימה לפי אפליקציה' גוגל מפות עוקפת את המנהרה.",
-                color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
-            )
-            OutlinedButton(
-                onClick = {
-                    fw.setFilterMode(true)
-                    if (!fw.isRunning()) {
-                        if (fw.consentIntent() == null) fw.enable()
-                        else EventLog.warn(ctx, "Maps", "נדרש אישור VPN — הפעל את חומת האש בלשונית 'חומת אש'")
-                    }
-                    refresh++
-                },
-                modifier = Modifier.padding(top = 4.dp)
-            ) { Text("עבור למצב סינון דומיינים והפעל") }
-        }
+        if (on && !ready) FilterModeFix { refresh++ }
         if (on) Text(
-            "אחרי ההפעלה: עצור את גוגל מפות ונקה את המטמון שלה, כדי שתמונות שכבר נשמרו לא יוצגו.",
+            "אחרי ההפעלה: עוצרים את גוגל מפות ומנקים את המטמון שלה, כדי שתמונות שכבר נשמרו לא יוצגו.",
             color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
         )
     }
@@ -810,17 +748,35 @@ private fun MapsFilterCard() {
     )
 }
 
+/**
+ * כשחומת האש כבויה או לא במצב "סינון אתרים": כפתור שמעביר למצב הנכון ומדליק אותה.
+ * אם אנדרואיד צריך אישור VPN (כשאין ניהול מכשיר) — מציג את חלון האישור, ורק אחריו מדליק.
+ */
 @Composable
-private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val c = if (selected) NeonCyan else TextMuted
-    androidx.compose.foundation.layout.Box(
-        Modifier
-            .border(1.dp, c.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .background(if (selected) NeonCyan.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent,
-                androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) { Text(label, color = c, fontSize = 11.sp) }
+private fun FilterModeFix(onChanged: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
+    var tick by remember { mutableStateOf(0) }
+    val ready = remember(tick) { fw.isRunning() && fw.filterMode() }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) fw.enable(); tick++; onChanged() }
+    if (ready) return
+    Text(
+        if (!fw.isRunning()) "חומת האש כבויה, ולכן הסינון לא פועל." else "חומת האש במצב \"חסימה לפי אפליקציה\", ולכן הסינון לא פועל.",
+        color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+    )
+    RoadOutlinedButton(
+        onClick = {
+            fw.setFilterMode(true)
+            if (!fw.isRunning()) {
+                val consent = fw.consentIntent()
+                if (consent != null) launcher.launch(consent) else fw.enable()
+            }
+            tick++; onChanged()
+        },
+        modifier = Modifier.padding(top = 4.dp)
+    ) { Text("הדלקת חומת האש במצב סינון אתרים") }
 }
 
 @Composable
@@ -830,14 +786,18 @@ private fun DomainEditor(title: String, items: List<String>, onAdd: (String) -> 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it },
-                label = { Text("example.com") }, singleLine = true,
+                label = { Text("כתובת, למשל example.com") }, singleLine = true,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { if (input.isNotBlank()) { onAdd(input); input = "" } }) { Text("הוסף") }
+            RoadOutlinedButton(onClick = {
+                val d = cleanDomain(input)
+                if (d.isNotEmpty()) onAdd(d)
+                input = ""
+            }) { Text("הוספה") }
         }
         if (items.isEmpty()) {
-            Text("אין פריטים.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("הרשימה ריקה.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         } else {
             items.forEach { d ->
                 Row(
@@ -846,7 +806,7 @@ private fun DomainEditor(title: String, items: List<String>, onAdd: (String) -> 
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(d, color = TextPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-                    OutlinedButton(onClick = { onRemove(d) }) { Text("הסר") }
+                    RoadOutlinedButton(onClick = { onRemove(d) }) { Text("הסרה") }
                 }
             }
         }
@@ -861,25 +821,23 @@ private fun RestrictionsTab() {
     val isDO = remember(refresh) { mgr.isDeviceOwner() }
     val groups = remember { com.kosherride.filter.restrictions.RestrictionsManager.all().groupBy { it.group } }
 
-    if (!isDO) {
-        KCard {
-            Text(
-                "הגבלות המערכת דורשות Device Owner פעיל. הפעל אותו בלשונית 'לוח בקרה'. " +
-                    "המתגים מושבתים עד אז.",
-                color = NeonAmber, fontSize = 13.sp
-            )
-        }
+    val msgs = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    KCard {
+        Text(
+            if (isDO) "מתג דלוק = הפעולה חסומה במכשיר."
+            else "ההגבלות פועלות רק כשניהול המכשיר מופעל (בלשונית \"לוח בקרה\"). עד אז המתגים נעולים.",
+            color = if (isDO) TextMuted else NeonAmber, fontSize = 13.sp
+        )
     }
 
     groups.forEach { (group, defs) ->
         KCard(group) {
             defs.forEach { def ->
-                var msg by remember(refresh) { mutableStateOf<String?>(null) }
                 val applied = remember(refresh) { mgr.isApplied(def) }
-                // לחיצה על כל השורה מחליפה את המתג
+                // לחיצה על כל השורה מחליפה את המתג. הודעת שגיאה נשמרת לפי הגבלה (לא נמחקת ברענון).
                 val toggle = { on: Boolean ->
                     val r = mgr.apply(def, on)
-                    if (!r.ok) msg = r.message
+                    if (r.ok) msgs.remove(def.id) else msgs[def.id] = r.message
                     refresh++
                 }
                 Row(
@@ -891,7 +849,7 @@ private fun RestrictionsTab() {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(def.title, color = TextPrimary, fontSize = 14.sp)
-                        msg?.let { Text(it, color = NeonAmber, fontSize = 11.sp) }
+                        msgs[def.id]?.let { Text(it, color = NeonAmber, fontSize = 12.sp) }
                     }
                     androidx.compose.material3.Switch(
                         checked = applied,
@@ -919,11 +877,14 @@ private fun LogTab() {
             Text(it, color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(vertical = 1.dp))
         }
-        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 8.dp)) { Text("רענן") }
+        RoadOutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 8.dp)) { Text("רענון") }
     }
 }
 
-private fun copy(ctx: Context, text: String) {
-    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("adb", text))
-}
+/** מנקה כתובת שהוקלדה: בלי http://, בלי נתיב ובלי www., באותיות קטנות. */
+private fun cleanDomain(input: String): String =
+    input.trim().lowercase()
+        .removePrefix("http://").removePrefix("https://")
+        .substringBefore('/').substringBefore('?').substringBefore(':')
+        .removePrefix("www.").trim('.')
+        .takeIf { it.contains('.') && it.all { c -> c.isLetterOrDigit() || c == '.' || c == '-' } } ?: ""

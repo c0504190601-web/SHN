@@ -13,6 +13,8 @@ class AdminReceiver : DeviceAdminReceiver() {
         com.kosherride.filter.sync.SyncScheduler.now(context)
         // השירות הקבוע: רישום מיידי + בדיקה כל 30 שניות מול האתר
         com.kosherride.filter.watermark.WatermarkController.sync(context)
+        // ההפעלה הסתיימה (גם אם נעשתה מהמחשב) — התראת קודי ההפעלה כבר לא נחוצה
+        com.kosherride.filter.devadmin.ActivationHelper.cancelCodesNotification(context)
     }
 
     override fun onDisabled(context: Context, intent: android.content.Intent) {

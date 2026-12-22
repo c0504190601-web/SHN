@@ -58,7 +58,7 @@ object ActivationHelper {
     // ---------- התראה עם כפתורי העתקה ----------
 
     private const val CHANNEL = "activation_codes"
-    private const val NOTIF_ID = 4201
+    private const val NOTIF_ID = 4310
     internal const val ACTION_COPY = "com.kosherride.filter.action.COPY_ACTIVATION_CODE"
     internal const val EXTRA_WHICH = "which"
     internal const val WHICH_DEV = "dev"

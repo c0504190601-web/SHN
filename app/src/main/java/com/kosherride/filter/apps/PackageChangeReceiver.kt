@@ -3,24 +3,41 @@ package com.kosherride.filter.apps
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import com.kosherride.filter.log.EventLog
 
 /**
- * אפליקציה חדשה שמותקנת לאחר ההגדרה נשארת חסומה לרשת כברירת מחדל
- * ומסומנת "ממתינה לאישור" עד שהמנהל מאשר אותה.
+ * התקנה והסרה של אפליקציות.
+ * מאנדרואיד 8 המערכת לא שולחת את ההודעות האלה לרכיב שרשום במניפסט, ולכן הרכיב נרשם
+ * מתוך השירות הקבוע (WatermarkService) שרץ כל עוד האפליקציה מנהלת את המכשיר.
+ *
+ * אפליקציה חדשה חסומה לאינטרנט עד אישור (AppPolicyStore.isPending) — כאן רק נרשם ביומן
+ * ומדווחים לאתר מיד, כדי שהמנהל יראה אותה בלי לחכות לסנכרון הבא.
  */
 class PackageChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pkg = intent.data?.schemeSpecificPart ?: return
+        if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return // עדכון גרסה, לא התקנה חדשה
         when (intent.action) {
-            Intent.ACTION_PACKAGE_ADDED -> {
-                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
-                // לא מסמנים כ"ידועה": כך isPending יחזיר true עד אישור מפורש.
+            Intent.ACTION_PACKAGE_ADDED ->
                 EventLog.warn(context, "PackageChange", "אפליקציה חדשה ממתינה לאישור: $pkg")
-            }
-            Intent.ACTION_PACKAGE_REMOVED -> {
+            Intent.ACTION_PACKAGE_REMOVED ->
                 EventLog.info(context, "PackageChange", "אפליקציה הוסרה: $pkg")
+            else -> return
+        }
+        runCatching { com.kosherride.filter.sync.SyncScheduler.now(context) }
+    }
+
+    companion object {
+        fun register(ctx: Context, receiver: PackageChangeReceiver) {
+            val f = IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addDataScheme("package")
             }
+            if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED)
+            else ctx.registerReceiver(receiver, f)
         }
     }
 }

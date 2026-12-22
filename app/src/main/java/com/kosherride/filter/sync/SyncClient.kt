@@ -41,7 +41,6 @@ class SyncClient(private val ctx: Context) {
         }
     }
 
-    /** מחזור סנכרון: דיווח סטטוס, משיכת מדיניות והחלתה, דיווח הגרסה שהוחלה. */
     /**
      * בדיקה קלה (כל חצי דקה): מעדכנת "נראה לאחרונה" ומחזירה את גרסת המדיניות בשרת.
      * null = אין חיבור / לא רשום.
@@ -53,6 +52,7 @@ class SyncClient(private val ctx: Context) {
             .getOrNull()?.takeIf { it >= 0 }
     }
 
+    /** מחזור סנכרון: דיווח סטטוס, משיכת מדיניות והחלתה, דיווח הגרסה שהוחלה. */
     fun sync(): Boolean {
         val base = prefs.serverUrl ?: return false
         val token = prefs.deviceToken ?: return false

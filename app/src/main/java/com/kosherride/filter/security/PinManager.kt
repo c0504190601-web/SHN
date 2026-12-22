@@ -21,7 +21,7 @@ class PinManager(private val ctx: Context) {
         private const val ITERATIONS = 120_000
         private const val KEY_LEN = 256
         private const val SALT_LEN = 16
-        private const val MAX_BEFORE_DELAY = 5
+        const val MAX_BEFORE_DELAY = 5
         private const val BASE_DELAY_MS = 30_000L // 30 שניות, מוכפל בכל סבב
         private const val TAG = "PinManager"
         const val MIN_PIN_LEN = 4

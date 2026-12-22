@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
+import com.kosherride.filter.ui.RoadOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -102,21 +102,21 @@ fun AppsScreen() {
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Filter.entries.forEach { f ->
-                Chip(f.label, filter == f) { filter = f }
+                com.kosherride.filter.ui.RoadChip(f.label, filter == f) { filter = f }
             }
-            Chip(if (includeSystem) "כולל מערכת ✓" else "אפליקציות מערכת", includeSystem) {
+            com.kosherride.filter.ui.RoadChip("כולל אפליקציות מערכת", includeSystem) {
                 includeSystem = !includeSystem
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "${filtered.size} אפליקציות · הקש על שורה לפעולות",
+            "${filtered.size} אפליקציות. לוחצים על אפליקציה כדי לשנות אותה.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
         )
 
         if (!mgr.isDeviceOwner()) {
             Text(
-                "שים לב: ללא Device Owner פעיל, פעולות הסתרה/השעיה/מניעת הסרה לא יחולו.",
+                "ניהול המכשיר לא מופעל, ולכן הסתרה, השעיה ומניעת הסרה לא יחולו.",
                 color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
             )
         }
@@ -128,22 +128,6 @@ fun AppsScreen() {
             }
         }
     }
-}
-
-@Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val c = if (selected) NeonCyan else TextMuted
-    Box(
-        Modifier
-            .padding(vertical = 2.dp)
-            .background(
-                if (selected) NeonCyan.copy(alpha = 0.15f) else Color.Transparent,
-                RoundedCornerShape(20.dp)
-            )
-            .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) { Text(label, color = c, fontSize = 12.sp) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -204,30 +188,20 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
         }
 
         if (expanded) {
-            // שבבי מצב מלאים
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 8.dp)) {
-                if (st.pendingApproval) MiniChip("ממתינה לאישור", NeonAmber)
-                MiniChip(if (st.netAllowed) "רשת: מותר" else "רשת: חסום", if (st.netAllowed) NeonGreen else NeonRed)
-                if (st.hidden) MiniChip("מוסתרת", NeonAmber)
-                if (st.suspended) MiniChip("מושעית", NeonAmber)
-                if (st.uninstallBlocked) MiniChip("חסומה להסרה", NeonCyan)
-                if (st.inAppBrowserBlocked) MiniChip("דפדפן פנימי חסום", NeonPurpleSafe)
-            }
-
             Spacer(Modifier.height(6.dp))
-            ToggleRow("אפשר אינטרנט", st.netAllowed) {
+            ToggleRow("אינטרנט", st.netAllowed) {
                 mgr.setNetAllowed(st.info.packageName, it)
                 com.kosherride.filter.firewall.FirewallController(ctx).rebuild() // השינוי חל מיד
                 onChanged()
             }
-            ToggleRow("חסום דפדפן פנימי", st.inAppBrowserBlocked) { mgr.setInAppBrowserBlocked(st.info.packageName, it); onChanged() }
+            ToggleRow("חסימת דפדפן פנימי", st.inAppBrowserBlocked) { mgr.setInAppBrowserBlocked(st.info.packageName, it); onChanged() }
             if (st.inAppBrowserBlocked) BrowserLearnBox(st.info.packageName)
-            ToggleRow("הסתר אפליקציה", st.hidden) { msg = mgr.setHidden(st.info.packageName, it).message; onChanged() }
-            ToggleRow("השעה אפליקציה", st.suspended) { msg = mgr.setSuspended(st.info.packageName, it).message; onChanged() }
-            ToggleRow("מנע הסרה", st.uninstallBlocked) { msg = mgr.setUninstallBlocked(st.info.packageName, it).message; onChanged() }
+            ToggleRow("הסתרה מהמסך", st.hidden) { msg = mgr.setHidden(st.info.packageName, it).message; onChanged() }
+            ToggleRow("השעיה (לא נפתחת)", st.suspended) { msg = mgr.setSuspended(st.info.packageName, it).message; onChanged() }
+            ToggleRow("מניעת הסרה", st.uninstallBlocked) { msg = mgr.setUninstallBlocked(st.info.packageName, it).message; onChanged() }
             if (st.pendingApproval) {
                 Text(
-                    "אפליקציה חדשה — חסומה לרשת עד אישור. הפעלת 'אפשר אינטרנט' מאשרת אותה.",
+                    "אפליקציה חדשה. היא חסומה לאינטרנט עד שמדליקים לה \"אינטרנט\".",
                     color = NeonAmber, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -256,18 +230,18 @@ private fun BrowserLearnBox(pkg: String) {
             .border(1.dp, NeonPurpleSafe.copy(alpha = 0.35f), RoundedCornerShape(10.dp)).padding(10.dp)
     ) {
         if (learning) {
-            Text("מצב למידה פעיל — נותרו כ-$minsLeft דקות", color = NeonAmber, fontSize = 13.sp)
+            Text("מצב למידה פעיל. נותרו כ-$minsLeft דקות.", color = NeonAmber, fontSize = 13.sp)
             Text(
-                "השתמש עכשיו באפליקציה כרגיל (בלי לפתוח קישורים חיצוניים). כל כתובת שהיא צריכה נרשמת כמותרת.",
+                "משתמשים עכשיו באפליקציה כרגיל, בלי לפתוח קישורים חיצוניים. כל כתובת שהיא צריכה נרשמת כמותרת.",
                 color = TextMuted, fontSize = 11.sp
             )
         } else if (list.isEmpty()) {
-            Text("עוד לא נלמדו כתובות — הדפדפן הפנימי עדיין לא חסום.", color = NeonAmber, fontSize = 12.sp)
+            Text("עוד לא נלמדו כתובות, ולכן הדפדפן הפנימי עדיין לא חסום.", color = NeonAmber, fontSize = 12.sp)
         } else {
             Text("נלמדו ${list.size} כתובות. כל אתר אחר שייפתח מתוך האפליקציה ייחסם.", color = TextPrimary, fontSize = 12.sp)
         }
         if (!fwReady) Text(
-            "פועל רק כשחומת האש פעילה במצב 'סינון דומיינים' (Android 10 ומעלה).",
+            "פועל רק כשחומת האש דלוקה במצב \"סינון אתרים\" (אנדרואיד 10 ומעלה).",
             color = NeonAmber, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp)
         )
         if (list.isNotEmpty()) {
@@ -284,14 +258,14 @@ private fun BrowserLearnBox(pkg: String) {
         }
         Row(Modifier.padding(top = 6.dp)) {
             if (learning) {
-                OutlinedButton(onClick = { ds.stopLearning(pkg); tick++ }) { Text("סיים למידה", fontSize = 12.sp) }
+                RoadOutlinedButton(onClick = { ds.stopLearning(pkg); tick++ }) { Text("סיים למידה", fontSize = 12.sp) }
             } else {
-                OutlinedButton(onClick = { ds.startLearning(pkg); tick++ }) {
+                RoadOutlinedButton(onClick = { ds.startLearning(pkg); tick++ }) {
                     Text(if (list.isEmpty()) "התחל למידה (5 דקות)" else "למד עוד (5 דקות)", fontSize = 12.sp)
                 }
                 if (list.isNotEmpty()) {
                     Spacer(Modifier.width(6.dp))
-                    OutlinedButton(onClick = { ds.clearAppAllowed(pkg); ds.startLearning(pkg); tick++ }) {
+                    RoadOutlinedButton(onClick = { ds.clearAppAllowed(pkg); ds.startLearning(pkg); tick++ }) {
                         Text("נקה ולמד מחדש", fontSize = 12.sp)
                     }
                 }
@@ -301,16 +275,6 @@ private fun BrowserLearnBox(pkg: String) {
 }
 
 private val NeonPurpleSafe = com.kosherride.filter.ui.theme.NeonPurple
-
-@Composable
-private fun MiniChip(text: String, c: Color) {
-    Box(
-        Modifier
-            .background(c.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-            .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 3.dp)
-    ) { Text(text, color = c, fontSize = 10.sp) }
-}
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {

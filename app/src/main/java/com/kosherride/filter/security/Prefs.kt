@@ -38,20 +38,10 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("pin_lock_until", 0L)
         set(v) = sp.edit().putLong("pin_lock_until", v).apply()
 
-    // --- אשף הושלם ---
-    var setupDone: Boolean
-        get() = sp.getBoolean("setup_done", false)
-        set(v) = sp.edit().putBoolean("setup_done", v).apply()
-
-    // --- מזהה מכשיר (מוקצה ע"י השרת בעתיד) ---
+    // --- מספר המכשיר (מוקצה על ידי השרת ברישום) ---
     var deviceId: String?
         get() = sp.getString("device_id", null)
         set(v) = sp.edit().putString("device_id", v).apply()
-
-    // --- אייקון מוסתר ---
-    var iconHidden: Boolean
-        get() = sp.getBoolean("icon_hidden", false)
-        set(v) = sp.edit().putBoolean("icon_hidden", v).apply()
 
     // --- חומת אש ---
     var firewallEnabled: Boolean
