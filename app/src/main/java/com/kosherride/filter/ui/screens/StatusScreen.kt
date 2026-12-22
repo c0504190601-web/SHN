@@ -66,6 +66,30 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
     val num = rememberDeviceNumber()
     var syncing by remember { mutableStateOf(false) }
     var syncMsg by remember { mutableStateOf<String?>(null) }
+    // עדכון לאפליקציה: הבדיקה רצה ברקע; הפס מופיע רק כשיש גרסה חדשה
+    val upd = com.kosherride.filter.update.AppUpdater
+    var update by remember { mutableStateOf(upd.available(ctx)) }
+    var updState by remember { mutableStateOf<String?>(upd.lastError(ctx)) }
+    var updating by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx) }.getOrNull() }
+    }
+    fun startUpdate() {
+        if (updating) return
+        updating = true; updState = "מוריד את העדכון…"
+        scope.launch(Dispatchers.IO) {
+            upd.downloadAndInstall(ctx) { p ->
+                scope.launch {
+                    when (p) {
+                        is com.kosherride.filter.update.AppUpdater.Progress.Downloading -> updState = "מוריד את העדכון… ${p.percent}%"
+                        com.kosherride.filter.update.AppUpdater.Progress.Installing -> updState = "מתקין. האפליקציה תיסגר ותיפתח מחדש."
+                        is com.kosherride.filter.update.AppUpdater.Progress.Failed -> { updState = p.message; updating = false }
+                    }
+                }
+            }
+        }
+    }
+
     // תשובות מהמנהל שעוד לא נקראו (מתעדכן לבד)
     var unseen by remember { mutableStateOf(com.kosherride.filter.chat.ChatStore.unseen(ctx)) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -79,6 +103,7 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { com.kosherride.filter.sync.SyncClient(ctx).sync() }.getOrDefault(false)
             }
+            update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx, force = true) }.getOrNull() }
             syncing = false
             val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
             syncMsg = if (ok) "עודכן ב-$time" else "אין חיבור לשרת. מנסים שוב מאוחר יותר."
@@ -96,6 +121,21 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (syncing) "מרענן…" else "רענון", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        update?.let { v ->
+            Row(
+                Modifier.fillMaxWidth().background(com.kosherride.filter.ui.theme.RoadYellow)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("גרסה חדשה זמינה: $v", color = RoadInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(updState ?: "הגרסה הנוכחית: ${upd.currentVersion(ctx)}", color = RoadInk, fontSize = 12.sp)
+                }
+                com.kosherride.filter.ui.RoadButton(onClick = { startUpdate() }, enabled = !updating, color = RoadInk) {
+                    Text(if (updating) "מעדכן…" else "עדכון", fontWeight = FontWeight.Bold)
+                }
             }
         }
         syncMsg?.let {

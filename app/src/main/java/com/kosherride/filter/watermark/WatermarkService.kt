@@ -71,6 +71,8 @@ class WatermarkService : Service() {
                         com.kosherride.filter.sync.SyncWorker.ensureEnrolled(ctx)
                     }
                     if (prefs.isEnrolled) {
+                        // בדיקת עדכון לאפליקציה (בפועל לכל היותר פעם בשעה)
+                        runCatching { com.kosherride.filter.update.AppUpdater.check(ctx) }
                         val v = client.ping()
                         val now = System.currentTimeMillis()
                         // שינוי מהאתר — מחילים מיד; ובנוסף דיווח מצב מלא כל 5 דקות
