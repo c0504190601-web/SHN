@@ -218,4 +218,10 @@ class ScreensPreviewTest {
             com.kosherride.filter.ui.screens.HomeScreen(5)
         }
     }
+
+    private fun ads(ctx: android.content.Context, on: Boolean) = ctx.getSharedPreferences("kosherride_dns", 0).edit().putBoolean("ad_block", on).apply()
+    @Composable private fun Off(tab: Int) { ads(LocalContext.current, true); com.kosherride.filter.ui.screens.HomeScreen(tab) }
+    @Test fun q_off_dashboard() = paparazzi.snapshot { Frame { Off(0) } }.also { PREFS.clear() }
+    @Test fun q_off_filtering() = paparazzi.snapshot { Frame { Off(3) } }.also { PREFS.clear() }
+    @Test fun q_off_apps() = paparazzi.snapshot { Frame { Off(1) } }.also { PREFS.clear() }
 }
