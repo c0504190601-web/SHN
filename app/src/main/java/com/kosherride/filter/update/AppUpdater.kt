@@ -27,6 +27,12 @@ object AppUpdater {
     fun available(ctx: Context): String? =
         sp(ctx).getString("available", null)?.takeIf { newer(it, currentVersion(ctx)) }
 
+    /** הגרסה שהמנהל שלח מהאתר. ריק = לא נשלח עדכון, והפס נעלם. */
+    fun announced(ctx: Context, version: String) {
+        val v = version.takeIf { it.isNotBlank() }
+        if (sp(ctx).getString("available", null) != v) sp(ctx).edit().putString("available", v).apply()
+    }
+
     /** "3.59" חדשה מ-"3.58"; משווה מספר מספר. */
     fun newer(a: String, b: String): Boolean {
         val x = a.split('.').map { it.toIntOrNull() ?: 0 }
@@ -39,7 +45,7 @@ object AppUpdater {
     }
 
     /**
-     * שואל את השרת מה הגרסה האחרונה. רץ ברקע; לא יותר מפעם בשעה אלא אם force.
+     * שואל את השרת איזו גרסה המנהל שלח לעדכון. רץ ברקע; לא יותר מפעם בשעה אלא אם force.
      * מחזיר את הגרסה החדשה אם יש, אחרת null.
      */
     fun check(ctx: Context, force: Boolean = false): String? {

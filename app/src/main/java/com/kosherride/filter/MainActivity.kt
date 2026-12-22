@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -104,7 +105,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             KosherRideTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(Modifier.fillMaxSize()) {
+                    // אנדרואיד 15 מצייר מתחת לשורת המצב ולמקלדת; הריווח שומר שהכותרת ושדה ההודעה יישארו גלויים
+                    Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                         when (phase) {
                             Phase.ONBOARD -> OnboardingScreen(
                                 onReady = {

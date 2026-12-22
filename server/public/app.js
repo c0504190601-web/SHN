@@ -81,15 +81,17 @@ function pollList() {
 }
 
 async function showDevices() {
+  OPEN_SEQ++;
   clearTimeout(MSG_T);
   await flushSave();
   show('view-devices');
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
-    renderDeviceList(); noteUnread(); pollList(); loadRemovals();
+    renderDeviceList(); noteUnread(); pollList(); loadRemovals(); loadUpdate();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    if (TOKEN) pollList(); // השרת אולי רק מתעורר: ממשיכים לנסות
   }
 }
 
@@ -128,7 +130,7 @@ function renderDeviceList() {
       div.className = 'devitem';
       div.onclick = () => goDevice(dev.id);
       div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
-        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
+        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}${dev.app_version ? ' · גרסה ' + esc(dev.app_version) : ''}</div></div>
         <span style="display:flex;gap:6px;align-items:center">${unmanagedChip(dev)}${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();goDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span></span>`;
       el.appendChild(div);
@@ -145,6 +147,45 @@ function unmanagedChip(dev) {
   return `<span class="chip warnchip" title="המכשיר מדווח שאין לו הרשאות ניהול (MDM). אם הניהול לא יחזור, הוא יימחק מהאתר.">בלי ניהול · ${when}</span>`;
 }
 
+// ---------- עדכון האפליקציה: נשלח למכשירים רק בלחיצה כאן ----------
+let UPD = null;
+const verNum = (v) => String(v || '0').split('.').map(Number);
+function newerVer(a, b) {
+  const x = verNum(a), y = verNum(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+  return false;
+}
+async function loadUpdate() {
+  try { UPD = await api('/app-update'); } catch { return; }
+  renderUpdate();
+}
+function renderUpdate(msg) {
+  const el = document.getElementById('appUpdate');
+  if (!el || !UPD) return;
+  const { latest, sent } = UPD, target = sent?.version;
+  let h = '<div class="card"><h3>עדכון האפליקציה</h3>';
+  if (target) {
+    const known = DEVICES.filter(d => d.app_version), done = known.filter(d => !newerVer(target, d.app_version)).length;
+    h += `<div>גרסה <b>${esc(target)}</b> נשלחה למכשירים ב-${new Date(sent.at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}.</div>
+      <div class="muted">עודכנו ${done} מתוך ${DEVICES.length} מכשירים. במכשירים האחרים מופיע כפתור "עדכון" במסך הפתיחה.</div>`;
+  } else h += '<div class="muted">עוד לא נשלח עדכון, ובמכשירים לא מופיע כפתור "עדכון".</div>';
+  if (!latest) h += '<div class="muted" style="margin-top:6px">אי אפשר לבדוק עכשיו אם יש גרסה חדשה.</div>';
+  else if (!target || newerVer(latest, target)) h += `<div style="margin-top:8px">גרסה <b>${esc(latest)}</b> מוכנה, ועוד לא נשלחה.</div>
+      <button style="margin-top:6px" onclick="sendUpdate()">שליחת עדכון ${esc(latest)} לכל המכשירים</button>`;
+  if (target) h += '<button class="ghost" style="margin-top:6px" onclick="cancelUpdate()">ביטול השליחה</button>';
+  el.innerHTML = h + `<div class="muted" style="color:var(--red)" aria-live="polite">${esc(msg || '')}</div></div>`;
+}
+async function sendUpdate() {
+  const v = UPD.latest;
+  if (!confirm(`לשלוח את גרסה ${v} לכל המכשירים? במסך הפתיחה שלהם יופיע כפתור "עדכון".`)) return;
+  try { UPD.sent = (await api('/app-update', { method: 'POST', body: JSON.stringify({ version: v }) })).sent; renderUpdate(); }
+  catch (e) { await loadUpdate(); renderUpdate(e.message); }
+}
+async function cancelUpdate() {
+  if (!confirm('לבטל את השליחה? כפתור "עדכון" ייעלם ממכשירים שעוד לא עדכנו.')) return;
+  try { await api('/app-update', { method: 'DELETE' }); UPD.sent = null; renderUpdate(); } catch (e) { renderUpdate(e.message); }
+}
+
 async function loadRemovals() {
   const el = document.getElementById('removals');
   if (!el) return;
@@ -159,6 +200,7 @@ async function loadRemovals() {
 
 // ===================== כל ההודעות =====================
 async function showInbox() {
+  OPEN_SEQ++;
   await flushSave();
   clearTimeout(MSG_T);
   show('view-inbox');
@@ -232,11 +274,14 @@ function goDevice(id, tab) {
   });
 }
 
+let OPEN_SEQ = 0;
 async function openDevice(id, tab) {
+  const seq = ++OPEN_SEQ;
   await flushSave();
   show('view-device');
   document.getElementById('deviceBody').innerHTML = '<div class="card muted">טוען…</div>';
   const d = await api('/devices/' + id);
+  if (seq !== OPEN_SEQ) return; // בינתיים נפתח מכשיר אחר, והתשובה הזו הגיעה באיחור
   CUR = d.device;
   REP = CUR.reported || {};
   CAT = Array.isArray(CUR.apps) ? CUR.apps : [];
@@ -247,7 +292,7 @@ async function openDevice(id, tab) {
   CUR.policy = POL;
   TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
   renderDevice();
-  loadEvents(id);
+  loadEvents(CUR.id);
 }
 
 function sw(on, onclick) {
@@ -727,7 +772,10 @@ async function saveName() {
 }
 
 async function loadEvents(id) {
-  try { EVENTS = (await api('/devices/' + id + '/events')).events || []; } catch { EVENTS = []; }
+  let ev = [];
+  try { ev = (await api('/devices/' + id + '/events')).events || []; } catch {}
+  if (!CUR || CUR.id !== id) return;
+  EVENTS = ev;
   renderEvents();
 }
 

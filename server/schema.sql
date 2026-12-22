@@ -78,3 +78,10 @@ CREATE TABLE IF NOT EXISTS device_removals (
     reason      TEXT,
     removed_at  TIMESTAMPTZ DEFAULT now()
 );
+
+-- הגדרות כלליות לכל המכשירים (למשל הגרסה שהמנהל שלח לעדכון)
+CREATE TABLE IF NOT EXISTS settings (
+    key         TEXT PRIMARY KEY,
+    value       JSONB,
+    updated_at  TIMESTAMPTZ DEFAULT now()
+);
