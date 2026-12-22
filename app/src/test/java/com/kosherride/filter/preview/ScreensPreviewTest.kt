@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityOptionsCompat
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -44,7 +45,13 @@ class ScreensPreviewTest {
 
     @get:Rule
     val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 2340 * 2, softButtons = false, locale = "iw"),
+        // מולטימדיה לרוחב: 1024×600 בצפיפות 160 (1dp = פיקסל אחד)
+        deviceConfig = DeviceConfig.PIXEL_5.copy(
+            screenWidth = 1024, screenHeight = 600, xdpi = 160, ydpi = 160,
+            density = com.android.resources.Density.MEDIUM,
+            orientation = com.android.resources.ScreenOrientation.LANDSCAPE,
+            softButtons = false, locale = "iw"
+        ),
         theme = "android:Theme.Material.Light.NoActionBar",
         maxPercentDifference = 100.0,
         useDeviceResolution = true
@@ -76,36 +83,21 @@ class ScreensPreviewTest {
 
     @Test fun a_onboarding() = paparazzi.snapshot { Frame { OnboardingScreen(onReady = {}, onSkipLimited = {}) } }
 
-    @Test fun b_wizard_step2() = paparazzi.snapshot { Frame { Page { PhoneWizard({}, {}, startStep = 2) } } }
+    @Test fun b_home_dashboard() = paparazzi.snapshot { Frame { com.kosherride.filter.ui.screens.HomeScreen(0) } }
 
-    @Test fun c_wizard_step3() = paparazzi.snapshot { Frame { Page { PhoneWizard({}, {}, startStep = 3) } } }
+    @Test fun c_home_firewall() = paparazzi.snapshot { Frame { com.kosherride.filter.ui.screens.HomeScreen(2) } }
 
-    @Test fun d_other_methods() = paparazzi.snapshot {
-        Frame { Page { val ctx = LocalContext.current; OtherMethods(DeviceOwnerManager(ctx), {}, startOpen = true) } }
-    }
+    @Test fun d_home_filtering() = paparazzi.snapshot { Frame { com.kosherride.filter.ui.screens.HomeScreen(3) } }
 
-    @Test fun e_guide() = paparazzi.snapshot { Frame { Page { FullGuide {} } } }
+    @Test fun e_home_restrictions() = paparazzi.snapshot { Frame { com.kosherride.filter.ui.screens.HomeScreen(5) } }
 
-    @Test fun f_pin_setup() = paparazzi.snapshot { Frame { PinSetupScreen(PinManager(LocalContext.current)) {} } }
+    @Test fun f_home_apps() = paparazzi.snapshot { Frame { com.kosherride.filter.ui.screens.HomeScreen(1) } }
 
-    @Test fun g_pin_entry() = paparazzi.snapshot { Frame { PinEntryScreen(PinManager(LocalContext.current)) {} } }
+    @Test fun g_home_diag() = paparazzi.snapshot { Frame { com.kosherride.filter.ui.screens.HomeScreen(4) } }
 
-    @Test fun h_components() = paparazzi.snapshot {
-        Frame {
-            Column(Modifier.fillMaxSize().background(RoadBg)) {
-                RoadHeader()
-                Column(Modifier.padding(16.dp)) {
-                    KCard("חומת אש") {
-                        androidx.compose.foundation.layout.Row {
-                            RoadChip("סינון אתרים (מומלץ)", true) {}
-                            RoadChip("חסימה לפי אפליקציה", false) {}
-                        }
-                        RoadButton(onClick = {}) { androidx.compose.material3.Text("כפתור ראשי") }
-                        RoadOutlinedButton(onClick = {}) { androidx.compose.material3.Text("כפתור משני") }
-                        androidx.compose.material3.Switch(checked = true, onCheckedChange = {})
-                    }
-                }
-            }
-        }
-    }
+    @Test fun h_wizard_step3() = paparazzi.snapshot { Frame { Page { PhoneWizard({}, {}, startStep = 3, wide = true) } } }
+
+    @Test fun i_plate() = paparazzi.snapshot { Frame { Column(Modifier.background(RoadBg).padding(16.dp)) { com.kosherride.filter.ui.LicensePlate("103", fontSize = 48.sp) } } }
+
+    @Test fun j_pin_entry() = paparazzi.snapshot { Frame { PinEntryScreen(PinManager(LocalContext.current)) {} } }
 }
