@@ -140,6 +140,15 @@ object AppUpdater {
     private fun liftInstallBlocks(ctx: Context) {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
+        // בזמן ההתקנה חומת האש נעצרת לכמה שניות. Lockdown חוסם בזמן הזה את כל הגלישה במקום שתהיה פתוחה.
+        // הוא מוסר לבד כשהאפליקציה עולה מחדש (fixLockdown ב-UpdateReceiver וב-MainActivity).
+        if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
+            val admin0 = com.kosherride.filter.admin.AdminReceiver.component(ctx)
+            if (dpm.getAlwaysOnVpnPackage(admin0) == ctx.packageName) {
+                dpm.setAlwaysOnVpnPackage(admin0, ctx.packageName, true)
+                EventLog.info(ctx, "Update", "חסימת גלישה מלאה בזמן ההתקנה")
+            }
+        }
         val um = ctx.getSystemService(Context.USER_SERVICE) as android.os.UserManager
         val admin = com.kosherride.filter.admin.AdminReceiver.component(ctx)
         val lifted = BLOCKS.filter { runCatching { um.hasUserRestriction(it) }.getOrDefault(false) }
@@ -150,6 +159,7 @@ object AppUpdater {
 
     /** מחזיר הגבלות התקנה שהורדו לצורך העדכון. בטוח לקרוא כמה פעמים. */
     fun restoreInstallBlocks(ctx: Context) {
+        runCatching { com.kosherride.filter.firewall.FirewallController(ctx).fixLockdown() }
         val lifted = sp(ctx).getString("lifted", null)?.split(",")?.filter { it.isNotBlank() } ?: return
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         if (dpm.isDeviceOwnerApp(ctx.packageName)) {
