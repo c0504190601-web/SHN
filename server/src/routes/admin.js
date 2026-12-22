@@ -45,12 +45,14 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
     `SELECT id, name, model, android, device_owner, owner_lost_at, firewall_on, policy_version,
             applied_version, last_seen,
             jsonb_path_query_first(reported, '$.info[*] ? (@[0] == "גרסת האפליקציה")[1]') #>> '{}' AS app_version,
-            profile_id, (SELECT name FROM profiles WHERE profiles.id=devices.profile_id) AS profile_name,
             -- התראות. חומת האש: רק אם היא אמורה לפעול (לפי המכשיר או לפי האתר) ולא פועלת; אם המנהל כיבה אותה זו לא תקלה
             (reported IS NOT NULL AND applied_version >= policy_version AND NOT COALESCE(firewall_on, false)
               AND ('true' IN (policy #>> '{firewall,enabled}', reported #>> '{state,firewall,enabled}'))) AS alert_firewall,
             (last_seen < now() - interval '4 days') AS alert_offline,
-            jsonb_array_length(jsonb_path_query_array(reported, '$.state.apps.* ? (@.pending == true)')) AS pending_apps,
+            -- לפי אותו מצב שמוצג בדף המכשיר: אפליקציה שכבר אושרה באתר לא נספרת, גם אם המכשיר עוד לא התחבר
+            jsonb_array_length(jsonb_path_query_array(
+              CASE WHEN applied_version >= policy_version AND reported ? 'state' THEN reported->'state' ELSE policy END,
+              '$.apps.* ? (@.pending == true)')) AS pending_apps,
             COALESCE(reported->>'frpStatus' LIKE 'לא פעיל%', false) AS alert_frp,
             (now() - last_seen < interval '3 minutes') AS online,
             (SELECT count(*)::int FROM messages m WHERE m.device_id=devices.id AND NOT m.from_admin AND NOT m.read_by_admin) AS unread
@@ -71,9 +73,7 @@ async function ownDevice(adminId, id, cols = 'id') {
 adminRouter.get('/devices/:id', requireAdmin, async (req, res) => {
   const d = await ownDevice(req.admin.id, req.params.id, '*');
   if (!d) return res.status(404).json({ error: 'מכשיר לא נמצא' });
-  // המצב שלפני הפרופיל גדול; לדף מספיק לדעת אם יש ומתי
-  d.undo_info = d.profile_undo ? { at: d.profile_undo.at, name: d.profile_undo.name } : null;
-  delete d.profile_undo;
+  delete d.profile_undo; // שארית מהפרופילים שהוסרו (גדולה, ולא בשימוש)
   delete d.token; delete d.link_code; // סודות המכשיר לא נשלחים לדפדפן
   res.json({ device: d });
 });
