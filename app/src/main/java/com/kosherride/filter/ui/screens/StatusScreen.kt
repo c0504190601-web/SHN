@@ -125,8 +125,10 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
         }
         update?.let { v ->
             Row(
-                Modifier.fillMaxWidth().background(com.kosherride.filter.ui.theme.RoadYellow)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                    .background(Color(0xFFFFF4CC), RoundedCornerShape(10.dp))
+                    .border(2.dp, com.kosherride.filter.ui.theme.RoadYellow, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
