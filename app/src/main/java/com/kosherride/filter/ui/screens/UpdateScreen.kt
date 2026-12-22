@@ -56,8 +56,9 @@ fun UpdateScreen(onCancel: () -> Unit) {
     BackHandler { /* אי אפשר לצאת באמצע העדכון */ }
 
     LaunchedEffect(Unit) {
-        activity?.let { AppUpdater.lockScreen(it) }
+        // קודם מסמנים שהעדכון פעיל: אחרת השירות ברקע היה רואה מסך נעול בלי עדכון ומשחרר אותו
         AppUpdater.start(ctx)
+        activity?.let { AppUpdater.lockScreen(it) }
     }
 
     Column(Modifier.fillMaxSize().background(RoadBg)) {

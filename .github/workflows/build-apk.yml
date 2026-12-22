@@ -55,7 +55,7 @@ jobs:
             echo "::error::חסרים סודות החתימה (SIGNING_*). הוסף אותם ב-Settings > Secrets and variables > Actions"
             exit 1
           fi
-          gradle --no-daemon assembleDebug --stacktrace
+          gradle --no-daemon testDebugUnitTest --tests '*.logic.*' assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

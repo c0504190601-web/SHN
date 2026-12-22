@@ -59,6 +59,7 @@ class DomainStore(ctx: Context) {
 
     companion object {
         const val LEARN_MINUTES = 5
+        private val LOCK = Any()
 
         /** הדומיין הבסיסי: m.facebook.com → facebook.com, www.ynet.co.il → ynet.co.il */
         fun baseDomain(host: String): String {
@@ -73,12 +74,13 @@ class DomainStore(ctx: Context) {
 
     private fun norm(d: String) = d.trim().lowercase().removePrefix("www.")
 
-    private fun add(key: String, d: String) {
+    // קריאה-שינוי-כתיבה בנעילה משותפת: בזמן למידה כמה שאילתות נכתבות במקביל, ובלי הנעילה חלק מהכתובות אבדו
+    private fun add(key: String, d: String) = synchronized(LOCK) {
         val s = sp.getStringSet(key, emptySet())!!.toMutableSet()
         s.add(norm(d)); sp.edit().putStringSet(key, s).apply()
     }
 
-    private fun remove(key: String, d: String) {
+    private fun remove(key: String, d: String) = synchronized(LOCK) {
         val s = sp.getStringSet(key, emptySet())!!.toMutableSet()
         s.remove(norm(d)); sp.edit().putStringSet(key, s).apply()
     }

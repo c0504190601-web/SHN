@@ -57,7 +57,15 @@ class FirewallVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { teardown(); stopSelf(); return START_NOT_STICKY }
-            else -> establish()
+            else -> {
+                establish()
+                // סיום עדכון שנקטע, גם במכשירים שלא שולחים הודעת הפעלה מחדש: המערכת מעלה את השירות הזה בכל מקרה
+                val app = applicationContext
+                if (com.kosherride.filter.update.AppUpdater.needsRecovery(app)) Thread {
+                    Thread.sleep(3000)
+                    runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(app, afterBoot = false) }
+                }.start()
+            }
         }
         return START_STICKY
     }
