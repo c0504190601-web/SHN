@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { adminRouter } from './routes/admin.js';
 import { deviceRouter } from './routes/device.js';
+import { appUpdateRouter } from './routes/appUpdate.js';
 import { ensureSchema } from './initSchema.js';
 import { pool } from './db.js';
 import { scheduleCleanup } from './cleanup.js';
@@ -28,6 +29,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api', adminRouter);
 app.use('/api/device', deviceRouter);
+app.use('/api/device/app', appUpdateRouter);
 
 // אתר הניהול (סטטי)
 // אייקון הלשונית בדפדפן (מגן נסיעה כשרה)
