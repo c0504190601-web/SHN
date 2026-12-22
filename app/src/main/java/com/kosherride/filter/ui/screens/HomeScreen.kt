@@ -71,7 +71,8 @@ fun HomeScreen(initialTab: Int = 0) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         // מסך רחב לרוחב (מולטימדיה): תפריט צד וכרטיסים בשני טורים. טלפון לאורך: לשוניות למעלה וטור אחד.
         val wide = maxWidth >= 640.dp && maxWidth > maxHeight
-        Column(Modifier.fillMaxSize()) {
+        // רקע אפור בהיר וכרטיסים לבנים, כמו באתר
+        Column(Modifier.fillMaxSize().background(com.kosherride.filter.ui.theme.RoadBg)) {
             // כותרת: פס ירוק עם הלוגו ומספר המכשיר בלוחית רישוי, וקו הפרדה צהוב
             com.kosherride.filter.ui.RoadHeader {
                 deviceNumberState()?.let { com.kosherride.filter.ui.LicensePlate(it) }
@@ -181,6 +182,14 @@ private fun DashboardTab(wide: Boolean = false) {
     val info = remember(refresh) { diag.deviceInfo() }
     var activationMsg by remember { mutableStateOf<String?>(null) }
 
+    // ניהול לא מופעל: אשף ההפעלה הוא הדבר הראשון בלוח הבקרה, על כל הרוחב
+    val activation: @Composable () -> Unit = {
+        KCard("הפעלת ניהול המכשיר", modifier = if (wide) Modifier.fullSpan() else Modifier) {
+            ActivationPanel(onActivated = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) })
+        }
+    }
+    if (!isDO) activation()
+
     ServerCard(refreshKey = refresh, onChanged = { refresh++ })
 
     WatermarkCard()
@@ -188,7 +197,7 @@ private fun DashboardTab(wide: Boolean = false) {
     KCard("מצב הגנה") {
         Text(
             if (isDO) "המכשיר מנוהל. ההגבלות והחסימות פעילות."
-            else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\" למטה.",
+            else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\".",
             color = if (isDO) NeonGreen else NeonAmber, fontSize = 15.sp, fontWeight = FontWeight.Medium
         )
     }
@@ -197,12 +206,6 @@ private fun DashboardTab(wide: Boolean = false) {
 
     ReleaseCard(onDone = { refresh++ })
 
-    if (!isDO) {
-        // האשף צריך את כל הרוחב (צד ושלב פתוח), ולכן נפרש על שני הטורים
-        KCard("הפעלת ניהול המכשיר", modifier = if (wide) Modifier.fullSpan() else Modifier) {
-            ActivationPanel(onActivated = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) })
-        }
-    }
 }
 
 @Composable
