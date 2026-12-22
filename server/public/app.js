@@ -302,7 +302,7 @@ async function openDevice(id, tab) {
   // אחרת — מציגים את השינויים מהאתר שעדיין ממתינים לסנכרון.
   const synced = (CUR.applied_version || 0) >= (CUR.policy_version || 0) && REP.state;
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
-  CUR.policy = POL;
+  CUR.policy = POL; LOADED_AT = Date.now();
   TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
   if (tab === undefined) { APPF = 'ALL'; APPQ = ''; }
   renderDevice();
@@ -428,7 +428,7 @@ function tabDashboard() {
 
   h += `<div class="card"><h3>מצב הגנה</h3>
     <div style="color:${d.device_owner ? 'var(--green)' : 'var(--amber)'};font-weight:600">
-      ${d.device_owner ? 'המכשיר מנוהל. ההגבלות והחסימות פעילות.' : 'ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו.'}</div>
+      ${d.device_owner ? 'המכשיר מנוהל, וההגבלות פעילות.' : 'ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו.'}</div>
     <div class="row"><span>חומת אש</span><span class="chip ${d.firewall_on ? 'on' : 'off'}">${d.firewall_on ? 'פעילה' : 'כבויה'}</span></div>
     ${fwNotice()}
   </div>`;
@@ -559,7 +559,7 @@ function toggleCut() {
   else if (fwNeeds().some(n => n.filter)) f.filterMode = true;
   changed(); renderTab();
 }
-const wholeCut = () => POL.firewall.blockWholeDevice && !POL.firewall.filterMode;
+const wholeCut = () => POL.firewall.enabled && POL.firewall.blockWholeDevice && !POL.firewall.filterMode;
 function tabFirewall() {
   const f = POL.firewall;
   const allowed = REP.allowedCount ?? Object.values(POL.apps).filter(a => a.net).length;
@@ -718,7 +718,7 @@ function fwNeeds() {
   else { const c = apps.filter(a => a.net === false && !a.pending).length; if (c) add(n(c, 'אפליקציה אחת חסומה לאינטרנט', 'אפליקציות חסומות לאינטרנט')); }
   const wait = apps.filter(a => a.pending && !a.net).length;
   if (wait) add(n(wait, 'אפליקציה חדשה אחת חסומה עד אישור', 'אפליקציות חדשות חסומות עד אישור'));
-  if (POL.firewall.enabled && wholeCut()) add('האינטרנט מנותק לכל האפליקציות');
+  if (wholeCut()) add('האינטרנט מנותק לכל האפליקציות');
   const b = apps.filter(a => a.browser).length;
   if (b) add(n(b, 'דפדפן פנימי חסום באפליקציה אחת', 'אפליקציות עם דפדפן פנימי חסום'), true);
   if (POL.adBlock.enabled) add('חסימת פרסומות', true);
@@ -743,7 +743,7 @@ function fwNotice(filterOnly) {
   const f = POL.firewall, needs = fwNeeds().filter(n => !filterOnly || n.filter);
   if (!needs.length || (f.enabled && (f.filterMode || !needs.some(n => n.filter)))) return '';
   const line = t => `<div class="muted" style="color:var(--amber);margin-top:6px">${t}</div>`;
-  if (f.enabled && wholeCut()) return line('האינטרנט מנותק עכשיו לכל האפליקציות. הסינון יחזור לפעול כשהניתוק יכובה.');
+  if (wholeCut()) return line('האינטרנט מנותק עכשיו לכל האפליקציות. הסינון יחזור לפעול כשהניתוק יכובה.');
   return line(f.enabled ? 'חומת האש במצב "חסימה לפי אפליקציה", ולכן הסינון לא פועל.' : 'חומת האש כבויה, ולכן לא פועל: ' + needs.map(n => n.text).join(', ') + '.') +
     `<button class="ghost" style="margin:6px 0" onclick="fwFix()">${f.enabled ? 'מעבר למצב סינון אתרים' : 'הדלקה ונעילה'}</button>`;
 }
@@ -895,6 +895,18 @@ function renderWho() {
   const u = TOKEN ? (localStorage.getItem('kosherride_user') || 'מנהל') : '';
   el.innerHTML = u ? `${esc(u)} · <a href="#" onclick="logout();return false">יציאה</a>` : '';
 }
+
+/**
+ * חזרה לדף מכשיר שהיה פתוח ברקע: טוענים את המצב העדכני. אחרת שינוי שנעשה בינתיים באפליקציה היה נמחק בשמירה הבאה מהדף.
+ * לא נוגעים בדף באמצע שמירה, בשיחה, או כשיש טקסט שהוקלד ועוד לא נשמר.
+ */
+let LOADED_AT = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !CUR?.id || TAB === 7 || SAVE_T || SAVING || Date.now() - LOADED_AT < 60000) return;
+  if (document.getElementById('view-device').classList.contains('hidden')) return;
+  if ([...document.querySelectorAll('#deviceBody input[type=text]')].some(i => i.id !== 'appQ' && i.value !== i.defaultValue)) return;
+  goDevice(CUR.id, TAB);
+});
 
 // סגירת הלשונית לפני שהשמירה האחרונה נשלחה
 window.addEventListener('beforeunload', (e) => { if (SAVE_T || SAVING) { e.preventDefault(); e.returnValue = ''; } });

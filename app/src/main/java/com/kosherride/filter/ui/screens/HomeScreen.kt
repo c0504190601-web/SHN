@@ -197,7 +197,7 @@ private fun DashboardTab(wide: Boolean = false) {
 
     KCard("מצב הגנה") {
         Text(
-            if (isDO) "המכשיר מנוהל. ההגבלות והחסימות פעילות."
+            if (isDO) "המכשיר מנוהל, וההגבלות פעילות."
             else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\".",
             color = if (isDO) NeonGreen else NeonAmber, fontSize = 15.sp, fontWeight = FontWeight.Medium
         )
@@ -481,7 +481,9 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
         }
         if (num != null) {
             val lastSync = if (prefs.lastSyncAt > 0)
-                java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(prefs.lastSyncAt))
+                // תאריך כשזה לא היום: שעה לבדה נראית כמו סנכרון מלפני רגע
+                java.text.SimpleDateFormat(if (android.text.format.DateUtils.isToday(prefs.lastSyncAt)) "HH:mm" else "dd/MM HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(prefs.lastSyncAt))
             else "—"
             KeyValueRow("סנכרון אחרון", lastSync)
             Row(Modifier.padding(top = 6.dp)) {
@@ -525,8 +527,7 @@ private fun FirewallTab() {
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val running = com.kosherride.filter.ui.rememberFirewallRunning()
-    // במצב סינון אתרים הערך השמור לא משפיע
-    val blockAll = remember(refresh) { fw.blockWholeDevice() && !fw.filterMode() }
+    val blockAll = remember(refresh, running) { fw.isWholeDeviceCut() }
     val cut = com.kosherride.filter.ui.rememberWholeDeviceCut { refresh++ }
     val counts = remember(refresh) { fw.counts() }
     val locked = remember(refresh, running) { fw.isLocked() }

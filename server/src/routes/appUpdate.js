@@ -22,7 +22,7 @@ const APK_URL = `${DOWNLOADS}/apk-latest/KosherRide.apk`;
 let cache = { at: 0, info: null };
 
 async function fromApi() {
-  const r = await fetch(RELEASE_API, { headers: { 'User-Agent': 'kosherride-server', Accept: 'application/vnd.github+json' } });
+  const r = await fetch(RELEASE_API, { signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'kosherride-server', Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error('GitHub ' + r.status);
   const rel = await r.json();
   const asset = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
@@ -32,7 +32,7 @@ async function fromApi() {
 }
 
 async function fromFeed() {
-  const r = await fetch(RELEASES_FEED, { headers: { 'User-Agent': 'kosherride-server' } });
+  const r = await fetch(RELEASES_FEED, { signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'kosherride-server' } });
   if (!r.ok) throw new Error('feed ' + r.status);
   const m = (await r.text()).match(/<title>KosherRide APK (\d+(?:\.\d+)+)<\/title>/);
   if (!m) throw new Error('לא נמצאה גרסה ברשימת הפרסומים');

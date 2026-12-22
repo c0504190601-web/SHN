@@ -20,10 +20,13 @@ class PackageChangeReceiver : BroadcastReceiver() {
         val pkg = intent.data?.schemeSpecificPart ?: return
         if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return // עדכון גרסה, לא התקנה חדשה
         when (intent.action) {
+            // אנדרואיד שולח את אותן הודעות גם בהסתרה ובביטול הסתרה. ביומן נרשמות רק התקנה והסרה אמיתיות
             Intent.ACTION_PACKAGE_ADDED ->
-                EventLog.warn(context, "PackageChange", "אפליקציה חדשה ממתינה לאישור: $pkg")
+                if (runCatching { AppPolicyStore(context).isPending(pkg) }.getOrDefault(true))
+                    EventLog.warn(context, "PackageChange", "אפליקציה חדשה ממתינה לאישור: $pkg")
             Intent.ACTION_PACKAGE_REMOVED ->
-                EventLog.info(context, "PackageChange", "אפליקציה הוסרה: $pkg")
+                if (runCatching { pkg !in AppRepository(context).allPackageNames() }.getOrDefault(true))
+                    EventLog.info(context, "PackageChange", "אפליקציה הוסרה: $pkg")
             else -> return
         }
         // כללים שנשמרו לאפליקציה הזו לפני שהותקנה
