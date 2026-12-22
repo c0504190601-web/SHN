@@ -52,16 +52,16 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
   res.json({ devices: r.rows });
 });
 
-async function ownDevice(adminId, id) {
+async function ownDevice(adminId, id, cols = 'id') {
   // מזהה לא מספרי היה מפיל את השאילתה ב-500; עכשיו פשוט "לא נמצא"
   if (!/^\d{1,9}$/.test(String(id))) return null;
-  const r = await q('SELECT * FROM devices WHERE id=$1 AND admin_id=$2', [id, adminId]);
+  const r = await q(`SELECT ${cols} FROM devices WHERE id=$1 AND admin_id=$2`, [id, adminId]);
   return r.rowCount ? r.rows[0] : null;
 }
 
 /** פרטי מכשיר ומדיניות. */
 adminRouter.get('/devices/:id', requireAdmin, async (req, res) => {
-  const d = await ownDevice(req.admin.id, req.params.id);
+  const d = await ownDevice(req.admin.id, req.params.id, '*');
   if (!d) return res.status(404).json({ error: 'מכשיר לא נמצא' });
   delete d.token; delete d.link_code; // סודות המכשיר לא נשלחים לדפדפן
   res.json({ device: d });

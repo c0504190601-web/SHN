@@ -67,6 +67,8 @@ class WatermarkService : Service() {
             var lastFull = 0L
             while (!Thread.currentThread().isInterrupted) {
                 try {
+                    if (com.kosherride.filter.update.AppUpdater.needsRecovery(ctx))
+                        com.kosherride.filter.update.AppUpdater.recoverIfStuck(ctx, afterBoot = false)
                     if (!prefs.isEnrolled) {
                         com.kosherride.filter.sync.SyncWorker.ensureEnrolled(ctx)
                     }

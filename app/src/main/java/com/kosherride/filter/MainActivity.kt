@@ -67,12 +67,18 @@ class MainActivity : ComponentActivity() {
         val owner = DeviceOwnerManager(this)
 
         // עדכון שנקטע באמצע (נעילה או הגבלות שהורדו לרגע) — מחזירים הכול
-        runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(this) }
+        runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(applicationContext, afterBoot = false) }
 
         // חיבור אוטומטי לשרת (נרשם רק אחרי הפעלת Device Owner)
         com.kosherride.filter.sync.SyncScheduler.now(this)
-        com.kosherride.filter.firewall.FirewallController(this).fixLockdown()
         com.kosherride.filter.watermark.WatermarkController.sync(this)
+        // אנדרואיד 13+: כמנהלת המכשיר האפליקציה מאשרת לעצמה התראות, אחרת "הודעה מהמנהל" לא הייתה מופיעה
+        if (android.os.Build.VERSION.SDK_INT >= 33 && owner.isDeviceOwner()) runCatching {
+            (getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager).setPermissionGrantState(
+                com.kosherride.filter.admin.AdminReceiver.component(this), packageName,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+                android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+        }
         // הגבלות שהוסרו מהרשימה: מכובות פעם אחת אם היו דלוקות
         Thread { runCatching { com.kosherride.filter.restrictions.RestrictionsManager(applicationContext).clearRemovedOnce() } }.start()
         // ניקוי חד-פעמי של הגדרות הקיוסק הישן (הקיוסק הוסר)
@@ -91,7 +97,8 @@ class MainActivity : ComponentActivity() {
         fun afterOnboard(): Phase = if (pm.isPinSet) lockedPhase() else Phase.SETUP_PIN
         fun initialPhase(): Phase = if (!owner.isDeviceOwner()) Phase.ONBOARD else afterOnboard()
 
-        phase = initialPhase()
+        // עדכון שרץ עכשיו (המסך נוצר מחדש באמצע) — חוזרים למסך העדכון ולא מאבדים אותו
+        phase = if (com.kosherride.filter.update.AppUpdater.active) Phase.UPDATE else initialPhase()
         // לחיצה על התראת "הודעה מהמנהל"
         if (phase == Phase.STATUS && intent?.getBooleanExtra(com.kosherride.filter.chat.ChatStore.EXTRA_OPEN_CHAT, false) == true) phase = Phase.CHAT
         setContent {
@@ -119,7 +126,7 @@ class MainActivity : ComponentActivity() {
                                 onUpdate = { phase = Phase.UPDATE }
                             )
                             Phase.UPDATE -> com.kosherride.filter.ui.screens.UpdateScreen(onCancel = { phase = Phase.STATUS })
-                            Phase.CHAT -> com.kosherride.filter.ui.screens.ChatScreen(onBack = { phase = Phase.STATUS })
+                            Phase.CHAT -> com.kosherride.filter.ui.screens.ChatScreen(onBack = { phase = lockedPhase() })
                             Phase.ENTER_PIN -> {
                                 // חזרה מהקוד למסך הפתיחה (במכשיר מנוהל)
                                 androidx.activity.compose.BackHandler(enabled = owner.isDeviceOwner()) { phase = Phase.STATUS }

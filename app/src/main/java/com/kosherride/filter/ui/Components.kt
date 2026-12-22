@@ -213,6 +213,7 @@ fun statusColor(s: CapabilityStatus): Color = when (s) {
     CapabilityStatus.NEEDS_DEVICE_OWNER -> NeonAmber
     CapabilityStatus.NEEDS_ROOT -> NeonAmber
     CapabilityStatus.NEEDS_PERMISSION -> NeonAmber
+    CapabilityStatus.DISABLED -> TextMuted
     CapabilityStatus.UNSUPPORTED -> NeonRed
     CapabilityStatus.UNKNOWN -> TextMuted
 }
@@ -220,9 +221,10 @@ fun statusColor(s: CapabilityStatus): Color = when (s) {
 fun statusLabel(s: CapabilityStatus): String = when (s) {
     CapabilityStatus.SUPPORTED -> "פועל"
     CapabilityStatus.FAILED -> "נכשל"
-    CapabilityStatus.NEEDS_DEVICE_OWNER -> "נדרש Device Owner"
-    CapabilityStatus.NEEDS_ROOT -> "נדרש Root"
+    CapabilityStatus.NEEDS_DEVICE_OWNER -> "נדרש ניהול מכשיר"
+    CapabilityStatus.NEEDS_ROOT -> "נדרש רוט"
     CapabilityStatus.NEEDS_PERMISSION -> "נדרשת הרשאה"
+    CapabilityStatus.DISABLED -> "כבוי"
     CapabilityStatus.UNSUPPORTED -> "לא נתמך"
     CapabilityStatus.UNKNOWN -> "דורש בדיקה"
 }
@@ -363,10 +365,23 @@ fun rememberDeviceNumber(): String? {
     val prefs = androidx.compose.runtime.remember { com.kosherride.filter.security.Prefs(ctx) }
     var num by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(runCatching { prefs.deviceId?.takeIf { prefs.isEnrolled } }.getOrNull()) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (num == null) {
+        while (true) { // גם מספר שהוחלף (רישום מחדש) מתעדכן לבד
             kotlinx.coroutines.delay(3000)
             num = runCatching { prefs.deviceId?.takeIf { prefs.isEnrolled } }.getOrNull()
         }
     }
     return num
+}
+
+/** האם חומת האש רצה עכשיו. מתעדכן לבד: ההפעלה והכיבוי נעשים ברקע, ובדיקה מיד אחרי הלחיצה מחזירה את המצב הישן. */
+@Composable
+fun rememberFirewallRunning(): Boolean {
+    var running by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.kosherride.filter.firewall.FirewallVpnService.running) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            running = com.kosherride.filter.firewall.FirewallVpnService.running
+            kotlinx.coroutines.delay(400)
+        }
+    }
+    return running
 }

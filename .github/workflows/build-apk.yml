@@ -55,7 +55,7 @@ jobs:
             echo "::error::חסרים סודות החתימה (SIGNING_*). הוסף אותם ב-Settings > Secrets and variables > Actions"
             exit 1
           fi
-          gradle --no-daemon assembleDebug --stacktrace
+          gradle --no-daemon testDebugUnitTest --tests '*.logic.*' assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -65,9 +65,9 @@ jobs:
           if-no-files-found: error
 
       # קובץ APK ישיר (לא ZIP) בעמוד Releases, מתעדכן בכל בנייה.
-      # ענפי בדיקה (claude/*) רק נבנים — הם לא מחליפים את ה-APK שמותקן במכשירים.
+      # רק ענף הפרסום מחליף את ה-APK שהמכשירים מורידים. ענף האתר רק נבנה: כששניהם פרסמו, הם מחקו זה לזה את הקובץ.
       - name: Publish APK as release
-        if: ${{ !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ github.ref_name == 'kdroid/kiosk-phone-menu' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.repeatOnLifecycle
 import com.kosherride.filter.chat.ChatStore
 import com.kosherride.filter.ui.RoadButton
 import com.kosherride.filter.ui.RoadHeader
@@ -63,13 +64,19 @@ fun ChatScreen(onBack: () -> Unit) {
     BackHandler { onBack() }
 
     // כל עוד המסך פתוח: משיכה כל 5 שניות, והתשובות נחשבות כנראו
-    LaunchedEffect(Unit) {
-        ChatStore.markSeen(ctx)
-        while (true) {
-            withContext(Dispatchers.IO) { runCatching { ChatStore.pull(ctx, chatOpen = true) } }
-            msgs = ChatStore.all(ctx)
-            ChatStore.markSeen(ctx)
-            delay(5000)
+    // (רק כשהמסך באמת גלוי: ברקע תשובה חדשה צריכה להופיע כהתראה)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            ChatStore.visible = true
+            try {
+                while (true) {
+                    ChatStore.markSeen(ctx)
+                    withContext(Dispatchers.IO) { runCatching { ChatStore.pull(ctx) } }
+                    msgs = ChatStore.all(ctx)
+                    delay(5000)
+                }
+            } finally { ChatStore.visible = false }
         }
     }
     LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }

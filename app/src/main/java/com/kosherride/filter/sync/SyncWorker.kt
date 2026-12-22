@@ -30,6 +30,9 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
 
         /** רישום לשרת (פעם אחת). נעילה: כמה תהליכים במקביל לא יקבלו שני מספרים. */
         fun ensureEnrolled(ctx: Context): Boolean {
+            // בלי ניהול לא נרשמים: מכשיר כזה נמחק מהאתר אחרי יממה, והיה נרשם שוב ושוב
+            val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            if (!dpm.isDeviceOwnerApp(ctx.packageName)) return false
             val prefs = Prefs(ctx)
             return synchronized(ENROLL_LOCK) {
                 prefs.isEnrolled || SyncClient(ctx).enroll(prefs.serverUrl ?: Prefs.DEFAULT_SERVER_URL).ok

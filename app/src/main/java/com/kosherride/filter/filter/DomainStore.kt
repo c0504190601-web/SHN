@@ -25,9 +25,9 @@ class DomainStore(ctx: Context) {
     fun allowed(): Set<String> = sp.getStringSet("allowed", emptySet())!!
 
     fun setBlockedAll(items: Collection<String>) =
-        sp.edit().putStringSet("blocked", items.map { norm(it) }.toSet()).apply()
+        sp.edit().putStringSet("blocked", items.map { norm(it) }.filter { it.isNotEmpty() }.toSet()).apply()
     fun setAllowedAll(items: Collection<String>) =
-        sp.edit().putStringSet("allowed", items.map { norm(it) }.toSet()).apply()
+        sp.edit().putStringSet("allowed", items.map { norm(it) }.filter { it.isNotEmpty() }.toSet()).apply()
 
     fun addBlocked(d: String) = add("blocked", d)
     fun removeBlocked(d: String) = remove("blocked", d)
@@ -41,6 +41,9 @@ class DomainStore(ctx: Context) {
 
     fun setAppAllowedAll(pkg: String, items: Collection<String>) =
         sp.edit().putStringSet("app_$pkg", items.map { norm(it) }.filter { it.isNotEmpty() }.toSet()).apply()
+    /** הרשימה האחרונה שהתקבלה מהאתר לאפליקציה הזו (null = עוד לא התקבלה). */
+    fun lastServerAllow(pkg: String): Set<String>? = sp.getStringSet("srvallow_$pkg", null)
+    fun setLastServerAllow(pkg: String, v: Set<String>) = sp.edit().putStringSet("srvallow_$pkg", v).apply()
     fun clearAppAllowed(pkg: String) = sp.edit().remove("app_$pkg").apply()
 
     // ---- מצב למידה לדפדפן פנימי ----
@@ -56,6 +59,7 @@ class DomainStore(ctx: Context) {
 
     companion object {
         const val LEARN_MINUTES = 5
+        private val LOCK = Any()
 
         /** הדומיין הבסיסי: m.facebook.com → facebook.com, www.ynet.co.il → ynet.co.il */
         fun baseDomain(host: String): String {
@@ -70,12 +74,13 @@ class DomainStore(ctx: Context) {
 
     private fun norm(d: String) = d.trim().lowercase().removePrefix("www.")
 
-    private fun add(key: String, d: String) {
+    // קריאה-שינוי-כתיבה בנעילה משותפת: בזמן למידה כמה שאילתות נכתבות במקביל, ובלי הנעילה חלק מהכתובות אבדו
+    private fun add(key: String, d: String) = synchronized(LOCK) {
         val s = sp.getStringSet(key, emptySet())!!.toMutableSet()
         s.add(norm(d)); sp.edit().putStringSet(key, s).apply()
     }
 
-    private fun remove(key: String, d: String) {
+    private fun remove(key: String, d: String) = synchronized(LOCK) {
         val s = sp.getStringSet(key, emptySet())!!.toMutableSet()
         s.remove(norm(d)); sp.edit().putStringSet(key, s).apply()
     }

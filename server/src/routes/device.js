@@ -71,13 +71,17 @@ deviceRouter.get('/ping', requireDevice, async (req, res) => {
   res.json({ version: r.rows[0]?.policy_version ?? 0, unread: m.rows[0].n });
 });
 
-/** הודעות: המכשיר מושך את מה שחדש מאז המזהה האחרון שיש לו. תשובות המנהל מסומנות כנקראו במכשיר. */
+/**
+ * הודעות: המכשיר מושך את מה שחדש מאז הסמן שלו (since).
+ * תשובת מנהל מסומנת "התקבל" רק כשהמכשיר חוזר עם סמן שכולל אותה, כלומר אחרי שבאמת שמר אותה.
+ * כך תשובה שהלכה לאיבוד בדרך נשלחת שוב.
+ */
 deviceRouter.get('/messages', requireDevice, async (req, res) => {
   const since = /^\d{1,18}$/.test(String(req.query.since || '')) ? req.query.since : '0';
+  await q('UPDATE messages SET read_by_device=true WHERE device_id=$1 AND from_admin AND NOT read_by_device AND id<=$2', [req.device.id, since]);
   const r = await q(
     `SELECT id, from_admin, body, created_at FROM messages WHERE device_id=$1 AND id>$2 ORDER BY id LIMIT 200`,
     [req.device.id, since]);
-  await q('UPDATE messages SET read_by_device=true WHERE device_id=$1 AND from_admin AND NOT read_by_device', [req.device.id]);
   res.json({ messages: r.rows });
 });
 
