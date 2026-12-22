@@ -1,6 +1,7 @@
 package com.kosherride.filter.restrictions
 
 import android.app.admin.DevicePolicyManager
+import android.app.admin.SystemUpdatePolicy
 import android.content.Context
 import android.os.UserManager
 import com.kosherride.filter.admin.AdminReceiver
@@ -17,7 +18,7 @@ class RestrictionsManager(private val ctx: Context) {
     private val admin = AdminReceiver.component(ctx)
     private val sp = ctx.getSharedPreferences("kosherride_restrict", Context.MODE_PRIVATE)
 
-    enum class Type { USER, CAMERA, SCREEN_CAPTURE, STATUS_BAR, KEYGUARD }
+    enum class Type { USER, CAMERA, SCREEN_CAPTURE, STATUS_BAR, KEYGUARD, SYSTEM_UPDATE }
 
     data class Def(val id: String, val key: String, val title: String, val type: Type, val group: String)
 
@@ -38,6 +39,9 @@ class RestrictionsManager(private val ctx: Context) {
                 Type.SCREEN_CAPTURE -> dpm.setScreenCaptureDisabled(admin, enable)
                 Type.STATUS_BAR -> { dpm.setStatusBarDisabled(admin, enable); sp.edit().putBoolean(def.key, enable).apply() }
                 Type.KEYGUARD -> { dpm.setKeyguardDisabled(admin, enable); sp.edit().putBoolean(def.key, enable).apply() }
+                // דחיית עדכון OTA עד 30 יום לכל עדכון (המקסימום שאנדרואיד מאפשר), כדי שעדכון לא ישבור את הסינון
+                Type.SYSTEM_UPDATE -> dpm.setSystemUpdatePolicy(admin,
+                    if (enable) SystemUpdatePolicy.createPostponeInstallPolicy() else null)
             }
             val applied = isApplied(def)
             if (applied == enable) {
@@ -59,6 +63,7 @@ class RestrictionsManager(private val ctx: Context) {
             Type.CAMERA -> dpm.getCameraDisabled(admin)
             Type.SCREEN_CAPTURE -> dpm.getScreenCaptureDisabled(admin)
             Type.STATUS_BAR, Type.KEYGUARD -> sp.getBoolean(def.key, false)
+            Type.SYSTEM_UPDATE -> dpm.systemUpdatePolicy?.policyType == SystemUpdatePolicy.TYPE_POSTPONE
         }
     } catch (_: Exception) { false }
 
@@ -90,10 +95,12 @@ class RestrictionsManager(private val ctx: Context) {
             Def("physical_media", UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA, "מדיה חיצונית / כרטיס SD", Type.USER, "אבטחה ומערכת"),
             Def("usb", UserManager.DISALLOW_USB_FILE_TRANSFER, "העברת קבצים דרך USB", Type.USER, "אבטחה ומערכת"),
             Def("printing", UserManager.DISALLOW_PRINTING, "הדפסה", Type.USER, "אבטחה ומערכת"),
+            Def("sys_update", "sys_update", "עדכוני מערכת (דחייה)", Type.SYSTEM_UPDATE, "אבטחה ומערכת"),
 
             // חשבונות ומשתמשים
             Def("add_user", UserManager.DISALLOW_ADD_USER, "הוספת משתמשים", Type.USER, "חשבונות ומשתמשים"),
             Def("user_switch", UserManager.DISALLOW_USER_SWITCH, "החלפת משתמשים", Type.USER, "חשבונות ומשתמשים"),
+            Def("remove_user", UserManager.DISALLOW_REMOVE_USER, "הסרת משתמשים", Type.USER, "חשבונות ומשתמשים"),
             Def("accounts", UserManager.DISALLOW_MODIFY_ACCOUNTS, "הוספה/הסרת חשבונות", Type.USER, "חשבונות ומשתמשים"),
             Def("managed_profile", UserManager.DISALLOW_ADD_MANAGED_PROFILE, "פרופיל עבודה", Type.USER, "חשבונות ומשתמשים"),
 

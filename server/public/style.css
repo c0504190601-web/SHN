@@ -56,15 +56,24 @@ button:active{transform:scale(.98)}
 /* דף מכשיר */
 .dev-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0 8px;background:var(--cyan);color:#fff;border-radius:12px;padding:6px}
 .dev-head-in{flex:1;display:flex;align-items:center;gap:16px;border:3px solid #fff;border-radius:9px;padding:12px 16px;flex-wrap:wrap}
-.dev-plate{background:#fff;color:var(--cyan);border-radius:8px;padding:4px 14px;text-align:center;line-height:1}
-.dev-plate small{display:block;font-size:11px;font-weight:700;margin-bottom:2px}
-.dev-plate b{font-size:34px;font-weight:800}
+.dev-plate{display:flex;align-items:center}
 .dev-title{font-size:22px;font-weight:800}
 .savebar-top{display:flex;gap:10px;align-items:center;margin-bottom:8px;min-height:24px;flex-wrap:wrap}
 .tabs{display:flex;gap:2px;overflow-x:auto;background:var(--ink);border-radius:10px;padding:4px;margin-bottom:14px;position:sticky;top:0;z-index:5}
 .tab{padding:9px 14px;cursor:pointer;color:#C9CEC8;white-space:nowrap;border-radius:7px;font-size:14px}
 .tab.sel{color:var(--yellow);font-weight:700;background:#2A2D2B}
-.big-num{color:var(--cyan);font-size:48px;font-weight:800;line-height:1.1}
+.big-num{margin:4px 0 8px}
+/* מספר מכשיר בעיצוב לוחית רישוי ישראלית: צהוב, ספרות שחורות, פס כחול עם IL משמאל */
+.plate{display:inline-flex;direction:ltr;align-items:stretch;background:#F7D117;color:#111;border:.09em solid #111;
+  border-radius:.16em;overflow:hidden;font-weight:800;line-height:1;vertical-align:middle;font-size:21px;
+  box-shadow:0 1px 0 rgba(0,0,0,.25), inset 0 0 0 .04em rgba(255,255,255,.55)}
+.plate .il{background:#0038B8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:.12em;padding:.14em .2em;font-size:.36em;font-weight:700;letter-spacing:.02em}
+.plate .il svg{width:1.5em;height:auto;display:block}
+.plate .num{padding:.14em .42em .1em;letter-spacing:.06em;font-variant-numeric:tabular-nums;display:flex;align-items:center}
+.plate.md{font-size:28px}
+.plate.lg{font-size:48px}
+.devitem .plate{margin-left:8px}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
 .fchip{padding:6px 12px;border-radius:6px;border:2px solid #9AA39B;color:var(--ink);cursor:pointer;font-size:13px;background:#fff}
 .fchip.sel{border-color:var(--ink);color:#fff;background:var(--ink);font-weight:700}

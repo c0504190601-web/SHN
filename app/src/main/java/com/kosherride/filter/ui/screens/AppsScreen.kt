@@ -53,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class Filter(val label: String) {
-    ALL("הכל"), MANAGED("מנוהלות"), ON_SCREEN("על המסך"), PENDING("ממתינות לאישור")
+    ALL("הכל"), MANAGED("מנוהלות"), ON_SCREEN("במסך הבית"), PENDING("ממתינות לאישור")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -65,7 +65,6 @@ fun AppsScreen() {
 
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(Filter.ALL) }
-    var includeSystem by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
 
     // טעינת רשימה ברקע
@@ -75,18 +74,15 @@ fun AppsScreen() {
         }
     }
 
+    // כל המסננים כוללים גם אפליקציות מערכת: "הכל" = באמת הכול
     val filtered = apps.filter { st ->
-        // "על המסך" וממתינות — מציגים גם אפליקציות מערכת (למשל טלפון/מצלמה)
-        // "מנוהלות" מציגה גם אפליקציות מערכת: הסתרה/חסימה של אפליקציית מערכת (דפדפן, חנות) היא בדיוק מה שמחפשים שם
-        val showSystem = includeSystem || filter == Filter.ON_SCREEN || filter == Filter.PENDING || filter == Filter.MANAGED
-        (showSystem || !st.info.isSystem) &&
-            (query.isBlank() ||
+        (query.isBlank() ||
                 st.info.label.contains(query, true) ||
                 st.info.packageName.contains(query, true)) &&
             when (filter) {
                 Filter.ALL -> true
                 Filter.MANAGED -> st.hidden || st.suspended || st.uninstallBlocked || !st.netAllowed || st.inAppBrowserBlocked
-                // כל האפליקציות שמופיעות על מסך המכשיר (יש להן אייקון פתיחה), מערכת ומותקנות כאחד
+                // כל מה שיש לו אייקון במסך הבית (גם אפליקציות מערכת). אפליקציה מוסתרת לא נמצאת שם.
                 Filter.ON_SCREEN -> st.info.launchable
                 Filter.PENDING -> st.pendingApproval
             }
@@ -102,9 +98,6 @@ fun AppsScreen() {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Filter.entries.forEach { f ->
                 com.kosherride.filter.ui.RoadChip(f.label, filter == f) { filter = f }
-            }
-            com.kosherride.filter.ui.RoadChip("כולל אפליקציות מערכת", includeSystem) {
-                includeSystem = !includeSystem
             }
         }
         Spacer(Modifier.height(8.dp))

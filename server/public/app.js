@@ -13,9 +13,9 @@ const RESTRICTIONS = [
     ['factory_reset','איפוס להגדרות יצרן'],['safe_boot','מצב בטוח (Safe Mode)'],['dev_options','אפשרויות מפתח'],
     ['unknown_sources','התקנה ממקורות לא מוכרים'],['install_apps','התקנת אפליקציות'],['uninstall_apps','הסרת אפליקציות'],
     ['apps_control','ניהול אפליקציות ע"י המשתמש'],['credentials','תעודות אבטחה'],['physical_media','מדיה חיצונית / כרטיס SD'],
-    ['usb','העברת קבצים דרך USB'],['printing','הדפסה']]],
+    ['usb','העברת קבצים דרך USB'],['printing','הדפסה'],['sys_update','עדכוני מערכת (דחייה)']]],
   ['חשבונות ומשתמשים', [
-    ['add_user','הוספת משתמשים'],['user_switch','החלפת משתמשים'],['accounts','הוספה/הסרת חשבונות'],['managed_profile','פרופיל עבודה']]],
+    ['add_user','הוספת משתמשים'],['user_switch','החלפת משתמשים'],['remove_user','הסרת משתמשים'],['accounts','הוספה/הסרת חשבונות'],['managed_profile','פרופיל עבודה']]],
   ['תקשורת ומדיה', [
     ['calls','שיחות יוצאות'],['sms','SMS'],['location','שיתוף מיקום'],['camera','מצלמה'],['microphone','מיקרופון (השתקה)']]],
   ['ממשק', [
@@ -101,7 +101,7 @@ function renderDeviceList() {
       const div = document.createElement('div');
       div.className = 'devitem';
       div.onclick = () => openDevice(dev.id);
-      div.innerHTML = `<div><b>#${esc(dev.id)}</b> ${dev.name ? '· ' + esc(dev.name) : ''}
+      div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
         <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span>`;
       el.appendChild(div);
@@ -113,10 +113,16 @@ function renderDeviceList() {
 // ===================== דף מכשיר — זהה לאפליקציה =====================
 const TABS = ['לוח בקרה', 'אפליקציות', 'חומת אש', 'סינון', 'אבחון', 'הגבלות', 'יומן'];
 let TAB = 0, POL = null, REP = {}, CAT = [], EVENTS = [];
-let APPQ = '', APPF = 'ALL', APPSYS = false, OPEN_APP = null, SAVE_T = null;
+let APPQ = '', APPF = 'ALL', OPEN_APP = null, SAVE_T = null;
 
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = (o) => JSON.parse(JSON.stringify(o || {}));
+
+/** מספר מכשיר בעיצוב לוחית רישוי ישראלית (size: '' / 'md' / 'lg'). */
+const IL_FLAG = '<svg viewBox="0 0 22 16" aria-hidden="true"><rect width="22" height="16" fill="#fff"/><rect y="1.6" width="22" height="2.2" fill="#0038B8"/><rect y="12.2" width="22" height="2.2" fill="#0038B8"/><path d="M11 4.6l2.4 4.2h-4.8z M11 11.4l-2.4-4.2h4.8z" fill="none" stroke="#0038B8" stroke-width=".9"/></svg>';
+function plate(n, size) {
+  return `<span class="plate ${size || ''}" title="מכשיר ${esc(n)}"><span class="il">${IL_FLAG}<span>IL</span></span><span class="num">${esc(n)}</span></span>`;
+}
 
 function defPolicy(p) {
   p = p || {};
@@ -176,7 +182,7 @@ function renderDevice() {
   const seen = d.last_seen ? new Date(d.last_seen) : null;
   const online = seen && (Date.now() - seen.getTime() < 3 * 60000);
   let h = `<div class="dev-head"><div class="dev-head-in">
-      <div class="dev-plate"><small>מכשיר</small><b>${esc(d.id)}</b></div>
+      <div class="dev-plate">${plate(d.id, 'lg')}</div>
       <div style="flex:1;min-width:180px"><div class="dev-title">${esc(d.name || 'מכשיר ' + d.id)}</div>
         <div style="font-size:14px;opacity:.9">${esc(d.model || '')}${d.android ? ' · אנדרואיד ' + esc(d.android) : ''}</div></div>
     </div></div>
@@ -207,7 +213,7 @@ function renderTab() {
 function tabDashboard() {
   const d = CUR, pol = POL;
   let h = `<div class="card"><h3>מספר מכשיר ושליטה מרחוק</h3>
-    <div class="big-num">${d.id}</div>
+    <div class="big-num">${plate(d.id, 'lg')}</div>
     <div class="muted">זה מספר המכשיר באתר הניהול. כדי לשנות הגדרות מרחוק, נכנסים באתר למכשיר לפי המספר הזה.</div>
     <div class="row"><span>סנכרון אחרון</span><span class="muted">${d.last_seen ? new Date(d.last_seen).toLocaleString('he-IL') : '—'}</span></div>
     <div class="row"><span>גרסת מדיניות</span><span class="muted">${d.policy_version} (הוחל במכשיר: ${d.applied_version})</span></div>
@@ -252,11 +258,10 @@ function appList() {
 function appState(p) {
   return Object.assign({ net: !!POL.firewall.defaultAllow, browser: false, hidden: false, suspended: false, noUninstall: false, pending: false }, POL.apps[p] || {});
 }
-/** מסנן אחד לרשימה ולחיפוש (היה כתוב פעמיים). "מנוהלות" כוללת גם אפליקציות מערכת. */
+/** מסנן אחד לרשימה ולחיפוש. כל המסננים כוללים גם אפליקציות מערכת ("הכל" = באמת הכול), כמו באפליקציה. */
 function filterApps(all, q) {
   return all.filter(a => {
     const st = appState(a.p);
-    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'PENDING' && APPF !== 'MANAGED') return false;
     if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
     if (APPF === 'MANAGED') return isManaged(st);
     if (APPF === 'SCREEN') return a.x;
@@ -272,8 +277,7 @@ function tabApps() {
   const list = filterApps(all, q);
   const chip = (k, label) => `<span class="fchip ${APPF === k ? 'sel' : ''}" onclick="APPF='${k}';renderTab()">${label}</span>`;
   let h = `<input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
-    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'על המסך')}${chip('PENDING', 'ממתינות לאישור')}
-      <span class="fchip ${APPSYS ? 'sel' : ''}" onclick="APPSYS=!APPSYS;renderTab()">כולל אפליקציות מערכת</span></div>`;
+    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'במסך הבית')}${chip('PENDING', 'ממתינות לאישור')}</div>`;
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">ניהול המכשיר לא מופעל, ולכן הסתרה, השעיה ומניעת הסרה לא יחולו.</div>';
   if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
   h += `<div class="muted" id="appCount">${list.length} אפליקציות. לוחצים על אפליקציה כדי לשנות אותה.</div><div id="appRows">${list.map(appRow).join('')}</div>`;
