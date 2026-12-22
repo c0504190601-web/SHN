@@ -44,9 +44,10 @@ class ScreensPreviewTest {
 
     @get:Rule
     val paparazzi = Paparazzi(
-        deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 2340 * 2, locale = "iw"),
+        deviceConfig = DeviceConfig.PIXEL_5.copy(screenHeight = 2340 * 2, softButtons = false, locale = "iw"),
         theme = "android:Theme.Material.Light.NoActionBar",
-        maxPercentDifference = 100.0
+        maxPercentDifference = 100.0,
+        useDeviceResolution = true
     )
 
     private val registry = object : ActivityResultRegistryOwner {
