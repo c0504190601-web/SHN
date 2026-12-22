@@ -162,9 +162,3 @@ adminRouter.get('/messages', requireAdmin, async (req, res) => {
      WHERE d.admin_id=$1 ORDER BY m.id DESC LIMIT 400`, [req.admin.id]);
   res.json({ messages: r.rows });
 });
-
-/** מכשירים שנמחקו, לבד או ידנית (50 האחרונים). */
-adminRouter.get('/removals', requireAdmin, async (_req, res) => {
-  const r = await q('SELECT device_id, name, model, reason, removed_at FROM device_removals ORDER BY id DESC LIMIT 50');
-  res.json({ removals: r.rows });
-});
