@@ -13,9 +13,9 @@ const RESTRICTIONS = [
     ['factory_reset','איפוס להגדרות יצרן'],['safe_boot','מצב בטוח (Safe Mode)'],['dev_options','אפשרויות מפתח'],
     ['unknown_sources','התקנה ממקורות לא מוכרים'],['install_apps','התקנת אפליקציות'],['uninstall_apps','הסרת אפליקציות'],
     ['apps_control','ניהול אפליקציות ע"י המשתמש'],['credentials','תעודות אבטחה'],['physical_media','מדיה חיצונית / כרטיס SD'],
-    ['usb','העברת קבצים דרך USB'],['printing','הדפסה']]],
+    ['usb','העברת קבצים דרך USB'],['printing','הדפסה'],['sys_update','עדכוני מערכת (דחייה)']]],
   ['חשבונות ומשתמשים', [
-    ['add_user','הוספת משתמשים'],['user_switch','החלפת משתמשים'],['accounts','הוספה/הסרת חשבונות'],['managed_profile','פרופיל עבודה']]],
+    ['add_user','הוספת משתמשים'],['user_switch','החלפת משתמשים'],['remove_user','הסרת משתמשים'],['accounts','הוספה/הסרת חשבונות'],['managed_profile','פרופיל עבודה']]],
   ['תקשורת ומדיה', [
     ['calls','שיחות יוצאות'],['sms','SMS'],['location','שיתוף מיקום'],['camera','מצלמה'],['microphone','מיקרופון (השתקה)']]],
   ['ממשק', [
