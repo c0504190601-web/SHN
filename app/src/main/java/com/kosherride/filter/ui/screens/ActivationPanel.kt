@@ -138,12 +138,12 @@ private fun StatusBanner(isDO: Boolean) {
 // ======================================================================
 
 @Composable
-private fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit) {
+internal fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit, startStep: Int? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var adbOn by remember { mutableStateOf(ActivationHelper.isAdbEnabled(ctx)) }
-    var step by remember { mutableIntStateOf(if (adbOn) 3 else 1) }
+    var step by remember { mutableIntStateOf(startStep ?: if (adbOn) 3 else 1) }
     var awaitingFrom by remember { mutableIntStateOf(0) }   // השלב שממנו יצאנו להגדרות (0 = לא יצאנו)
     var stillOff by remember { mutableStateOf(false) }      // חזרו משלב 2 והמתג עדיין כבוי
     var devCode by remember { mutableStateOf(ActivationHelper.devOptionsCode()) }
@@ -287,10 +287,10 @@ private fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit) {
 // ======================================================================
 
 @Composable
-private fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit) {
+internal fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit, startOpen: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(startOpen) }
 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(
@@ -366,7 +366,7 @@ private fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit) {
 // ======================================================================
 
 @Composable
-private fun FullGuide(onClose: () -> Unit) {
+internal fun FullGuide(onClose: () -> Unit) {
     val dev = ActivationHelper.devOptionsCode()
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
