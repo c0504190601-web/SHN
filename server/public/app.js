@@ -563,7 +563,7 @@ function setMode(m) { POL.domains.mode = m; changed(); renderTab(); }
 // ---------- אבחון ----------
 // אותן תוויות כמו באפליקציה (Components.statusLabel)
 const DIAG_LABEL = { SUPPORTED: ['פועל', 'on'], FAILED: ['נכשל', 'm-red'], NEEDS_DEVICE_OWNER: ['נדרש ניהול מכשיר', 'm-amber'],
-  NEEDS_ROOT: ['נדרש רוט', 'm-amber'], NEEDS_PERMISSION: ['נדרשת הרשאה', 'm-amber'], UNSUPPORTED: ['לא נתמך', 'off'], UNKNOWN: ['דורש בדיקה', 'off'] };
+  NEEDS_ROOT: ['נדרש רוט', 'm-amber'], NEEDS_PERMISSION: ['נדרשת הרשאה', 'm-amber'], DISABLED: ['כבוי', 'off'], UNSUPPORTED: ['לא נתמך', 'off'], UNKNOWN: ['דורש בדיקה', 'off'] };
 function tabDiag() {
   const diag = Array.isArray(REP.diag) ? REP.diag : [];
   let h = `<div class="card"><h3>אבחון</h3><div class="muted">המצב בפועל של רכיבי ההגנה, כפי שהמכשיר מדווח.</div>${diag.length ? diag.map(r => {

@@ -64,7 +64,7 @@ class Diagnostics(private val ctx: Context) {
         if (com.kosherride.filter.filter.MapsFilter(ctx).enabled) parts += "סינון מפות"
         out += CapabilityReport(
             "fw_state", "חומת אש",
-            if (running) CapabilityStatus.SUPPORTED else if (prefs.firewallEnabled) CapabilityStatus.FAILED else CapabilityStatus.UNSUPPORTED,
+            if (running) CapabilityStatus.SUPPORTED else if (prefs.firewallEnabled) CapabilityStatus.FAILED else CapabilityStatus.DISABLED,
             (if (running) "פעילה · " else if (prefs.firewallEnabled) "אמורה לפעול אבל לא רצה · " else "כבויה · ") + parts.joinToString(" · ")
         )
         // מצב שמנתק את כל המכשיר בכוונה — מסומן כדי שלא יתבלבל עם תקלה

@@ -10,6 +10,7 @@ enum class CapabilityStatus {
     NEEDS_DEVICE_OWNER, // דורש Device Owner שאינו פעיל
     NEEDS_ROOT,       // דורש Root שאינו זמין
     NEEDS_PERMISSION, // דורש הרשאת משתמש
+    DISABLED,
     UNSUPPORTED,      // לא נתמך בגרסה/יצרן
     UNKNOWN           // דורש בדיקה
 }
