@@ -72,6 +72,13 @@ class MainActivity : ComponentActivity() {
         // חיבור אוטומטי לשרת (נרשם רק אחרי הפעלת Device Owner)
         com.kosherride.filter.sync.SyncScheduler.now(this)
         com.kosherride.filter.watermark.WatermarkController.sync(this)
+        // אנדרואיד 13+: כמנהלת המכשיר האפליקציה מאשרת לעצמה התראות, אחרת "הודעה מהמנהל" לא הייתה מופיעה
+        if (android.os.Build.VERSION.SDK_INT >= 33 && owner.isDeviceOwner()) runCatching {
+            (getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager).setPermissionGrantState(
+                com.kosherride.filter.admin.AdminReceiver.component(this), packageName,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+                android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+        }
         // הגבלות שהוסרו מהרשימה: מכובות פעם אחת אם היו דלוקות
         Thread { runCatching { com.kosherride.filter.restrictions.RestrictionsManager(applicationContext).clearRemovedOnce() } }.start()
         // ניקוי חד-פעמי של הגדרות הקיוסק הישן (הקיוסק הוסר)

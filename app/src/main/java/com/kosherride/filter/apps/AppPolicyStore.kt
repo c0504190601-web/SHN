@@ -11,6 +11,8 @@ import android.content.Context
 class AppPolicyStore(ctx: Context) {
     private val sp = ctx.getSharedPreferences("kosherride_apps", Context.MODE_PRIVATE)
 
+    private companion object { val LOCK = Any() }
+
     private fun getSet(key: String): MutableSet<String> =
         sp.getStringSet(key, emptySet())!!.toMutableSet()
 
@@ -57,7 +59,8 @@ class AppPolicyStore(ctx: Context) {
     /** אישור אפליקציה ממתינה: מסמן כידועה (האישור לרשת נפרד ומפורש). */
     fun approve(pkg: String) = markKnown(pkg)
 
-    private fun toggle(key: String, pkg: String, on: Boolean) {
+    // נעילה משותפת לכל המופעים: הסנכרון והמסך יכולים לשנות את אותה רשימה באותו רגע
+    private fun toggle(key: String, pkg: String, on: Boolean) = synchronized(LOCK) {
         val s = getSet(key)
         if (on) s.add(pkg) else s.remove(pkg)
         putSet(key, s)

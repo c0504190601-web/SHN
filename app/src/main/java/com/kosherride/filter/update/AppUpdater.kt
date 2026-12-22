@@ -156,7 +156,10 @@ object AppUpdater {
      * מתקין את הקובץ שהורד. בהצלחה המערכת סוגרת את האפליקציה, והגרסה החדשה משלימה את העדכון (finishUpdate).
      * הדגלים נשמרים ב-commit ולא ב-apply: התהליך נהרג בהתקנה, ושמירה ברקע הייתה עלולה ללכת לאיבוד.
      */
+    @Volatile private var attempt = 0
+
     private fun installNow(ctx: Context) {
+        val mine = ++attempt
         val file = apkFile(ctx)
         if (!file.exists()) { installFailed(ctx, "קובץ העדכון חסר. מורידים שוב."); return }
         try {
@@ -179,6 +182,10 @@ object AppUpdater {
                 EventLog.info(ctx, "Update", "מתקין עדכון מגרסה ${currentVersion(ctx)}")
                 s.commit(pi.intentSender)
             }
+            // הצלחה הורגת את התהליך הזה. אם אחרי 3 דקות אנחנו עדיין כאן, המערכת לא ענתה — לא משאירים מסך נעול
+            // (attempt: ניסיון ישן לא מפיל ניסיון חוזר שכבר התחיל)
+            Thread.sleep(180_000)
+            if (attempt == mine && _ui.value == Ui.Installing) installFailed(ctx, "המערכת לא השלימה את ההתקנה. מנסים שוב.")
         } catch (e: Exception) {
             installFailed(ctx, "ההתקנה נכשלה: ${e.message}")
         }
@@ -186,8 +193,11 @@ object AppUpdater {
 
     /** התקנה באמצע, או שעוד לא הוחזר מה שהורד בשבילה: לא מסנכרנים ולא מדווחים מצב זמני. */
     fun busy(ctx: Context): Boolean = sp(ctx).let {
-        it.getBoolean("reboot_after", false) || it.contains("lifted") || it.getBoolean("play_suspended", false)
+        it.getBoolean("reboot_after", false) || it.contains("lifted") || it.getBoolean("lockdown", false) || it.getBoolean("play_suspended", false)
     }
+
+    /** נשאר משהו להחזיר אחרי עדכון (כולל נעילת מסך). */
+    fun needsRecovery(ctx: Context): Boolean = !active && (busy(ctx) || sp(ctx).getBoolean("locked", false))
 
     @Volatile private var rebooting = false
 
@@ -260,14 +270,12 @@ object AppUpdater {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
         // בזמן ההתקנה חומת האש נעצרת לכמה שניות. Lockdown חוסם בזמן הזה את כל הגלישה במקום שתהיה פתוחה.
-        // הוא מוסר לבד כשהאפליקציה עולה מחדש (fixLockdown ב-UpdateReceiver וב-MainActivity).
-        if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
-            val admin0 = com.kosherride.filter.admin.AdminReceiver.component(ctx)
-            if (dpm.getAlwaysOnVpnPackage(admin0) == ctx.packageName) {
-                dpm.setAlwaysOnVpnPackage(admin0, ctx.packageName, true)
-                EventLog.info(ctx, "Update", "חסימת גלישה מלאה בזמן ההתקנה")
-            }
-        }
+        // נרשם בדגל ולא נבדק מול המערכת, כי באנדרואיד 8–9 אי אפשר לשאול אותה אם Lockdown פעיל. מוסר ב-restoreInstallBlocks.
+        if (Prefs(ctx).firewallEnabled) runCatching {
+            sp(ctx).edit().putBoolean("lockdown", true).commit()
+            dpm.setAlwaysOnVpnPackage(adminOf(ctx), ctx.packageName, true)
+            EventLog.info(ctx, "Update", "חסימת גלישה מלאה בזמן ההתקנה")
+        }.onFailure { EventLog.warn(ctx, "Update", "חסימת הגלישה נכשלה: ${it.message}") }
         val um = ctx.getSystemService(Context.USER_SERVICE) as android.os.UserManager
         val admin = com.kosherride.filter.admin.AdminReceiver.component(ctx)
         // חנות Play מושעית בזמן ההתקנה, כדי שלא תתקין או תעדכן שום דבר אחר בשניות האלה
@@ -287,6 +295,10 @@ object AppUpdater {
 
     /** מחזיר הגבלות התקנה שהורדו לצורך העדכון. בטוח לקרוא כמה פעמים. */
     fun restoreInstallBlocks(ctx: Context) {
+        if (sp(ctx).getBoolean("lockdown", false)) {
+            runCatching { dpmOf(ctx).setAlwaysOnVpnPackage(adminOf(ctx), ctx.packageName, false) }
+            sp(ctx).edit().remove("lockdown").apply()
+        }
         runCatching { com.kosherride.filter.firewall.FirewallController(ctx).fixLockdown() }
         if (sp(ctx).getBoolean("play_suspended", false)) {
             runCatching { dpmOf(ctx).setPackagesSuspended(adminOf(ctx), arrayOf(PLAY), false) }
@@ -309,6 +321,7 @@ object AppUpdater {
      * גיבוי: העדכון נקטע (קריסה, כיבוי) ונשארו נעילה או הגבלות מורדות — מחזירים הכול.
      * נקרא בפתיחת האפליקציה ואחרי הפעלה מחדש. בזמן עדכון שרץ עכשיו לא עושים כלום.
      */
+    @Synchronized
     fun recoverIfStuck(ctx: Context, afterBoot: Boolean) {
         if (active || rebooting) return
         val s = sp(ctx)
@@ -334,10 +347,10 @@ class InstallResultReceiver : BroadcastReceiver() {
                 AppUpdater.finishUpdate(ctx)
             }
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                // מכשיר בלי ניהול: המערכת מבקשת אישור. פותחים את חלון האישור.
-                @Suppress("DEPRECATION")
-                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                confirm?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                // המסך נעול, ולכן חלון אישור של המערכת לא יכול להיפתח. מבטלים במקום להיתקע.
+                val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+                runCatching { ctx.packageManager.packageInstaller.abandonSession(id) }
+                AppUpdater.installFailed(ctx, "המכשיר הזה דורש אישור ידני להתקנה. מתקינים את הגרסה החדשה ידנית.")
             }
             else -> {
                 val text = when (status) {
@@ -361,7 +374,10 @@ class UpdateReceiver : BroadcastReceiver() {
         // העדכון נעשה מכפתור "הפעלה מחדש": המכשיר מופעל מחדש, ואין מה להמשיך כאן
         if (AppUpdater.finishUpdate(ctx)) return
         // התקנה ידנית: מחזירים את חומת האש והשירותים לפעולה
-        if (Prefs(ctx).firewallEnabled) runCatching { com.kosherride.filter.firewall.FirewallController(ctx).enable() }
+        if (Prefs(ctx).firewallEnabled) runCatching {
+            ctx.startService(Intent(ctx, com.kosherride.filter.firewall.FirewallVpnService::class.java)
+                .setAction(com.kosherride.filter.firewall.FirewallVpnService.ACTION_START))
+        }
         runCatching { com.kosherride.filter.sync.SyncScheduler.now(ctx) }
         runCatching { com.kosherride.filter.watermark.WatermarkController.sync(ctx) }
         runCatching {
