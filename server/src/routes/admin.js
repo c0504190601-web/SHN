@@ -78,6 +78,21 @@ adminRouter.get('/devices/:id', requireAdmin, async (req, res) => {
   res.json({ device: d });
 });
 
+/**
+ * מחיקת מכשיר מהאתר. לא משנה כלום במכשיר עצמו: ההגדרות נשארות בו,
+ * ומכשיר מנוהל שיתחבר שוב יירשם מחדש עם מספר חדש.
+ */
+adminRouter.delete('/devices/:id', requireAdmin, async (req, res) => {
+  if (!(await ownDevice(req.admin.id, req.params.id))) return res.status(404).json({ error: 'מכשיר לא נמצא' });
+  // המחיקה והתיעוד בפקודה אחת: או ששניהם קורים או שאף אחד
+  const r = await q(
+    `WITH gone AS (DELETE FROM devices WHERE id=$1 AND admin_id=$2 RETURNING id, name, model)
+     INSERT INTO device_removals (device_id, name, model, reason)
+       SELECT id, name, model, 'נמחק על ידי המנהל' FROM gone RETURNING device_id`, [req.params.id, req.admin.id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'מכשיר לא נמצא' });
+  res.json({ ok: true });
+});
+
 /** עדכון מדיניות מהאתר. */
 adminRouter.put('/devices/:id/policy', requireAdmin, async (req, res) => {
   const d = await ownDevice(req.admin.id, req.params.id);
@@ -148,7 +163,7 @@ adminRouter.get('/messages', requireAdmin, async (req, res) => {
   res.json({ messages: r.rows });
 });
 
-/** מכשירים שנמחקו אוטומטית (50 האחרונים). */
+/** מכשירים שנמחקו, לבד או ידנית (50 האחרונים). */
 adminRouter.get('/removals', requireAdmin, async (_req, res) => {
   const r = await q('SELECT device_id, name, model, reason, removed_at FROM device_removals ORDER BY id DESC LIMIT 50');
   res.json({ removals: r.rows });

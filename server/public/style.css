@@ -32,6 +32,9 @@ button{background:var(--cyan);color:#fff;border:none;border-radius:8px;padding:1
 button:hover{background:#003D2C}
 button.ghost{background:#fff;color:var(--ink);border:2px solid var(--ink)}
 button.ghost:hover{background:var(--bg)}
+button.danger{background:#fff;color:var(--red);border:2px solid var(--red)}
+button.danger:hover{background:#FDE7E5}
+button:disabled{opacity:.5;cursor:default}
 button:active{transform:scale(.98)}
 :focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #E8EBE5}
