@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
  * ו"כניסה כמנהל" שמבקשת את הקוד. "רענון" מושך מיד שינויים שנעשו באתר.
  */
 @Composable
-fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
+fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}, onUpdate: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val num = rememberDeviceNumber()
@@ -69,25 +69,8 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
     // עדכון לאפליקציה: הבדיקה רצה ברקע; הפס מופיע רק כשיש גרסה חדשה
     val upd = com.kosherride.filter.update.AppUpdater
     var update by remember { mutableStateOf(upd.available(ctx)) }
-    var updState by remember { mutableStateOf<String?>(upd.lastError(ctx)) }
-    var updating by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx) }.getOrNull() }
-    }
-    fun startUpdate() {
-        if (updating) return
-        updating = true; updState = "מוריד את העדכון…"
-        scope.launch(Dispatchers.IO) {
-            upd.downloadAndInstall(ctx) { p ->
-                scope.launch {
-                    when (p) {
-                        is com.kosherride.filter.update.AppUpdater.Progress.Downloading -> updState = "מוריד את העדכון… ${p.percent}%"
-                        com.kosherride.filter.update.AppUpdater.Progress.Installing -> updState = "מתקין. האפליקציה תיסגר ותיפתח מחדש."
-                        is com.kosherride.filter.update.AppUpdater.Progress.Failed -> { updState = p.message; updating = false }
-                    }
-                }
-            }
-        }
     }
 
     // תשובות מהמנהל שעוד לא נקראו (מתעדכן לבד)
@@ -125,16 +108,18 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
         }
         update?.let { v ->
             Row(
-                Modifier.fillMaxWidth().background(com.kosherride.filter.ui.theme.RoadYellow)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                    .background(Color(0xFFFFF4CC), RoundedCornerShape(10.dp))
+                    .border(2.dp, com.kosherride.filter.ui.theme.RoadYellow, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("גרסה חדשה זמינה: $v", color = RoadInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(updState ?: "הגרסה הנוכחית: ${upd.currentVersion(ctx)}", color = RoadInk, fontSize = 12.sp)
+                    Text("הגרסה הנוכחית: ${upd.currentVersion(ctx)}. בסיום העדכון המולטימדיה תופעל מחדש.", color = RoadInk, fontSize = 12.sp)
                 }
-                com.kosherride.filter.ui.RoadButton(onClick = { startUpdate() }, enabled = !updating, color = RoadInk) {
-                    Text(if (updating) "מעדכן…" else "עדכון", fontWeight = FontWeight.Bold)
+                com.kosherride.filter.ui.RoadButton(onClick = onUpdate, color = RoadInk) {
+                    Text("עדכון", fontWeight = FontWeight.Bold)
                 }
             }
         }
