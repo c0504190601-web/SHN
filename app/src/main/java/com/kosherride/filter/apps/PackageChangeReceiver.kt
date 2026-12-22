@@ -39,6 +39,7 @@ class PackageChangeReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_PACKAGE_ADDED) runCatching {
             val fw = com.kosherride.filter.firewall.FirewallController(context)
             if (!fw.filterMode() && AppPolicyStore(context).isNetAllowed(pkg)) fw.rebuild()
+            if (AppPolicyStore(context).isPending(pkg)) fw.onNewAppPending()
         }
         runCatching { com.kosherride.filter.sync.SyncScheduler.now(context) }
     }

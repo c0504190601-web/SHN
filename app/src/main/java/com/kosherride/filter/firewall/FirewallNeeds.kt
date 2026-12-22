@@ -15,7 +15,8 @@ import com.kosherride.filter.security.Prefs
 object FirewallNeeds {
     data class Item(val text: String, val filter: Boolean)
 
-    fun list(ctx: Context): List<Item> {
+    /** pending: לכלול אפליקציות חדשות שמחכות לאישור. דורש מעבר על כל המותקנות, ולכן רק לפני כיבוי. */
+    fun list(ctx: Context, pending: Boolean = false): List<Item> {
         val apps = AppPolicyStore(ctx)
         val ds = DomainStore(ctx)
         val prefs = Prefs(ctx)
@@ -26,7 +27,10 @@ object FirewallNeeds {
         else (apps.blockedPackages() - ctx.packageName).size.let {
             if (it > 0) out += Item(count(it, "אפליקציה אחת חסומה לאינטרנט", "אפליקציות חסומות לאינטרנט"), false)
         }
-        if (prefs.blockWholeDevice && !prefs.filterMode) out += Item("האינטרנט מנותק לכל האפליקציות", false)
+        if (pending) runCatching {
+            com.kosherride.filter.apps.AppRepository(ctx).allPackageNames().count { it != ctx.packageName && apps.isPending(it) }
+        }.getOrDefault(0).let { if (it > 0) out += Item(count(it, "אפליקציה חדשה אחת חסומה עד אישור", "אפליקציות חדשות חסומות עד אישור"), false) }
+        if (prefs.firewallEnabled && prefs.blockWholeDevice && !prefs.filterMode) out += Item("האינטרנט מנותק לכל האפליקציות", false)
         (apps.browserBlockedPackages() - ctx.packageName).size.let {
             if (it > 0) out += Item(count(it, "דפדפן פנימי חסום באפליקציה אחת", "אפליקציות עם דפדפן פנימי חסום"), true)
         }

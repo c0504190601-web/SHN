@@ -46,30 +46,50 @@ class FirewallController(ctx: Context) {
      * מחזיר Intent רק כשצריך את אישור המשתמש ל-VPN (מכשיר בלי ניהול); מציגים אותו, ואחרי אישור קוראים ל-enable().
      */
     fun ensure(): Intent? {
+        // ניתוק מלא שנשאר שמור מלפני שחומת האש כובתה: לא מחזירים אותו בגלל חסימה אחרת
+        if (!prefs.firewallEnabled) prefs.blockWholeDevice = false
         val needs = FirewallNeeds.list(ctx)
         if (needs.isEmpty()) return null
         // כשהאינטרנט מנותק לכל המכשיר אין מה לסנן, ומעבר למצב סינון היה פותח אותו מחדש
         val allCut = prefs.blockWholeDevice && !prefs.filterMode
         if (needs.any { it.filter } && !allCut) setFilterMode(true)
+        return startOrLock()
+    }
+
+    private fun startOrLock(): Intent? {
         if (!prefs.firewallEnabled || !isRunning()) return turnOn()
         if (isDeviceOwner()) lock(CORE_LOCKS)
         return null
     }
 
+    /** הותקנה אפליקציה חדשה. היא חסומה עד אישור, וזה נכון רק כשחומת האש פועלת. */
+    fun onNewAppPending() {
+        if (!isDeviceOwner() || prefs.firewallEnabled || prefs.firewallOffByAdmin || com.kosherride.filter.update.AppUpdater.busy(ctx)) return
+        prefs.blockWholeDevice = false
+        enable()
+        EventLog.info(ctx, "Firewall", "חומת האש הודלקה: אפליקציה חדשה מחכה לאישור")
+    }
+
     /** הדלקה. עם ניהול מכשיר אין צורך באישור; בלעדיו מוחזר Intent לחלון האישור של אנדרואיד. */
     fun turnOn(): Intent? {
         if (!isDeviceOwner()) VpnService.prepare(ctx)?.let { return it }
-        enable()
-        return null
+        // מכשיר שלא תומך ב-Always-on: נשארת הדרך הרגילה, עם אישור
+        return if (enable() || !isDeviceOwner()) null else VpnService.prepare(ctx)
     }
 
-    /** keepOff: נעילות נוספות שהמנהל כיבה במפורש, ולא מדליקים אותן. */
-    fun enable(keepOff: Set<String> = emptySet()) {
+    /**
+     * keepOff: נעילות נוספות שהמנהל כיבה במפורש, ולא מדליקים אותן.
+     * מחזיר false אם המערכת סירבה ל-Always-on.
+     */
+    fun enable(keepOff: Set<String> = emptySet()): Boolean {
         prefs.firewallEnabled = true
+        prefs.firewallOffByAdmin = false
         healTries = 0; downSince = 0L; nextHeal = 0L
         // נועלים רק אחרי ש-Always-on הוגדר: הנעילה מונעת גם מאיתנו להפעיל VPN רגיל
-        if (isDeviceOwner() && setAlwaysOn()) lock(CORE_LOCKS + EXTRA_LOCKS.filter { it !in keepOff })
+        val always = isDeviceOwner() && setAlwaysOn()
+        if (always) lock(CORE_LOCKS + EXTRA_LOCKS.filter { it !in keepOff })
         startService(FirewallVpnService.ACTION_START)
+        return always
     }
 
     /**
@@ -105,6 +125,9 @@ class FirewallController(ctx: Context) {
     fun disable() {
         // קודם ההעדפה: הסרת ה-Always-on מנתקת את השירות, והוא בודק לפיה אם זו תקלה או כיבוי מכוון
         prefs.firewallEnabled = false
+        prefs.firewallOffByAdmin = true
+        // הכיבוי מסיים גם ניתוק מלא. אחרת הדלקה בפעם הבאה הייתה מנתקת את כל המכשיר בלי שביקשו
+        if (prefs.blockWholeDevice) { prefs.blockWholeDevice = false; prefs.filterMode = true }
         if (isDeviceOwner()) {
             try { dpm.setAlwaysOnVpnPackage(admin, null, false) } catch (_: Exception) {}
         }
@@ -137,7 +160,7 @@ class FirewallController(ctx: Context) {
             prefs.blockWholeDevice = true
             prefs.filterMode = false
             rebuild()
-            return ensure()
+            return startOrLock()
         }
         prefs.blockWholeDevice = false
         if (FirewallNeeds.needsFilter(ctx)) prefs.filterMode = true
@@ -178,11 +201,11 @@ class FirewallController(ctx: Context) {
         return Counts(allowed, userApps.size - allowed)
     }
 
-    private fun startService(action: String) {
-        val i = Intent(ctx, FirewallVpnService::class.java).apply { this.action = action }
+    private fun startService(command: String) {
+        val i = Intent(ctx, FirewallVpnService::class.java).apply { action = command }
         // מרקע (סנכרון) אנדרואיד עלול לסרב להפעלת שירות. בלי הטיפול הזה החריגה מפילה את כל הסנכרון,
         // והמדיניות מהאתר לא מוחלת לעולם. ב-Device Owner ה-Always-on מפעיל את ה-VPN לבד.
         runCatching { ctx.startService(i) }
-            .onFailure { EventLog.warn(ctx, "Firewall", "הפעלת שירות חומת האש נדחתה ($action): ${it.message}") }
+            .onFailure { EventLog.warn(ctx, "Firewall", "הפעלת שירות חומת האש נדחתה ($command): ${it.message}") }
     }
 }
