@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.kosherride.filter.preview.ScreensPreviewTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-22T22:14:56" hostname="runnervmee2he" time="7.812">
+  <properties/>
+  <testcase name="q_off_apps" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="4.306"/>
+  <testcase name="q_off_dashboard" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.387"/>
+  <testcase name="q_off_filtering" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.253"/>
+  <testcase name="m_chat" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.31"/>
+  <testcase name="p_update_screen" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.136"/>
+  <testcase name="k_home_with_number" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.332"/>
+  <testcase name="n_status_unseen" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.168"/>
+  <testcase name="g_home_diag" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.176"/>
+  <testcase name="h_wizard_step3" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.153"/>
+  <testcase name="d_home_filtering" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.231"/>
+  <testcase name="j_pin_entry" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.118"/>
+  <testcase name="a_onboarding" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.226"/>
+  <testcase name="l_status" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.121"/>
+  <testcase name="e_home_restrictions" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.2"/>
+  <testcase name="b_home_dashboard" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.194"/>
+  <testcase name="i_plate" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.093"/>
+  <testcase name="o_status_update" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.115"/>
+  <testcase name="c_home_firewall" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.162"/>
+  <testcase name="f_home_apps" classname="com.kosherride.filter.preview.ScreensPreviewTest" time="0.13"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[Dec 22, 2026 10:14:59 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:14:59 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:00 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:00 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:00 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:00 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:01 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:02 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key adb_enabled from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:03 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:04 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:04 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+Dec 22, 2026 10:15:04 PM app.cash.paparazzi.internal.PaparazziLogger warning
+WARNING: rtl-not-enabled: You are using a right-to-left (RTL) locale but RTL is not enabled
+Dec 22, 2026 10:15:04 PM app.cash.paparazzi.internal.PaparazziLogger logAndroidFramework
+INFO: Settings [3]: Can't get key animator_duration_scale from content://settings/global
+]]></system-err>
+</testsuite>

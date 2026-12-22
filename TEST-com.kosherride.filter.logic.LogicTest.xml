@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.kosherride.filter.logic.LogicTest" tests="32" skipped="0" failures="0" errors="0" timestamp="2026-12-22T22:14:52" hostname="runnervmee2he" time="3.848">
+  <properties/>
+  <testcase name="eachFilterFeature_switchesToFilterMode" classname="com.kosherride.filter.logic.LogicTest" time="2.796"/>
+  <testcase name="versions" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="dns_ads_maps_lists_andEncryptedDns" classname="com.kosherride.filter.logic.LogicTest" time="0.535"/>
+  <testcase name="interruptedBeforeInstall_noReboot" classname="com.kosherride.filter.logic.LogicTest" time="0.009"/>
+  <testcase name="blockingAnApp_turnsOnAndLocks" classname="com.kosherride.filter.logic.LogicTest" time="0.008"/>
+  <testcase name="dns_blockedAnswer_isValidPacket_andBadPacketsAreDropped" classname="com.kosherride.filter.logic.LogicTest" time="0.035"/>
+  <testcase name="dns_cacheTimesAreZeroed" classname="com.kosherride.filter.logic.LogicTest" time="0.004"/>
+  <testcase name="siteTurnsFirewallOff_adsDoNotTurnItBackOn" classname="com.kosherride.filter.logic.LogicTest" time="0.01"/>
+  <testcase name="dns_inAppBrowser_learnsThenBlocks" classname="com.kosherride.filter.logic.LogicTest" time="0.008"/>
+  <testcase name="settingsSurviveRoundTrip_toSiteAndBack" classname="com.kosherride.filter.logic.LogicTest" time="0.08"/>
+  <testcase name="modeChangedOnSite_rebuildsOnce" classname="com.kosherride.filter.logic.LogicTest" time="0.006"/>
+  <testcase name="alwaysOnRefused_isNotLocked" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="rebootRefused_everythingRestored" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="dns_perApp_andNewApps" classname="com.kosherride.filter.logic.LogicTest" time="0.006"/>
+  <testcase name="newApp_turnsFirewallOn_unlessAdminTurnedItOff" classname="com.kosherride.filter.logic.LogicTest" time="0.008"/>
+  <testcase name="stoppedFirewall_isRestarted_withSpacing_butNotDuringUpdate" classname="com.kosherride.filter.logic.LogicTest" time="0.007"/>
+  <testcase name="siteSwitchesDefaultToBlock_approvedAppStays_restBlocked" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="siteTurnsFirewallOn_oncePerPolicy_andRespectsUnlockedExtras" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="replySentBeforeMyMessage_isNotLost_andNotDuplicated" classname="com.kosherride.filter.logic.LogicTest" time="0.112"/>
+  <testcase name="appOpenedBeforeSystemNotice_stillReboots_alsoFromOldVersion" classname="com.kosherride.filter.logic.LogicTest" time="0.003"/>
+  <testcase name="blockedAppOnly_keepsChosenMode" classname="com.kosherride.filter.logic.LogicTest" time="0.004"/>
+  <testcase name="updateFinished_restoresInstallBlock_rebootsOnce_thenBootRestoresRest" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="nothingBlocked_firewallNotTouched" classname="com.kosherride.filter.logic.LogicTest" time="0.003"/>
+  <testcase name="parallelWrites_keepEverything" classname="com.kosherride.filter.logic.LogicTest" time="0.123"/>
+  <testcase name="browsingBlockedDuringInstall_andReleasedAfterBoot" classname="com.kosherride.filter.logic.LogicTest" time="0.015"/>
+  <testcase name="rulesForMissingApp_keptOnce" classname="com.kosherride.filter.logic.LogicTest" time="0.003"/>
+  <testcase name="updateShownOnlyWhenAdminSentIt" classname="com.kosherride.filter.logic.LogicTest" time="0.002"/>
+  <testcase name="installFailed_unblocksAndLetsUserCancel_statusBarSettingKept" classname="com.kosherride.filter.logic.LogicTest" time="0.004"/>
+  <testcase name="oldWholeCut_doesNotReturn_whenSomethingElseIsBlocked" classname="com.kosherride.filter.logic.LogicTest" time="0.006"/>
+  <testcase name="turningOff_isNotUndone" classname="com.kosherride.filter.logic.LogicTest" time="0.006"/>
+  <testcase name="samePolicyTwice_doesNotRebuild" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <testcase name="wholeDeviceCut_isNotOpenedByAFilter_andFilterReturnsAfterwards" classname="com.kosherride.filter.logic.LogicTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
