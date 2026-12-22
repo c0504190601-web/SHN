@@ -314,7 +314,7 @@ internal fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit, sta
                 "במחשב, בגוגל כרום, פותחים את הכתובת שלמטה ולוחצים \"התחבר לטלפון\" ואז \"הפעל ניהול\"."
             )
             Text(
-                ACTIVATE_URL, color = RoadGreen, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                ACTIVATE_URL, color = RoadGreen, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 fontFamily = FontFamily.Monospace,
                 style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
                 modifier = Modifier.padding(vertical = 6.dp)
