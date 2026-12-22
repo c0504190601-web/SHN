@@ -56,6 +56,15 @@ class AppPolicyStore(ctx: Context) {
     fun isPending(pkg: String): Boolean =
         sp.getBoolean("known_seeded", false) && !knownPackages().contains(pkg)
 
+    /**
+     * כללי מערכת (הסתרה, השעיה, מניעת הסרה) לאפליקציה שעוד לא מותקנת, למשל מפרופיל.
+     * אנדרואיד לא מחיל אותם על חבילה שלא קיימת, ולכן הם נשמרים ומוחלים כשהיא מותקנת.
+     */
+    fun setDeferred(pkg: String, rules: Set<String>) {
+        if (rules.isEmpty()) sp.edit().remove("deferred_$pkg").apply() else putSet("deferred_$pkg", rules)
+    }
+    fun takeDeferred(pkg: String): Set<String> = getSet("deferred_$pkg").also { if (it.isNotEmpty()) setDeferred(pkg, emptySet()) }
+
     /** אישור אפליקציה ממתינה: מסמן כידועה (האישור לרשת נפרד ומפורש). */
     fun approve(pkg: String) = markKnown(pkg)
 

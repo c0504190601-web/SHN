@@ -88,7 +88,7 @@ async function showDevices() {
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
-    renderDeviceList(); noteUnread(); pollList(); loadRemovals(); loadUpdate();
+    renderDeviceList(); noteUnread(); pollList(); loadRemovals(); loadUpdate(); loadProfiles();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
     if (TOKEN) pollList(); // השרת אולי רק מתעורר: ממשיכים לנסות
@@ -119,9 +119,31 @@ function openByNumber() {
   }
 }
 
+// ---------- התראות: מכשירים שדורשים טיפול ----------
+let ONLY_ALERTS = false;
+function alertsOf(d) {
+  const a = [];
+  if (d.alert_firewall) a.push(['חומת האש לא פועלת', 2]);
+  if (d.alert_frp) a.push(['הגנת איפוס לא פועלת', 5]);
+  if (d.alert_offline) a.push([`לא התחבר ${Math.floor((Date.now() - new Date(d.last_seen).getTime()) / 86400000)} ימים`, 0]);
+  if (d.pending_apps) a.push([d.pending_apps === 1 ? 'אפליקציה מחכה לאישור' : d.pending_apps + ' אפליקציות מחכות לאישור', 1]);
+  return a;
+}
+function openAlert(id, tab) {
+  if (tab === 1) { APPF = 'PENDING'; APPQ = ''; }
+  goDevice(id, tab);
+}
+function renderAlertsBar() {
+  const n = DEVICES.filter(d => alertsOf(d).length).length;
+  if (!n) ONLY_ALERTS = false;
+  document.getElementById('alertsBar').innerHTML = n ? `<div class="alertbar"><b>${n === 1 ? 'מכשיר אחד דורש טיפול' : n + ' מכשירים דורשים טיפול'}</b>
+    <button class="ghost" onclick="ONLY_ALERTS=!ONLY_ALERTS;renderDeviceList()">${ONLY_ALERTS ? 'הצגת כל המכשירים' : 'הצגת רק אלה'}</button></div>` : '';
+}
+
 function renderDeviceList() {
+  renderAlertsBar();
   const f = (document.getElementById('devFilter')?.value || '').trim().toLowerCase();
-  const list = DEVICES.filter(dev => !f || String(dev.id).includes(f) || (dev.name || '').toLowerCase().includes(f));
+  const list = DEVICES.filter(dev => (!ONLY_ALERTS || alertsOf(dev).length) && (!f || String(dev.id).includes(f) || (dev.name || '').toLowerCase().includes(f)));
   {
     const el = document.getElementById('deviceList');
     el.innerHTML = list.length ? '' : '<div class="muted">' + (DEVICES.length ? 'לא נמצאו מכשירים.' : 'אין מכשירים עדיין. מכשיר נרשם לבד ברגע שמפעילים בו את ניהול המכשיר.') + '</div>';
@@ -130,7 +152,8 @@ function renderDeviceList() {
       div.className = 'devitem';
       div.onclick = () => goDevice(dev.id);
       div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
-        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}${dev.app_version ? ' · גרסה ' + esc(dev.app_version) : ''}</div></div>
+        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}${dev.app_version ? ' · גרסה ' + esc(dev.app_version) : ''}${dev.profile_name ? ' · פרופיל ' + esc(dev.profile_name) : ''}</div>
+        ${alertsOf(dev).map(([t, tab]) => `<span class="chip alertchip" onclick="event.stopPropagation();openAlert(${dev.id},${tab})">${t}</span>`).join('')}</div>
         <span style="display:flex;gap:6px;align-items:center">${unmanagedChip(dev)}${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();goDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span></span>`;
       el.appendChild(div);
@@ -184,6 +207,147 @@ async function sendUpdate() {
 async function cancelUpdate() {
   if (!confirm('לבטל את השליחה? כפתור "עדכון" ייעלם ממכשירים שעוד לא עדכנו.')) return;
   try { await api('/app-update', { method: 'DELETE' }); UPD.sent = null; renderUpdate(); } catch (e) { renderUpdate(e.message); }
+}
+
+// ---------- פרופילים: שום דבר לא מוחל לבד, רק בלחיצה ----------
+let PROFILES = [], PBOX = null; // PBOX = החלונית הפתוחה: { id, picked, preview }
+async function loadProfiles() {
+  try { PROFILES = (await api('/profiles')).profiles || []; } catch { return; }
+  renderProfiles();
+}
+function profileMsg(t) { const m = document.getElementById('pMsg'); if (m) m.textContent = t || ''; }
+function renderProfiles() {
+  const el = document.getElementById('profiles');
+  if (!el) return;
+  if (PBOX && !PROFILES.some(p => p.id === PBOX.id)) PBOX = null;
+  let h = '<div class="card"><h3>פרופילים</h3>';
+  if (!PROFILES.length) h += '<div class="muted">פרופיל הוא הגדרות מוכנות שמחילים על מכשירים בלחיצה. כדי ליצור אחד: מסדרים מכשיר כמו שרוצים, נכנסים אליו, ובכרטיס "פרופיל" לוחצים "שמירה כפרופיל חדש".</div>';
+  h += PROFILES.map(p => `<div class="prow"><div><b>${esc(p.name)}</b> <span class="muted">${p.devices === 1 ? 'מכשיר אחד' : p.devices + ' מכשירים'} · עודכן ${new Date(p.updated_at).toLocaleDateString('he-IL')}</span>
+      ${p.outdated ? `<div class="muted" style="color:var(--amber)">הפרופיל השתנה, ו${p.outdated === 1 ? 'מכשיר אחד עוד לא קיבל' : '-' + p.outdated + ' מכשירים עוד לא קיבלו'} את השינוי.</div>` : ''}</div>
+      <div class="pbtns"><button onclick="openProfile(${p.id})">החלה על מכשירים</button>
+        <button class="ghost" onclick="renameProfile(${p.id})">שינוי שם</button><button class="ghost" onclick="deleteProfile(${p.id})">מחיקה</button></div></div>
+      ${PBOX?.id === p.id ? profileBox(p) : ''}`).join('');
+  el.innerHTML = h + '<div id="pMsg" class="muted" style="color:var(--red)" aria-live="polite"></div></div>';
+}
+function profileBox() {
+  if (PBOX.preview) {
+    const n = PBOX.preview.filter(d => d.changes.length).length;
+    return `<div class="pbox">${PBOX.preview.map(d => `<div style="margin-bottom:8px">${plate(d.id)} ${esc(d.name || '')}${changesHtml(d.changes)}</div>`).join('')}
+      ${n ? `<button onclick="applyProfile()">החלה על ${n === 1 ? 'מכשיר אחד' : n + ' מכשירים'}</button>` : '<div>אין מה לשנות במכשירים האלה.</div>'}
+      <button class="ghost" onclick="PBOX.preview=null;renderProfiles()">חזרה לבחירה</button></div>`;
+  }
+  return `<div class="pbox"><div class="muted">על אילו מכשירים להחיל?</div>
+    ${DEVICES.map(d => `<label class="pick"><input type="checkbox" ${PBOX.picked.has(d.id) ? 'checked' : ''} onchange="pickDev(${d.id},this.checked)"> ${plate(d.id)} ${esc(d.name || d.model || '')}</label>`).join('')}
+    <button onclick="previewProfile()">בדיקה מה ישתנה</button> <button class="ghost" onclick="PBOX=null;renderProfiles()">סגירה</button></div>`;
+}
+function pickDev(id, on) { if (on) PBOX.picked.add(id); else PBOX.picked.delete(id); }
+function openProfile(id) {
+  // מסומנים מראש המכשירים שכבר קיבלו את הפרופיל
+  PBOX = PBOX?.id === id ? null : { id, picked: new Set(PROFILES.find(p => p.id === id).device_ids), preview: null };
+  renderProfiles();
+}
+async function previewProfile() {
+  if (!PBOX.picked.size) return profileMsg('מסמנים לפחות מכשיר אחד');
+  const box = PBOX;
+  try {
+    const r = await api(`/profiles/${box.id}/preview`, { method: 'POST', body: JSON.stringify({ deviceIds: [...box.picked] }) });
+    if (PBOX !== box) return;
+    box.preview = r.devices; renderProfiles();
+  } catch (e) { profileMsg(e.message); }
+}
+async function applyProfile() {
+  const { id, preview } = PBOX, target = preview.filter(d => d.changes.length).map(d => d.id);
+  try {
+    const r = await api(`/profiles/${id}/apply`, { method: 'POST', body: JSON.stringify({ deviceIds: target }) });
+    PBOX = null;
+    await showDevices(); await loadProfiles();
+    profileMsg(r.failed.length ? 'לא הוחל על: ' + r.failed.join(', ') + '. מנסים שוב.' : '');
+  } catch (e) { profileMsg(e.message); }
+}
+async function renameProfile(id) {
+  const name = prompt('שם חדש לפרופיל', PROFILES.find(p => p.id === id).name);
+  if (name === null) return;
+  try { await api('/profiles/' + id, { method: 'PUT', body: JSON.stringify({ name }) }); await showDevices(); } catch (e) { profileMsg(e.message); }
+}
+async function deleteProfile(id) {
+  if (!confirm(`למחוק את הפרופיל "${PROFILES.find(p => p.id === id).name}"? ההגדרות במכשירים לא ישתנו.`)) return;
+  try { await api('/profiles/' + id, { method: 'DELETE' }); await showDevices(); } catch (e) { profileMsg(e.message); }
+}
+
+/** רשימת השינויים במילים. */
+function changesHtml(list) {
+  if (!list.length) return '<div class="muted">כבר תואם לפרופיל. לא ישתנה כלום.</div>';
+  const rn = Object.fromEntries(RESTRICTIONS.flatMap(([, items]) => items));
+  const L = [], on = list.filter(c => c.kind === 'restriction' && c.on), off = list.filter(c => c.kind === 'restriction' && !c.on);
+  if (on.length) L.push(`יידלקו ${on.length} הגבלות: ${on.map(c => esc(rn[c.id])).join(', ')}`);
+  if (off.length) L.push(`<b style="color:var(--red)">ייכבו ${off.length} הגבלות: ${off.map(c => esc(rn[c.id])).join(', ')}</b>`);
+  const fw = { enabled: ['חומת האש תידלק', '!חומת האש תיכבה'], filterMode: ['חומת האש תעבור לסינון אתרים', 'חומת האש תעבור לחסימה לפי אפליקציה'],
+    defaultAllow: ['!ברירת המחדל: כל אפליקציה מותרת', 'ברירת המחדל: כל אפליקציה חסומה'], blockWholeDevice: ['האינטרנט ינותק לכל האפליקציות', 'האינטרנט לא יהיה מנותק לכל המכשיר'] };
+  const sw = { maps: 'סינון תמונות במפות', ads: 'חסימת פרסומות', watermark: 'סמל הכשרות' }, ln = { blocked: 'אתרים חסומים', allowed: 'אתרים מותרים', maps: 'כתובות חסומות במפות' };
+  const red = (t) => t[0] === '!' ? `<b style="color:var(--red)">${t.slice(1)}</b>` : t;
+  for (const c of list) {
+    if (c.kind === 'firewall') L.push(red(fw[c.id][c.on ? 0 : 1]));
+    if (c.kind === 'mode') L.push(c.id === 'ALLOW' ? 'אתרים: הכול חסום חוץ מהמותרים' : red('!אתרים: הכול פתוח חוץ מהחסומים'));
+    if (c.kind === 'switch') L.push(c.on ? sw[c.id] + ': יידלק' : red('!' + sw[c.id] + ': ייכבה'));
+    if (c.kind === 'position') L.push('סמל הכשרות יעבור ' + (c.id === 'left' ? 'לצד שמאל' : 'למרכז'));
+    if (c.kind === 'list') L.push(ln[c.id] + ': ' + [c.plus.length ? 'יתווספו ' + c.plus.map(esc).join(', ') : '', c.minus.length ? 'יוסרו ' + c.minus.map(esc).join(', ') : ''].filter(Boolean).join(' · '));
+  }
+  const apps = list.filter(c => c.kind === 'app'), an = { net: ['אינטרנט מותר', 'אינטרנט חסום'], hidden: ['תוסתר', 'תוצג'], suspended: ['תושעה', 'השעיה תבוטל'], noUninstall: ['הסרה תיחסם', 'הסרה תתאפשר'], browser: ['דפדפן פנימי ייחסם', 'דפדפן פנימי ייפתח'] };
+  if (apps.length) L.push(`<details><summary>${apps.length === 1 ? 'אפליקציה אחת תשתנה' : apps.length + ' אפליקציות ישתנו'}</summary>${apps.map(c =>
+    `<div>${esc(c.label)}: ${Object.entries(c.changes).map(([k, v]) => an[k][v ? 0 : 1]).join(', ')}${c.installed ? '' : ' <span class="muted">(לא מותקנת, יחול אם יתקינו)</span>'}</div>`).join('')}</details>`);
+  return '<ul class="chg">' + L.map(x => `<li>${x}</li>`).join('') + '</ul>';
+}
+
+// כרטיס הפרופיל בדף המכשיר
+let DEVP = null; // תצוגה מקדימה במכשיר הפתוח: { id, changes }
+function profileCard() {
+  const cur = PROFILES.find(p => p.id === CUR.profile_id), u = CUR.undo_info;
+  let h = `<div class="card"><h3>פרופיל</h3><div class="muted">${cur ? 'הפרופיל האחרון שהוחל כאן: <b>' + esc(cur.name) + '</b>. שינויים שעושים אחר כך במכשיר לא משנים את הפרופיל.' : 'על המכשיר הזה עוד לא הוחל פרופיל.'}</div>`;
+  if (PROFILES.length) h += `<div class="grid2" style="margin-top:8px"><select id="pSel" onchange="DEVP=null;document.getElementById('pPrev').innerHTML=''">${PROFILES.map(p => `<option value="${p.id}" ${p.id === (DEVP?.id ?? CUR.profile_id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <button onclick="devPreview()">בדיקה מה ישתנה</button></div><div id="pPrev">${DEVP ? devPrevHtml() : ''}</div>`;
+  h += `<div class="pbtns" style="margin-top:8px"><button class="ghost" onclick="saveAsProfile()">שמירה כפרופיל חדש</button>
+    ${cur ? `<button class="ghost" onclick="updateProfileFrom(${cur.id})">עדכון "${esc(cur.name)}" לפי המכשיר הזה</button>` : ''}
+    ${u ? '<button class="ghost" onclick="undoProfile()">חזרה למצב שלפני הפרופיל</button>' : ''}</div>`;
+  return h + '<div id="dpMsg" class="muted" style="color:var(--red)" aria-live="polite"></div></div>';
+}
+function devMsg(t) { const m = document.getElementById('dpMsg'); if (m) m.textContent = t || ''; }
+function devPrevHtml() {
+  return `<div class="pbox">${changesHtml(DEVP.changes)}${DEVP.changes.length ? '<button onclick="devApply()">החלת הפרופיל</button>' : ''}</div>`;
+}
+async function devPreview() {
+  const id = Number(document.getElementById('pSel').value), dev = CUR.id;
+  try {
+    await flushSave(); // שינוי שעוד לא נשמר נכנס לחשבון
+    const r = await api(`/profiles/${id}/preview`, { method: 'POST', body: JSON.stringify({ deviceIds: [dev] }) });
+    if (!CUR || CUR.id !== dev || !document.getElementById('pPrev')) return;
+    DEVP = { id, changes: r.devices[0]?.changes || [] };
+    document.getElementById('pPrev').innerHTML = devPrevHtml();
+  } catch (e) { devMsg(e.message); }
+}
+async function devAction(run) {
+  const dev = CUR.id;
+  try { await flushSave(); await run(dev); await loadProfiles(); DEVP = null; if (CUR && CUR.id === dev) goDevice(dev); } catch (e) { devMsg(e.message); }
+}
+function devApply() {
+  const id = DEVP.id;
+  devAction(async (dev) => {
+    const r = await api(`/profiles/${id}/apply`, { method: 'POST', body: JSON.stringify({ deviceIds: [dev] }) });
+    if (r.failed.length) throw new Error('המכשיר שמר שינוי בדיוק עכשיו. מנסים שוב.');
+  });
+}
+function undoProfile() {
+  const u = CUR.undo_info;
+  if (!confirm(`לחזור להגדרות שהיו לפני הפרופיל "${u.name}" (${new Date(u.at).toLocaleString('he-IL')})? גם שינויים שנעשו מאז יתבטלו.`)) return;
+  devAction((dev) => api('/profiles/undo/' + dev, { method: 'POST' }));
+}
+function saveAsProfile() {
+  const name = prompt('שם לפרופיל, למשל "רגיל" או "מחמיר"');
+  if (name === null) return;
+  devAction((dev) => api('/profiles', { method: 'POST', body: JSON.stringify({ name, deviceId: dev }) }));
+}
+function updateProfileFrom(id) {
+  if (!confirm('להחליף את תוכן הפרופיל בהגדרות של המכשיר הזה? מכשירים אחרים לא ישתנו עד שתחיל עליהם שוב.')) return;
+  devAction((dev) => api('/profiles/' + id, { method: 'PUT', body: JSON.stringify({ deviceId: dev }) }));
 }
 
 async function loadRemovals() {
@@ -290,7 +454,8 @@ async function openDevice(id, tab) {
   const synced = (CUR.applied_version || 0) >= (CUR.policy_version || 0) && REP.state;
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
   CUR.policy = POL;
-  TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
+  TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null; DEVP = null;
+  if (tab === undefined) { APPF = 'ALL'; APPQ = ''; }
   renderDevice();
   loadEvents(CUR.id);
 }
@@ -399,6 +564,8 @@ function tabDashboard() {
     <div class="grid2" style="margin-top:6px"><input type="text" id="devName" placeholder="שם למכשיר (לא חובה)" value="${esc(d.name || '')}">
       <button class="ghost" onclick="saveName()">שמירת השם</button></div>
   </div>`;
+
+  h += profileCard();
 
   const perm = REP.overlayPermission;
   h += `<div class="card"><h3>סמל כשרות על המסך</h3>

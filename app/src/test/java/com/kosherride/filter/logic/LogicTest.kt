@@ -188,6 +188,12 @@ class LogicTest {
         } finally { srv.close() }
     }
 
+    @Test fun rulesForMissingApp_keptOnce() {
+        AppPolicyStore(ctx).setDeferred("a.b", setOf("hidden", "noUninstall"))
+        assertEquals(setOf("hidden", "noUninstall"), AppPolicyStore(ctx).takeDeferred("a.b"))
+        assertTrue(AppPolicyStore(ctx).takeDeferred("a.b").isEmpty())
+    }
+
     @Test fun parallelWrites_keepEverything() {
         val ds = (1..8).map { DomainStore(ctx) }; val ap = (1..8).map { AppPolicyStore(ctx) }
         (0 until 8).map { t -> Thread { repeat(100) { ds[t].addAppAllowed("p", "h$t-$it.com"); ap[t].markKnown("a$t-$it") } }.apply { start() } }.forEach { it.join() }

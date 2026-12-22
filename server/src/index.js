@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import { adminRouter } from './routes/admin.js';
 import { deviceRouter } from './routes/device.js';
 import { appUpdateRouter, appUpdateAdminRouter } from './routes/appUpdate.js';
+import { profilesRouter } from './routes/profiles.js';
 import { ensureSchema } from './initSchema.js';
 import { pool } from './db.js';
 import { scheduleCleanup } from './cleanup.js';
@@ -28,6 +29,7 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api/app-update', appUpdateAdminRouter);
+app.use('/api/profiles', profilesRouter);
 app.use('/api', adminRouter);
 app.use('/api/device', deviceRouter);
 app.use('/api/device/app', appUpdateRouter);
