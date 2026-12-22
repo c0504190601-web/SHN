@@ -204,6 +204,14 @@ class ScreensPreviewTest {
         }
     }
 
+    @Test fun p_update_screen() = paparazzi.snapshot {
+        Frame {
+            val ctx = LocalContext.current
+            ctx.getSharedPreferences("kosherride_update", 0).edit().putString("available", "9.99").apply()
+            com.kosherride.filter.ui.screens.UpdateScreen {}
+        }
+    }
+
     @Test fun k_home_with_number() = paparazzi.snapshot {
         Frame {
             com.kosherride.filter.security.Prefs(LocalContext.current).apply { deviceId = "103"; deviceToken = "preview" }
