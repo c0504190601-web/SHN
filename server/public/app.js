@@ -88,7 +88,7 @@ async function showDevices() {
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
-    renderDeviceList(); noteUnread(); pollList(); loadRemovals(); loadUpdate();
+    renderDeviceList(); noteUnread(); pollList(); loadUpdate();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
     if (TOKEN) pollList(); // השרת אולי רק מתעורר: ממשיכים לנסות
@@ -209,18 +209,6 @@ async function sendUpdate() {
 async function cancelUpdate() {
   if (!confirm('לבטל את השליחה? כפתור "עדכון" ייעלם ממכשירים שעוד לא עדכנו.')) return;
   try { await api('/app-update', { method: 'DELETE' }); UPD.sent = null; renderUpdate(); } catch (e) { renderUpdate(e.message); }
-}
-
-async function loadRemovals() {
-  const el = document.getElementById('removals');
-  if (!el) return;
-  try {
-    const r = (await api('/removals')).removals || [];
-    el.innerHTML = r.length ? `<div class="card"><h3>מכשירים שנמחקו</h3>
-      <div class="muted">מכשיר בלי הרשאות ניהול (MDM) נמחק לבד אחרי יממה. מכשיר מנוהל שיתחבר שוב יירשם מחדש עם מספר חדש.</div>
-      ${r.slice(0, 10).map(x => `<div class="row"><span>${plate(x.device_id)} ${x.name ? esc(x.name) : ''} <span class="muted">${esc(x.model || '')}</span></span>
-        <span class="muted">${x.reason === 'נמחק על ידי המנהל' ? 'ידנית' : 'אוטומטית'} · ${new Date(x.removed_at).toLocaleString('he-IL')}</span></div>`).join('')}</div>` : '';
-  } catch { el.innerHTML = ''; }
 }
 
 // ===================== כל ההודעות =====================
