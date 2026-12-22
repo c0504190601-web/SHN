@@ -313,4 +313,121 @@ class LogicTest {
         apply("""{"firewall":{"enabled":true,"filterMode":false,"defaultAllow":false},"apps":{"a.b":{"net":true}}}""")
         turnedOn(0); verify(ctx, times(1)).startService(any())
     }
+
+    // ---- מנוע הסינון: ההחלטה על כל כתובת, והתשובה שחוזרת לאפליקציה ----
+    private val pkgOf = mapOf(10001 to "bank.app", 10002 to "blocked.app", 10003 to "new.app", 10004 to "com.google.android.apps.maps")
+    private fun dns(): com.kosherride.filter.filter.DnsFilter {
+        val pm = ctx.packageManager
+        `when`(pm.getPackagesForUid(anyInt())).thenAnswer { pkgOf[it.getArgument<Int>(0)]?.let { p -> arrayOf(p) } }
+        `when`(ctx.getSystemService(Context.CONNECTIVITY_SERVICE)).thenReturn(mock(android.net.ConnectivityManager::class.java))
+        return com.kosherride.filter.filter.DnsFilter(mock(android.net.VpnService::class.java), ctx)
+    }
+    private fun com.kosherride.filter.filter.DnsFilter.ok(host: String, uid: Int) =
+        javaClass.getDeclaredMethod("decide", String::class.java, Int::class.java).apply { isAccessible = true }.invoke(this, host, uid) as Boolean
+    private fun seeded() = AppPolicyStore(ctx).also { it.seedKnownIfEmpty(setOf("bank.app", "blocked.app", "com.google.android.apps.maps")) }
+
+    @Test fun dns_perApp_andNewApps() {
+        val a = seeded(); a.setNetAllowed("blocked.app", false); val d = dns()
+        assertTrue(d.ok("bank.co.il", 10001)); assertFalse(d.ok("bank.co.il", 10002)); assertFalse(d.ok("bank.co.il", 10003))
+        assertTrue(d.ok("time.android.com", 1000)) // רכיב ליבה לא נחסם
+        a.setNetAllowed("new.app", true); a.markKnown("new.app"); assertTrue(d.ok("x.com", 10003))
+        a.defaultAllow = false
+        assertFalse(d.ok("bank.co.il", 10001)); assertTrue(d.ok("x.com", 10003)); assertTrue(d.ok("time.android.com", 1000))
+        a.defaultAllow = true; assertTrue(d.ok("bank.co.il", 10001)); assertFalse(d.ok("bank.co.il", 10002))
+    }
+
+    @Test fun dns_ads_maps_lists_andEncryptedDns() {
+        seeded(); val d = dns(); val ds = DomainStore(ctx)
+        assertTrue(d.ok("ads.doubleclick.net", 10001))
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true
+        assertFalse(d.ok("ads.doubleclick.net", 10001)); assertFalse(d.ok("DoubleClick.net", 1000)); assertTrue(d.ok("notdoubleclick.net", 10001))
+        ds.addAllowed("ads.doubleclick.net"); assertTrue(d.ok("ads.doubleclick.net", 10001)); ds.removeAllowed("ads.doubleclick.net")
+        com.kosherride.filter.filter.MapsFilter(ctx).enabled = true
+        assertFalse(d.ok("lh5.googleusercontent.com", 10004)); assertTrue(d.ok("lh5.googleusercontent.com", 10001)); assertTrue(d.ok("maps.googleapis.com", 10004))
+        ds.addBlocked("www.Bad.com"); assertFalse(d.ok("bad.com", 10001)); assertFalse(d.ok("m.bad.com", 10001)); assertTrue(d.ok("notbad.com", 10001))
+        assertFalse(d.ok("dns.google", 10001)); assertFalse(d.ok("chrome.cloudflare-dns.com", 10001))
+        ds.listMode = DomainStore.ListMode.ALLOW; ds.addAllowed("good.com")
+        assertTrue(d.ok("www.good.com", 10001)); assertFalse(d.ok("other.com", 10001)); assertFalse(d.ok("ads.doubleclick.net", 10001))
+    }
+
+    @Test fun dns_inAppBrowser_learnsThenBlocks() {
+        seeded(); val d = dns(); val ds = DomainStore(ctx); val mgr = com.kosherride.filter.apps.AppManager(ctx)
+        mgr.setInAppBrowserBlocked("bank.app", true); assertTrue(ds.isLearning("bank.app"))
+        assertTrue(d.ok("api.bank.co.il", 10001)); assertTrue(d.ok("cdn.bank-static.com", 10001))
+        assertEquals(setOf("bank.co.il", "bank-static.com"), ds.appAllowed("bank.app"))
+        ds.stopLearning("bank.app")
+        assertTrue(d.ok("www.bank.co.il", 10001)); assertFalse(d.ok("news.com", 10001)); assertTrue(d.ok("news.com", 10004))
+        mgr.setInAppBrowserBlocked("bank.app", false); assertTrue(d.ok("news.com", 10001))
+    }
+
+    private fun query(host: String): ByteArray {
+        val q = java.io.ByteArrayOutputStream()
+        q.write(byteArrayOf(0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0)); host.split('.').forEach { q.write(it.length); q.write(it.toByteArray()) }
+        q.write(byteArrayOf(0, 0, 1, 0, 1)); val dns = q.toByteArray(); val total = 28 + dns.size
+        val p = ByteArray(total); p[0] = 0x45; p[2] = (total shr 8).toByte(); p[3] = total.toByte(); p[8] = 64; p[9] = 17
+        byteArrayOf(10, 111, 0, 2, 10, 111, 0, 1).copyInto(p, 12); p[20] = 0x9C.toByte(); p[21] = 0x40; p[23] = 53
+        p[24] = ((8 + dns.size) shr 8).toByte(); p[25] = (8 + dns.size).toByte(); dns.copyInto(p, 28); return p
+    }
+
+    @Test fun dns_blockedAnswer_isValidPacket_andBadPacketsAreDropped() {
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; val d = dns(); val q = query("ads.doubleclick.net")
+        val r = d.handle(q, q.size)!!
+        assertEquals(q.size, r.size); assertArrayEquals(byteArrayOf(10, 111, 0, 1, 10, 111, 0, 2), r.copyOfRange(12, 20)) // הכתובות התהפכו
+        assertEquals(53, r[21].toInt()); assertEquals(0x9C.toByte(), r[22]); assertEquals(0x40.toByte(), r[23])
+        var sum = 0; for (i in 0 until 20 step 2) sum += ((r[i].toInt() and 255) shl 8) or (r[i + 1].toInt() and 255)
+        while (sum ushr 16 != 0) sum = (sum and 0xFFFF) + (sum ushr 16); assertEquals(0xFFFF, sum) // checksum תקין
+        assertEquals(0x12.toByte(), r[28]); assertEquals(3, r[31].toInt() and 15); assertTrue(r[30].toInt() and 0x80 != 0)
+        val rnd = java.util.Random(7)
+        repeat(20000) { // מנות משובשות לא מפילות את המנוע
+            val b = q.copyOf(rnd.nextInt(q.size + 1)); repeat(rnd.nextInt(4)) { if (b.size > 0) b[rnd.nextInt(b.size)] = rnd.nextInt(256).toByte() }
+            if (b.size < 28 || b[9].toInt() != 17) assertNull(d.handle(b, b.size))
+        }
+    }
+
+    @Test fun dns_cacheTimesAreZeroed() {
+        val d = dns(); val q = query("a.co")
+        val dnsPart = q.copyOfRange(28, q.size); dnsPart[7] = 2 // שתי תשובות
+        fun rr(ttl: Int) = byteArrayOf(0xC0.toByte(), 12, 0, 1, 0, 1, 0, 0, (ttl shr 8).toByte(), ttl.toByte(), 0, 4, 1, 2, 3, 4)
+        val resp = dnsPart + rr(300) + rr(60)
+        val min = d.javaClass.getDeclaredMethod("zeroTtls", ByteArray::class.java).apply { isAccessible = true }.invoke(d, resp) as Long
+        assertEquals(60L, min); for (o in listOf(dnsPart.size, dnsPart.size + 16)) for (k in 6..9) assertEquals(0, resp[o + k].toInt())
+        assertNull(d.javaClass.getDeclaredMethod("zeroTtls", ByteArray::class.java).apply { isAccessible = true }.invoke(d, resp.copyOf(resp.size - 3)))
+    }
+
+    // ---- מהמכשיר לאתר וחזרה: אותן הגדרות בדיוק ----
+    @Test fun settingsSurviveRoundTrip_toSiteAndBack() {
+        val pm = ctx.packageManager
+        fun ai(p: String, u: Int) = android.content.pm.ApplicationInfo().apply { packageName = p; uid = u; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED }
+        `when`(pm.getInstalledApplications(anyInt())).thenReturn(listOf(ai("bank.app", 10001), ai("blocked.app", 10002), ai("hid.app", 10005), ai("new.app", 10003)))
+        val hidden = HashSet<String>(); val susp = HashSet<String>(); val nou = HashSet<String>(); val restr = HashSet<String>()
+        `when`(dpm.isApplicationHidden(any(), anyString())).thenAnswer { hidden.contains(it.getArgument(1)) }
+        `when`(dpm.setApplicationHidden(any(), anyString(), anyBoolean())).thenAnswer { if (it.getArgument(2)) hidden.add(it.getArgument(1)) else hidden.remove(it.getArgument<String>(1)); true }
+        `when`(dpm.isPackageSuspended(any(), anyString())).thenAnswer { susp.contains(it.getArgument(1)) }
+        `when`(dpm.setPackagesSuspended(any(), any(), anyBoolean())).thenAnswer { val p = it.getArgument<Array<String>>(1); if (it.getArgument(2)) susp.addAll(p) else susp.removeAll(p.toSet()); emptyArray<String>() }
+        `when`(dpm.isUninstallBlocked(any(), anyString())).thenAnswer { nou.contains(it.getArgument(1)) }
+        doAnswer { if (it.getArgument(2)) nou.add(it.getArgument(1)) else nou.remove(it.getArgument<String>(1)); null }.`when`(dpm).setUninstallBlocked(any(), anyString(), anyBoolean())
+        val um = ctx.getSystemService(Context.USER_SERVICE) as UserManager
+        `when`(um.hasUserRestriction(anyString())).thenAnswer { restr.contains(it.getArgument(0)) }
+        doAnswer { restr.add(it.getArgument(1)); null }.`when`(dpm).addUserRestriction(any(), anyString())
+        doAnswer { restr.remove(it.getArgument<String>(1)); null }.`when`(dpm).clearUserRestriction(any(), anyString())
+
+        val a = AppPolicyStore(ctx); a.seedKnownIfEmpty(setOf("bank.app", "blocked.app", "hid.app"))
+        val mgr = com.kosherride.filter.apps.AppManager(ctx); val ds = DomainStore(ctx)
+        a.setNetAllowed("blocked.app", false); a.setInAppBrowserBlocked("bank.app", true); ds.addAppAllowed("bank.app", "bank.co.il")
+        assertTrue(mgr.setHidden("hid.app", true).ok); assertTrue(mgr.setSuspended("blocked.app", true).ok); assertTrue(mgr.setUninstallBlocked("bank.app", true).ok)
+        ds.addBlocked("bad.com"); ds.addAllowed("ok.com"); com.kosherride.filter.filter.AdBlocker(ctx).enabled = true
+        com.kosherride.filter.filter.MapsFilter(ctx).apply { enabled = true; addExtra("extra.com") }
+        fw().ensure(); fwRunning(true)
+        val first = com.kosherride.filter.sync.PolicyMapper.toJson(ctx)
+        assertTrue(first.getJSONObject("apps").getJSONObject("new.app").getBoolean("pending")); assertTrue(first.getJSONObject("firewall").getBoolean("enabled"))
+
+        apply(first.toString()); assertTrue(first.similar(com.kosherride.filter.sync.PolicyMapper.toJson(ctx))) // החלה של אותו מצב לא משנה כלום
+
+        // מכשיר ריק שמקבל את אותן הגדרות מגיע לאותו מצב
+        store.clear(); hidden.clear(); susp.clear(); nou.clear(); restr.clear(); fwRunning(false)
+        AppPolicyStore(ctx).seedKnownIfEmpty(setOf("bank.app", "blocked.app", "hid.app"))
+        apply(first.toString()); val second = com.kosherride.filter.sync.PolicyMapper.toJson(ctx)
+        for (o in listOf(first, second)) o.getJSONObject("apps").let { m -> m.keySet().forEach { m.getJSONObject(it).remove("learnUntil") } }
+        assertTrue("$first\n$second", first.similar(second))
+    }
 }

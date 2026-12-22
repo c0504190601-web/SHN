@@ -8,6 +8,8 @@ export const deviceRouter = asyncRouter();
 
 const enrollLimiter = rateLimit({ windowMs: 60 * 1000, max: 10 });
 
+/** טקסט קצר מהמכשיר, או null. */
+const short = (x) => (typeof x === 'string' && x.trim() ? x.slice(0, 120) : null);
 function rnd(n) { return crypto.randomBytes(n).toString('hex'); }
 
 /**
@@ -16,7 +18,8 @@ function rnd(n) { return crypto.randomBytes(n).toString('hex'); }
  */
 deviceRouter.post('/enroll', enrollLimiter, async (req, res) => {
   const token = rnd(24);
-  const { model = null, android = null, deviceOwner = false } = req.body || {};
+  const { deviceOwner = false } = req.body || {};
+  const model = short(req.body?.model), android = short(req.body?.android);
   const r = await q(
     `INSERT INTO devices (token, admin_id, model, android, device_owner, last_seen, owner_lost_at)
      VALUES ($1, (SELECT id FROM admins ORDER BY id LIMIT 1), $2, $3, $4, now(), CASE WHEN $4 THEN NULL ELSE now() END) RETURNING id`,
@@ -29,7 +32,8 @@ deviceRouter.post('/enroll', enrollLimiter, async (req, res) => {
 
 /** דיווח מצב מכשיר. */
 deviceRouter.post('/status', requireDevice, async (req, res) => {
-  const { model, android, deviceOwner, firewallOn, reported } = req.body || {};
+  const { deviceOwner, firewallOn, reported } = req.body || {};
+  const model = short(req.body?.model), android = short(req.body?.android);
   await q(
     `UPDATE devices SET model=COALESCE($2,model), android=COALESCE($3,android),
        device_owner=COALESCE($4,device_owner), firewall_on=COALESCE($5,firewall_on), last_seen=now(),
@@ -37,8 +41,8 @@ deviceRouter.post('/status', requireDevice, async (req, res) => {
                           WHEN $4::boolean IS TRUE THEN NULL ELSE owner_lost_at END,
        reported=COALESCE($6,reported), reported_at=CASE WHEN $6::jsonb IS NULL THEN reported_at ELSE now() END
      WHERE id=$1`,
-    [req.device.id, model ?? null, android ?? null, deviceOwner ?? null, firewallOn ?? null,
-     reported ? JSON.stringify(reported) : null]
+    [req.device.id, model, android, typeof deviceOwner === 'boolean' ? deviceOwner : null, typeof firewallOn === 'boolean' ? firewallOn : null,
+     reported && typeof reported === 'object' ? JSON.stringify(reported) : null]
   );
   res.json({ ok: true });
 });

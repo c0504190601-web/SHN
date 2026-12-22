@@ -170,6 +170,9 @@ class FirewallController(ctx: Context) {
 
     fun blockWholeDevice(): Boolean = prefs.blockWholeDevice
 
+    /** האינטרנט באמת מנותק לכל המכשיר עכשיו (לא רק שמור בהגדרות). */
+    fun isWholeDeviceCut(): Boolean = prefs.firewallEnabled && prefs.blockWholeDevice && !prefs.filterMode
+
     fun filterMode(): Boolean = prefs.filterMode
     fun setFilterMode(filter: Boolean) {
         if (prefs.filterMode == filter) return
