@@ -302,7 +302,7 @@ async function openDevice(id, tab) {
   // אחרת — מציגים את השינויים מהאתר שעדיין ממתינים לסנכרון.
   const synced = (CUR.applied_version || 0) >= (CUR.policy_version || 0) && REP.state;
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
-  CUR.policy = POL;
+  CUR.policy = POL; LOADED_AT = Date.now();
   TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
   if (tab === undefined) { APPF = 'ALL'; APPQ = ''; }
   renderDevice();
@@ -895,6 +895,18 @@ function renderWho() {
   const u = TOKEN ? (localStorage.getItem('kosherride_user') || 'מנהל') : '';
   el.innerHTML = u ? `${esc(u)} · <a href="#" onclick="logout();return false">יציאה</a>` : '';
 }
+
+/**
+ * חזרה לדף מכשיר שהיה פתוח ברקע: טוענים את המצב העדכני. אחרת שינוי שנעשה בינתיים באפליקציה היה נמחק בשמירה הבאה מהדף.
+ * לא נוגעים בדף באמצע שמירה, בשיחה, או כשיש טקסט שהוקלד ועוד לא נשמר.
+ */
+let LOADED_AT = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !CUR?.id || TAB === 7 || SAVE_T || SAVING || Date.now() - LOADED_AT < 60000) return;
+  if (document.getElementById('view-device').classList.contains('hidden')) return;
+  if ([...document.querySelectorAll('#deviceBody input[type=text]')].some(i => i.id !== 'appQ' && i.value !== i.defaultValue)) return;
+  goDevice(CUR.id, TAB);
+});
 
 // סגירת הלשונית לפני שהשמירה האחרונה נשלחה
 window.addEventListener('beforeunload', (e) => { if (SAVE_T || SAVING) { e.preventDefault(); e.returnValue = ''; } });
