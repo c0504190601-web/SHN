@@ -162,5 +162,3 @@ adminRouter.get('/messages', requireAdmin, async (req, res) => {
      WHERE d.admin_id=$1 ORDER BY m.id DESC LIMIT 400`, [req.admin.id]);
   res.json({ messages: r.rows });
 });
-
-});
