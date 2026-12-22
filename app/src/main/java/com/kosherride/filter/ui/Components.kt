@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -253,7 +254,7 @@ fun KeyValueRow(label: String, value: String) {
 // ======================================================================
 
 /** כרטיס שתופס את שני הטורים בפריסה לרוחב (למשל אשף ההפעלה). */
-fun Modifier.fullSpan(): Modifier = this.then(androidx.compose.ui.layout.layoutId("full"))
+fun Modifier.fullSpan(): Modifier = this.layoutId("full")
 
 /**
  * כרטיסים בשני טורים: כל כרטיס נכנס לטור הקצר יותר (כמו באתר ובהדמיה).
