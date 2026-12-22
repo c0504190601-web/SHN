@@ -1,0 +1,36 @@
+name: Preview screens
+
+on:
+  push:
+    branches: [ 'claude/preview' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Render screens
+        continue-on-error: true
+        run: gradle --no-daemon :app:recordPaparazziDebug --stacktrace > render.log 2>&1
+      - name: Push images to claude/preview-shots
+        run: |
+          mkdir -p /tmp/out
+          cp app/src/test/snapshots/images/*.png /tmp/out/ 2>/dev/null || true
+          tail -300 render.log > /tmp/out/render-log.txt
+          find app/build/test-results -name "*.xml" -exec cp {} /tmp/out/ \; 2>/dev/null || true
+          cd /tmp/out
+          git init -q -b claude/preview-shots
+          git config user.name "preview-bot"; git config user.email "preview@users.noreply.github.com"
+          git add -A && git commit -qm "screens $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" claude/preview-shots
