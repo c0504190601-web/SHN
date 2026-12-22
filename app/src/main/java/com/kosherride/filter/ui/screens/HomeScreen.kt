@@ -222,12 +222,12 @@ private fun FrpCard() {
 
     KCard("הגנת איפוס (FRP)") {
         Text(
-            "אחרי איפוס להגדרות יצרן — גם דרך Recovery — המכשיר יבקש את חשבון Google שלך. " +
+            "אחרי איפוס להגדרות יצרן, גם דרך Recovery, המכשיר יבקש את חשבון Google שלך. " +
                 "בלי החשבון אי אפשר להשתמש במכשיר, כך שאיפוס לא עוקף את הסינון.",
             color = TextMuted, fontSize = 12.sp
         )
         if (!gms) Text(
-            "במכשיר הזה אין שירותי Google, ולכן FRP לא נתמך. ההגנה כאן היא 'מניעת איפוס להגדרות יצרן' בהגבלות.",
+            "במכשיר הזה אין שירותי Google, ולכן הגנת איפוס לא נתמכת. במקומה מדליקים בהגבלות את \"איפוס להגדרות יצרן\".",
             color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
         )
         Row(
@@ -235,7 +235,7 @@ private fun FrpCard() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("הפעל הגנת איפוס", color = TextPrimary, fontSize = 14.sp)
+            Text("הגנת איפוס", color = TextPrimary, fontSize = 14.sp)
             androidx.compose.material3.Switch(
                 checked = on, enabled = gms && !busy,
                 onCheckedChange = { save(it) }
@@ -249,7 +249,7 @@ private fun FrpCard() {
         )
         // בחירה מהירה מהחשבונות שמחוברים במכשיר
         if (deviceAccounts.isNotEmpty()) {
-            Text("חשבונות במכשיר — הקש לבחירה:", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("חשבונות במכשיר (לוחצים כדי לבחור):", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             deviceAccounts.forEach { acc ->
                 RoadOutlinedButton(onClick = { email = acc }, modifier = Modifier.padding(top = 2.dp)) {
                     Text(acc, fontSize = 12.sp)
@@ -257,14 +257,15 @@ private fun FrpCard() {
             }
         } else if (gms) {
             Text(
-                "לא נמצאו חשבונות Google במכשיר. הוסף קודם את חשבונך: הגדרות ← חשבונות ← הוסף חשבון Google.",
+                "לא נמצאו חשבונות Google במכשיר. מוסיפים חשבון בהגדרות ← חשבונות ← הוספת חשבון Google.",
                 color = NeonAmber, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
             )
         }
         RoadOutlinedButton(
-            enabled = gms && !busy, onClick = { save(on || email.isNotBlank()) },
+            // שומר את החשבון בלי לשנות את מצב המתג — ההפעלה עצמה רק במתג
+            enabled = gms && !busy, onClick = { save(on) },
             modifier = Modifier.padding(top = 6.dp)
-        ) { Text("שמור") }
+        ) { Text("שמירת החשבון") }
         msg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
@@ -505,7 +506,7 @@ private fun FirewallTab() {
             Column(Modifier.weight(1f)) {
                 Text("הגנת רשת", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    if (running) "פעילה — אפליקציות לא מורשות חסומות" else "כבויה",
+                    if (running) "פעילה. אפליקציות לא מורשות חסומות." else "כבויה",
                     color = if (running) NeonGreen else TextMuted, fontSize = 12.sp
                 )
             }
@@ -576,8 +577,11 @@ private fun FirewallTab() {
                 Text("ניתוק האינטרנט לכל האפליקציות", color = TextPrimary, fontSize = 14.sp)
                 Text("רק במצב \"חסימה לפי אפליקציה\". האפליקציה הזו נשארת מחוברת לאתר הניהול.", color = TextMuted, fontSize = 12.sp)
             }
+            val filterNow = remember(refresh) { fw.filterMode() }
             androidx.compose.material3.Switch(
                 checked = blockAll,
+                // במצב סינון אתרים המתג לא משפיע; אפשר רק לכבות אותו אם נשאר דלוק
+                enabled = !filterNow || blockAll,
                 onCheckedChange = { fw.setBlockWholeDevice(it); refresh++ }
             )
         }
@@ -663,7 +667,7 @@ private fun AdBlockCard() {
                 Text(
                     when {
                         !on -> "כבוי"
-                        ready -> "פעיל — ${com.kosherride.filter.filter.AdBlocker.BUILTIN.size} שרתי פרסום חסומים"
+                        ready -> "פעיל: ${com.kosherride.filter.filter.AdBlocker.BUILTIN.size} שרתי פרסום חסומים"
                         else -> "מופעל, אבל חומת האש לא במצב \"סינון אתרים\""
                     },
                     color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
@@ -711,7 +715,7 @@ private fun MapsFilterCard() {
                 Text(
                     when {
                         !on -> "כבוי"
-                        ready -> "פעיל — תמונות, סרטונים ו-Street View חסומים"
+                        ready -> "פעיל: תמונות, סרטונים ו-Street View חסומים"
                         else -> "מופעל, אבל חומת האש לא במצב \"סינון אתרים\""
                     },
                     color = when { !on -> TextMuted; ready -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
@@ -741,7 +745,7 @@ private fun MapsFilterCard() {
     }
 
     DomainEditor(
-        title = "גוגל מפות — כתובות נוספות לחסימה",
+        title = "גוגל מפות: כתובות נוספות לחסימה",
         items = remember(refresh) { maps.extra().toList() },
         onAdd = { maps.addExtra(it); refresh++ },
         onRemove = { maps.removeExtra(it); refresh++ }

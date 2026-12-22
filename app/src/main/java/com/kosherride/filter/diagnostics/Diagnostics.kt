@@ -21,8 +21,8 @@ class Diagnostics(private val ctx: Context) {
     fun deviceInfo(): List<Pair<String, String>> = listOf(
         "דגם" to "${Build.MANUFACTURER} ${Build.MODEL}",
         "גרסת Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-        "חבילה" to ctx.packageName,
-        "מזהה מכשיר" to (Prefs(ctx).deviceId ?: "טרם הוקצה")
+        "גרסת האפליקציה" to (runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "—"),
+        "מספר מכשיר" to (Prefs(ctx).deviceId ?: "עדיין לא הוקצה")
     )
 
     fun run(): List<CapabilityReport> {

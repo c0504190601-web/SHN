@@ -15,7 +15,7 @@ class BootReceiver : BroadcastReceiver() {
         val a = intent.action ?: return
         if (a != Intent.ACTION_BOOT_COMPLETED && a != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
 
-        EventLog.info(context, "Boot", "התקבל $a — טעינת מדיניות")
+        EventLog.info(context, "Boot", "הפעלה מחדש ($a). טוען את ההגדרות")
         val prefs = Prefs(context)
 
         // חומת אש: הפעלה מחדש אם הייתה פעילה (ב-Device Owner המערכת מפעילה Always-on לבד).

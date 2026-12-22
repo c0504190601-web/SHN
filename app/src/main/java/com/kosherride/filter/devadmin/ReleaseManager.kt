@@ -19,7 +19,7 @@ object ReleaseManager {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = AdminReceiver.component(ctx)
         val me = ctx.packageName
-        if (!dpm.isDeviceOwnerApp(me)) return Result(false, "האפליקציה אינה Device Owner — אין ניהול להסיר")
+        if (!dpm.isDeviceOwnerApp(me)) return Result(false, "ניהול המכשיר לא מופעל, אז אין מה להסיר.")
 
         fun step(name: String, block: () -> Unit) {
             runCatching(block).onFailure { EventLog.warn(ctx, "Release", "$name: ${it.message}") }
@@ -67,7 +67,7 @@ object ReleaseManager {
                 ctx.startService(android.content.Intent(ctx, com.kosherride.filter.watermark.WatermarkService::class.java)
                     .setAction(com.kosherride.filter.watermark.WatermarkService.ACTION_STOP))
             }
-            EventLog.info(ctx, "Release", "הניהול הוסר — המכשיר חזר למצב רגיל")
+            EventLog.info(ctx, "Release", "הניהול הוסר. המכשיר חזר למצב רגיל")
             Result(true, "הניהול הוסר. המכשיר חזר למצב רגיל, ועכשיו אפשר להסיר את האפליקציה.")
         } catch (e: Exception) {
             EventLog.error(ctx, "Release", "clearDeviceOwnerApp: ${e.message}")

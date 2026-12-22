@@ -88,7 +88,7 @@ object FrpManager {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = AdminReceiver.component(ctx)
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return Status(false, "דורש Device Owner")
-        if (!hasGms(ctx)) return Status(false, "אין במכשיר שירותי Google — FRP לא נתמך. מומלץ להפעיל 'מניעת איפוס להגדרות יצרן'.")
+        if (!hasGms(ctx)) return Status(false, "אין במכשיר שירותי Google, ולכן הגנת איפוס לא נתמכת. במקומה מדליקים בהגבלות את \"איפוס להגדרות יצרן\".")
 
         val on = enabled(ctx)
         val emails = accounts(ctx)

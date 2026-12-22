@@ -21,7 +21,8 @@ import java.io.FileOutputStream
  *
  * מצב "חסימת כל המכשיר": אף אפליקציה אינה מוחרגת (מלבד הניהול) ⇒ הכול נחסם.
  *
- * זהו מנגנון חסימה אמיתי. סינון DNS/דומיינים (שדורש העברת תעבורה) יתווסף בשלב 3ב.
+ * מצב "סינון אתרים": רק ה-DNS מנותב למנהרה, ו-DnsFilter מחליט על כל שאילתה
+ * (אפליקציה לא מורשית, רשימות אתרים, פרסומות, גוגל מפות, דפדפן פנימי).
  */
 class FirewallVpnService : VpnService() {
 
@@ -67,7 +68,7 @@ class FirewallVpnService : VpnService() {
         if (prefs.filterMode) establishFilter(prefs) else establishBlock(prefs)
     }
 
-    /** מצב 3א — חסימה לפי אפליקציה: המנהרה קולטת הכול ולא מעבירה (drop). */
+    /** חסימה לפי אפליקציה: המנהרה קולטת הכול ולא מעבירה (drop). */
     private fun establishBlock(prefs: Prefs) {
         val store = AppPolicyStore(this)
         val builder = Builder()
@@ -95,7 +96,7 @@ class FirewallVpnService : VpnService() {
         startDropReader(fd)
     }
 
-    /** מצב 3ב — סינון דומיינים: מנתבים רק DNS למנהרה; שאר התעבורה עוברת רגיל. */
+    /** סינון אתרים: מנתבים רק DNS למנהרה; שאר התעבורה עוברת רגיל. */
     private fun establishFilter(prefs: Prefs) {
         val builder = Builder()
             .setSession("נסיעה כשרה DNS")
@@ -119,7 +120,7 @@ class FirewallVpnService : VpnService() {
         return try {
             val fd = builder.establish()
             if (fd == null) {
-                EventLog.error(this, "Firewall", "establish() החזיר null — ייתכן שחסרה הסכמת VPN")
+                EventLog.error(this, "Firewall", "המנהרה לא נוצרה. ייתכן שחסר אישור VPN")
                 running = false; stopSelf(); null
             } else {
                 tun = fd; running = true; Prefs(this).firewallEnabled = true
@@ -195,7 +196,7 @@ class FirewallVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        EventLog.warn(this, "Firewall", "ההרשאה בוטלה (VPN אחר?) — חומת האש נעצרה")
+        EventLog.warn(this, "Firewall", "ההרשאה בוטלה (אולי VPN אחר), וחומת האש נעצרה")
         teardown(); stopSelf()
     }
 

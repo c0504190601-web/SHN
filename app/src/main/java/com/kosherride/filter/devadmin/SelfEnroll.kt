@@ -72,7 +72,7 @@ object SelfEnroll {
         }
 
         // 2–3. חיבור והפעלה
-        log("מתחבר. אם מופיע חלון \"לאפשר ניפוי באגים?\" — סמן \"אפשר תמיד\" ולחץ אישור.")
+        log("מתחבר. אם מופיע חלון \"לאפשר ניפוי באגים?\", סמן \"אפשר תמיד\" ולחץ אישור.")
         var dpmOut = ""
         var ok = false
         var attempt = 0
@@ -110,7 +110,7 @@ object SelfEnroll {
                     continue
                 }
                 closeInternalAdb()
-                val msg = "החיבור נסגר לפני שהושלם. אם הופיע חלון ניפוי באגים — אשר אותו, ולחץ שוב \"הפעל ניהול\"."
+                val msg = "החיבור נסגר לפני שהושלם. אם הופיע חלון ניפוי באגים, אשר אותו ולחץ שוב \"הפעל ניהול\"."
                 EventLog.warn(ctx, "SelfEnroll", "חיבור נכשל: ${e.message}")
                 log(msg)
                 return Result(false, msg)

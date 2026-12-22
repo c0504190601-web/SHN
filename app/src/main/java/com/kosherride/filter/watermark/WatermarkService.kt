@@ -148,7 +148,7 @@ class WatermarkService : Service() {
             return
         }
         if (!Settings.canDrawOverlays(this)) {
-            EventLog.warn(this, "Watermark", "אין הרשאת 'הצגה מעל אפליקציות' — הסמל לא מוצג")
+            EventLog.warn(this, "Watermark", "אין הרשאת \"הצגה מעל אפליקציות\", ולכן הסמל לא מוצג")
             return
         }
         val w = getSystemService(WINDOW_SERVICE) as WindowManager

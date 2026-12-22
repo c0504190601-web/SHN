@@ -84,7 +84,7 @@ class FirewallController(private val ctx: Context) {
         runCatching {
             if (dpm.getAlwaysOnVpnPackage(admin) == ctx.packageName && dpm.isAlwaysOnVpnLockdownEnabled(admin)) {
                 dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, false)
-                EventLog.info(ctx, "Firewall", "Lockdown הוסר — אפליקציות מורשות גולשות שוב")
+                EventLog.info(ctx, "Firewall", "Lockdown הוסר. אפליקציות מורשות גולשות שוב")
             }
         }
     }

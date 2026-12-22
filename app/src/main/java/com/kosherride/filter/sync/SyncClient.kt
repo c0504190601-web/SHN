@@ -97,8 +97,8 @@ class SyncClient(private val ctx: Context) {
 
     /** תיאור שגיאה קריא — בעיקר כדי לזהות חסימת תעודה (נטפרי) לעומת אין רשת. */
     private fun describe(e: Exception): String = when (e) {
-        is javax.net.ssl.SSLException -> "שגיאת אבטחת חיבור (TLS) — ייתכן שסינון ברשת מחליף את התעודה: ${e.message}"
-        is java.net.UnknownHostException -> "אין תרגום כתובת לשרת (DNS) — אין אינטרנט או שה-DNS חסום"
+        is javax.net.ssl.SSLException -> "שגיאת אבטחת חיבור (TLS). ייתכן שסינון ברשת מחליף את התעודה: ${e.message}"
+        is java.net.UnknownHostException -> "אין תרגום כתובת לשרת (DNS): אין אינטרנט, או שה-DNS חסום"
         is java.net.SocketTimeoutException -> "השרת לא ענה בזמן"
         is java.net.ConnectException -> "אין חיבור לשרת: ${e.message}"
         else -> "${e.javaClass.simpleName}: ${e.message}"
@@ -143,7 +143,7 @@ class SyncClient(private val ctx: Context) {
                 // 401 על נתיב מכשיר = השרת לא מכיר את האסימון (מכשיר נמחק / מסד הנתונים הוחלף).
                 // בלי זה המכשיר נשאר תקוע לתמיד. מוחקים את האסימון — הרישום הבא ייתן מספר מכשיר חדש.
                 if (code == 401 && auth && token != null && token == prefs.deviceToken) {
-                    EventLog.error(ctx, "Sync", "השרת לא מכיר את המכשיר (401) — נרשם מחדש לשרת")
+                    EventLog.error(ctx, "Sync", "השרת לא מכיר את המכשיר (401). נרשם מחדש לשרת")
                     prefs.deviceToken = null
                     prefs.lastAppliedVersion = 0
                 }
