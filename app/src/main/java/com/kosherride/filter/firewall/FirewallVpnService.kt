@@ -61,6 +61,8 @@ class FirewallVpnService : VpnService() {
                 establish()
                 // סיום עדכון שנקטע, גם במכשירים שלא שולחים הודעת הפעלה מחדש: המערכת מעלה את השירות הזה בכל מקרה
                 val app = applicationContext
+                // אחרי הדלקה של המכשיר המערכת מעלה את ה-VPN גם אם הודעת ההפעלה לא הגיעה. מעירים איתו את הסנכרון מול האתר
+                com.kosherride.filter.watermark.WatermarkController.sync(app)
                 if (com.kosherride.filter.update.AppUpdater.needsRecovery(app)) Thread {
                     Thread.sleep(3000)
                     runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(app, afterBoot = false) }

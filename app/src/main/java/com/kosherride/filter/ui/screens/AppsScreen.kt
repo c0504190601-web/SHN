@@ -67,6 +67,9 @@ fun AppsScreen() {
     var filter by remember { mutableStateOf(Filter.ALL) }
     var reload by remember { mutableStateOf(0) }
 
+    // רישום אחד לכל המסך: שורה שנגללת החוצה הייתה מאבדת את תוצאת האישור
+    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall { reload++ }
+
     // טעינת רשימה ברקע
     val apps by produceState(initialValue = emptyList<AppPolicyState>(), reload) {
         value = withContext(Dispatchers.IO) {
@@ -113,10 +116,11 @@ fun AppsScreen() {
             )
         }
 
+        com.kosherride.filter.ui.FirewallOffNotice { reload++ }
 
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(filtered, key = { it.info.packageName }) { st ->
-                AppRow(st, mgr) { reload++ }
+                AppRow(st, mgr, ensureFw) { reload++ }
             }
         }
     }
@@ -124,11 +128,10 @@ fun AppsScreen() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
+private fun AppRow(st: AppPolicyState, mgr: AppManager, ensureFw: () -> Unit, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
-    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall(onChanged)
     val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, st.info.packageName) {
         value = withContext(Dispatchers.IO) { IconLoader.load(ctx, st.info.packageName) }
     }

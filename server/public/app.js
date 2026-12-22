@@ -773,6 +773,7 @@ function tgl(pathStr) {
     const old = !o[last];
     Object.values(POL.apps).forEach(a => { if (a && a.net === old) delete a.net; });
     if (!o[last]) fwEnsure();
+    CUR.reload = true; // רק המכשיר יודע אילו אפליקציות אושרו או נחסמו קודם: אחרי שהוא מחיל, טוענים את המצב ממנו
   }
   changed();
   renderTab();
@@ -827,7 +828,11 @@ function watchApplied(version) {
       const d = (await api('/devices/' + id)).device;
       CUR.applied_version = d.applied_version; CUR.last_seen = d.last_seen;
       const m = document.getElementById('saveMsg');
-      if (d.applied_version >= version) { if (m) m.textContent = 'הוחל במכשיר ✓'; return; }
+      if (d.applied_version >= version) {
+        if (m) m.textContent = 'הוחל במכשיר ✓';
+        if (CUR.reload && !SAVE_T && !SAVING) goDevice(id, TAB);
+        return;
+      }
       if (Date.now() - started > 180000) { if (m) m.textContent = 'נשמר. המכשיר לא מחובר כרגע, והשינוי יוחל כשיתחבר לאינטרנט.'; return; }
     } catch {}
     WATCH_T = setTimeout(tick, 10000);
