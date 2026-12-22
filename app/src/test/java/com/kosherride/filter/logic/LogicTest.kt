@@ -10,7 +10,6 @@ import com.kosherride.filter.apps.AppPolicyStore
 import com.kosherride.filter.chat.ChatStore
 import com.kosherride.filter.filter.DomainStore
 import com.kosherride.filter.update.AppUpdater
-import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -21,7 +20,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.*
 import java.io.File
-import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.util.concurrent.ConcurrentHashMap
 
 /** בדיקות לקוד שאי אפשר לנסות בלי מכשיר: עדכון עצמי, הודעות ורשימות. המערכת מדומה. */
@@ -143,23 +142,32 @@ class LogicTest {
     @Test fun replySentBeforeMyMessage_isNotLost_andNotDuplicated() {
         val msgs = ArrayList<Triple<Long, Boolean, String>>(); var acked = 0L
         fun js(m: Triple<Long, Boolean, String>) = """{"id":"${m.first}","from_admin":${m.second},"body":"${m.third}","created_at":"2026-12-22T10:00:00Z"}"""
-        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        srv.createContext("/api/device/messages") { x ->
-            val out = if (x.requestMethod == "POST") { x.requestBody.readBytes(); msgs.add(Triple(msgs.size + 1L, false, "me")); """{"message":${js(msgs.last())}}""" }
-            else { val since = x.requestURI.query.substringAfter("since=").toLong(); acked = since
-                """{"messages":[${msgs.filter { it.first > since }.joinToString(",") { js(it) }}]}""" }
-            val b = out.toByteArray(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) }
-        }
-        srv.start()
+        val srv = ServerSocket(0)
+        Thread {
+            while (true) {
+                val c = try { srv.accept() } catch (_: Exception) { break }
+                c.use {
+                    val inp = it.getInputStream().bufferedReader()
+                    val first = inp.readLine(); var len = 0
+                    while (true) { val h = inp.readLine(); if (h.isNullOrEmpty()) break
+                        if (h.startsWith("Content-Length", true)) len = h.substringAfter(':').trim().toInt() }
+                    repeat(len) { inp.read() } // הגוף הוא ASCII
+                    val out = if (first.startsWith("POST")) { msgs.add(Triple(msgs.size + 1L, false, "me")); """{"message":${js(msgs.last())}}""" }
+                    else { val since = first.substringAfter("since=").substringBefore(' ').toLong(); acked = since
+                        """{"messages":[${msgs.filter { m -> m.first > since }.joinToString(",") { m -> js(m) }}]}""" }
+                    it.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: ${out.length}\r\nConnection: close\r\n\r\n$out".toByteArray()); flush() }
+                }
+            }
+        }.apply { isDaemon = true }.start()
         try {
-            ctx.getSharedPreferences("kosherride_prefs", 0).edit().putString("server_url", "http://127.0.0.1:${srv.address.port}").putString("device_token", "t").commit()
+            ctx.getSharedPreferences("kosherride_prefs", 0).edit().putString("server_url", "http://127.0.0.1:${srv.localPort}").putString("device_token", "t").commit()
             msgs.add(Triple(1L, true, "reply"))
             assertTrue(ChatStore.send(ctx, "hi").ok)
             assertTrue(ChatStore.pull(ctx))
             assertEquals(listOf("reply", "me"), ChatStore.all(ctx).map { it.body }); assertEquals(1, ChatStore.unseen(ctx))
             assertTrue(ChatStore.pull(ctx)); assertEquals(2L, acked)
             assertEquals(2, ChatStore.all(ctx).size); assertEquals(1, ChatStore.unseen(ctx))
-        } finally { srv.stop(0) }
+        } finally { srv.close() }
     }
 
     @Test fun parallelWrites_keepEverything() {
