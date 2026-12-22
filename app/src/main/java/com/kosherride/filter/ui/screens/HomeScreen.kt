@@ -75,7 +75,7 @@ fun HomeScreen(initialTab: Int = 0) {
         Column(Modifier.fillMaxSize().background(com.kosherride.filter.ui.theme.RoadBg)) {
             // כותרת: פס ירוק עם הלוגו ומספר המכשיר בלוחית רישוי, וקו הפרדה צהוב
             com.kosherride.filter.ui.RoadHeader {
-                deviceNumberState()?.let { com.kosherride.filter.ui.LicensePlate(it) }
+                com.kosherride.filter.ui.rememberDeviceNumber()?.let { com.kosherride.filter.ui.LicensePlate(it) }
             }
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
@@ -436,19 +436,6 @@ private fun WatermarkCard() {
 }
 
 /** מספר המכשיר מהשרת; מתעדכן לבד כשהרישום מסתיים. */
-@Composable
-private fun deviceNumberState(): String? {
-    val ctx = LocalContext.current
-    val prefs = remember { com.kosherride.filter.security.Prefs(ctx) }
-    var num by remember { mutableStateOf(prefs.deviceId?.takeIf { prefs.isEnrolled }) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (num == null) {
-            kotlinx.coroutines.delay(3000)
-            num = prefs.deviceId?.takeIf { prefs.isEnrolled }
-        }
-    }
-    return num
-}
 
 @Composable
 private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
@@ -456,7 +443,7 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
     val prefs = remember { com.kosherride.filter.security.Prefs(ctx) }
     val owner = remember { DeviceOwnerManager(ctx) }
     val scope = rememberCoroutineScope()
-    val num = deviceNumberState()
+    val num = com.kosherride.filter.ui.rememberDeviceNumber()
     val isDO = remember(refreshKey) { owner.isDeviceOwner() }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }

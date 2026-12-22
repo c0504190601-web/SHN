@@ -110,7 +110,7 @@ fun PinEntryScreen(pm: PinManager, onSuccess: () -> Unit) {
         }
     }
 
-    PinFrame(title = "כניסת מנהל", text = "מקלידים את קוד המנהל כדי להיכנס.") {
+    PinFrame(title = "כניסת מנהל", text = "מקלידים את קוד המנהל כדי להיכנס.", showNumber = true) {
         PinField(pin, "קוד מנהל", ImeAction.Done, onDone = { submit() }) { pin = it }
         error?.let { Text(it, color = NeonRed, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
         RoadButton(
@@ -121,9 +121,11 @@ fun PinEntryScreen(pm: PinManager, onSuccess: () -> Unit) {
 }
 
 @Composable
-private fun PinFrame(title: String, text: String, content: @Composable () -> Unit) {
+private fun PinFrame(title: String, text: String, showNumber: Boolean = false, content: @Composable () -> Unit) {
+    val num = com.kosherride.filter.ui.rememberDeviceNumber()
     Column(Modifier.fillMaxSize().background(RoadBg)) {
-        RoadHeader()
+        // מספר המכשיר גלוי גם בלי קוד, כדי שמי שמחזיק את המכשיר יוכל להקריא אותו למנהל
+        RoadHeader { num?.let { com.kosherride.filter.ui.LicensePlate(it) } }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -134,6 +136,22 @@ private fun PinFrame(title: String, text: String, content: @Composable () -> Uni
                     .background(Color.White, RoundedCornerShape(12.dp))
                     .padding(20.dp)
             ) {
+                if (showNumber) {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("מספר המכשיר", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (num != null) "בפנייה למנהל מקריאים את המספר הזה."
+                                else "המספר יופיע כאן אחרי שהמכשיר יתחבר לאינטרנט.",
+                                color = TextMuted, fontSize = 12.sp
+                            )
+                        }
+                        if (num != null) com.kosherride.filter.ui.LicensePlate(num, fontSize = 30.sp)
+                    }
+                }
                 Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text(text, color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp,
                     modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
