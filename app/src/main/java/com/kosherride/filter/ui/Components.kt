@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -352,4 +354,19 @@ private fun IsraelFlag(modifier: Modifier) {
             drawPath(path, blue, style = sw)
         }
     }
+}
+
+/** מספר המכשיר (100, 101...) אחרי הרישום לשרת; מתעדכן לבד כשהמספר מגיע. null עד אז. */
+@Composable
+fun rememberDeviceNumber(): String? {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = androidx.compose.runtime.remember { com.kosherride.filter.security.Prefs(ctx) }
+    var num by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(runCatching { prefs.deviceId?.takeIf { prefs.isEnrolled } }.getOrNull()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (num == null) {
+            kotlinx.coroutines.delay(3000)
+            num = runCatching { prefs.deviceId?.takeIf { prefs.isEnrolled } }.getOrNull()
+        }
+    }
+    return num
 }
