@@ -30,7 +30,7 @@ async function api(path, opts = {}) {
 }
 
 function show(id) {
-  ['view-login', 'view-devices', 'view-device', 'view-inbox'].forEach(v =>
+  ['view-login', 'view-devices', 'view-device', 'view-inbox', 'view-profile'].forEach(v =>
     document.getElementById(v).classList.toggle('hidden', v !== id));
 }
 
@@ -215,19 +215,23 @@ async function loadProfiles() {
   try { PROFILES = (await api('/profiles')).profiles || []; } catch { return; }
   renderProfiles();
 }
-function profileMsg(t) { const m = document.getElementById('pMsg'); if (m) m.textContent = t || ''; }
+// נשמר במשתנה, כי הרשימה מצוירת מחדש אחרי כל טעינה וההודעה הייתה נעלמת
+let PNOTE = ['', false];
+function profileMsg(t, ok) { PNOTE = [t || '', !!ok]; const m = document.getElementById('pMsg'); if (m) { m.textContent = t || ''; m.style.color = ok ? 'var(--green)' : 'var(--red)'; } }
 function renderProfiles() {
   const el = document.getElementById('profiles');
   if (!el) return;
   if (PBOX && !PROFILES.some(p => p.id === PBOX.id)) PBOX = null;
   let h = '<div class="card"><h3>פרופילים</h3>';
-  if (!PROFILES.length) h += '<div class="muted">פרופיל הוא הגדרות מוכנות שמחילים על מכשירים בלחיצה. כדי ליצור אחד: מסדרים מכשיר כמו שרוצים, נכנסים אליו, ובכרטיס "פרופיל" לוחצים "שמירה כפרופיל חדש".</div>';
+  if (!PROFILES.length) h += '<div class="muted">פרופיל הוא הגדרות מוכנות, בשם שבוחרים, שמחילים על מכשירים בלחיצה. אפשר לבנות אותו כאן, או לשמור מכשיר קיים כפרופיל מתוך הדף שלו.</div>';
   h += PROFILES.map(p => `<div class="prow"><div><b>${esc(p.name)}</b> <span class="muted">${p.devices === 1 ? 'מכשיר אחד' : p.devices + ' מכשירים'} · עודכן ${new Date(p.updated_at).toLocaleDateString('he-IL')}</span>
       ${p.outdated ? `<div class="muted" style="color:var(--amber)">הפרופיל השתנה, ו${p.outdated === 1 ? 'מכשיר אחד עוד לא קיבל' : '-' + p.outdated + ' מכשירים עוד לא קיבלו'} את השינוי.</div>` : ''}</div>
       <div class="pbtns"><button onclick="openProfile(${p.id})">החלה על מכשירים</button>
-        <button class="ghost" onclick="renameProfile(${p.id})">שינוי שם</button><button class="ghost" onclick="deleteProfile(${p.id})">מחיקה</button></div></div>
+        <button class="ghost" onclick="editProfile(${p.id})">עריכה</button><button class="ghost" onclick="deleteProfile(${p.id})">מחיקה</button></div></div>
       ${PBOX?.id === p.id ? profileBox(p) : ''}`).join('');
-  el.innerHTML = h + '<div id="pMsg" class="muted" style="color:var(--red)" aria-live="polite"></div></div>';
+  h += `<button class="${PROFILES.length ? 'ghost' : ''}" style="margin-top:10px" onclick="editProfile(null)">בניית פרופיל חדש</button>`;
+  el.innerHTML = h + '<div id="pMsg" class="muted" style="margin-top:6px" aria-live="polite"></div></div>';
+  profileMsg(...PNOTE);
 }
 function profileBox() {
   if (PBOX.preview) {
@@ -242,6 +246,7 @@ function profileBox() {
 }
 function pickDev(id, on) { if (on) PBOX.picked.add(id); else PBOX.picked.delete(id); }
 function openProfile(id) {
+  PNOTE = ['', false];
   // מסומנים מראש המכשירים שכבר קיבלו את הפרופיל
   PBOX = PBOX?.id === id ? null : { id, picked: new Set(PROFILES.find(p => p.id === id).device_ids), preview: null };
   renderProfiles();
@@ -252,7 +257,7 @@ async function previewProfile() {
   try {
     const r = await api(`/profiles/${box.id}/preview`, { method: 'POST', body: JSON.stringify({ deviceIds: [...box.picked] }) });
     if (PBOX !== box) return;
-    box.preview = r.devices; renderProfiles();
+    PNOTE = ['', false]; box.preview = r.devices; renderProfiles();
   } catch (e) { profileMsg(e.message); }
 }
 async function applyProfile() {
@@ -264,14 +269,86 @@ async function applyProfile() {
     profileMsg(r.failed.length ? 'לא הוחל על: ' + r.failed.join(', ') + '. מנסים שוב.' : '');
   } catch (e) { profileMsg(e.message); }
 }
-async function renameProfile(id) {
-  const name = prompt('שם חדש לפרופיל', PROFILES.find(p => p.id === id).name);
-  if (name === null) return;
-  try { await api('/profiles/' + id, { method: 'PUT', body: JSON.stringify({ name }) }); await showDevices(); } catch (e) { profileMsg(e.message); }
-}
 async function deleteProfile(id) {
   if (!confirm(`למחוק את הפרופיל "${PROFILES.find(p => p.id === id).name}"? ההגדרות במכשירים לא ישתנו.`)) return;
   try { await api('/profiles/' + id, { method: 'DELETE' }); await showDevices(); } catch (e) { profileMsg(e.message); }
+}
+
+// ---------- בניית פרופיל: אותן לשוניות כמו בדף מכשיר, אבל POL הוא הפרופיל ונשמר רק בלחיצה ----------
+let PED = null; // העורך הפתוח: { id, name, from, dirty, saving }. id=null בפרופיל חדש
+const PTABS = [[5, 'הגבלות'], [2, 'חומת אש'], [3, 'סינון'], [1, 'אפליקציות'], [0, 'סמל כשרות']];
+
+async function editProfile(id, from) {
+  const seq = ++OPEN_SEQ, name = PED ? PED.name : '';
+  PNOTE = ['', false];
+  await flushSave();
+  try {
+    const src = id ?? from;
+    const [cat, p] = await Promise.all([api('/profiles/catalog'), src ? api('/profiles/' + src) : null]);
+    if (seq !== OPEN_SEQ) return;
+    PED = { id, name: id ? p.profile.name : name, from: from || '', dirty: !!name && !id, saving: false };
+    CUR = { device_owner: true }; REP = {}; CAT = cat.apps; EVENTS = [];
+    POL = defPolicy(clone(p?.profile.data));
+    // פרופיל חדש מתחיל עם חומת אש דלוקה ונעולה: בלעדיה שום סינון לא פועל
+    if (!src) { POL.firewall.enabled = true; fwLocks(); }
+    TAB = PTABS[0][0]; OPEN_APP = null; APPQ = ''; APPF = 'SCREEN';
+    document.getElementById('deviceBody').innerHTML = '';
+    show('view-profile'); renderEditor(); window.scrollTo(0, 0);
+    if (!id && !from) document.getElementById('pName').focus();
+  } catch (e) { (PED ? pedMsg : profileMsg)(e.message); }
+}
+function renderEditor() {
+  const copy = !PED.id && PROFILES.length ? `<div class="grid2" style="margin-top:8px"><label for="pFrom">להתחיל מ:</label>
+      <select id="pFrom" style="flex:1;min-width:180px" onchange="pedFrom(this)"><option value="">פרופיל ריק, עם חומת אש דלוקה</option>${PROFILES.map(p => `<option value="${p.id}" ${String(p.id) === String(PED.from) ? 'selected' : ''}>העתק של ${esc(p.name)}</option>`).join('')}</select></div>` : '';
+  document.getElementById('profileBody').innerHTML = `<div class="card" style="margin-top:12px"><h3>${PED.id ? 'עריכת פרופיל' : 'פרופיל חדש'}</h3>
+      <label for="pName">שם הפרופיל</label>
+      <input type="text" id="pName" maxlength="60" placeholder="כל שם שרוצים" value="${esc(PED.name)}" oninput="PED.name=this.value;pedDirty()">${copy}
+      <div class="grid2" style="margin-top:8px"><button id="pSave" onclick="saveEditor()">שמירת הפרופיל</button><span id="pedMsg" class="muted" aria-live="polite">${PED.dirty ? 'יש שינויים שלא נשמרו.' : ''}</span></div>
+      <div class="muted" style="margin-top:6px">השמירה לא משנה שום מכשיר. מחילים את הפרופיל מהרשימה.</div></div>
+    <div class="tabs">${PTABS.map(([i, t]) => `<span class="tab ${i === TAB ? 'sel' : ''}" onclick="setTab(${i})">${t}</span>`).join('')}</div>
+    <div id="tabBody"></div>`;
+  renderTab();
+}
+function pedMsg(t) { const m = document.getElementById('pedMsg'); if (m) { m.textContent = t; m.style.color = 'var(--red)'; } }
+function pedDirty() {
+  PED.dirty = true;
+  const m = document.getElementById('pedMsg');
+  if (m) { m.textContent = 'יש שינויים שלא נשמרו.'; m.style.color = ''; }
+}
+function pedFrom(sel) {
+  if (PED.touched && !confirm('להחליף את ההגדרות שכבר בחרת?')) { sel.value = PED.from; return; }
+  editProfile(null, sel.value ? Number(sel.value) : undefined);
+}
+/** הכנסה או הוצאה של אפליקציה. אפליקציה שבחוץ לא משתנה במכשירים. */
+function pedApp(p) {
+  if (POL.apps[p]) delete POL.apps[p]; else POL.apps[p] = appState(p);
+  changed(); renderAppRows();
+}
+async function saveEditor() {
+  const ed = PED;
+  if (ed.saving) return;
+  if (!ed.name.trim()) { pedMsg('נותנים שם לפרופיל'); document.getElementById('pName').focus(); return; }
+  const data = clone(POL), names = Object.fromEntries(CAT.map(a => [a.p, a.l]));
+  for (const [p, a] of Object.entries(data.apps)) a.label = names[p] || a.label || p;
+  ed.saving = true; ed.dirty = false; document.getElementById('pSave').disabled = true;
+  try {
+    await api('/profiles' + (ed.id ? '/' + ed.id : ''), { method: ed.id ? 'PUT' : 'POST', body: JSON.stringify({ name: ed.name, data }) });
+    if (PED !== ed) return;
+    await leaveEditor(); await loadProfiles();
+    profileMsg(`הפרופיל "${ed.name.trim()}" נשמר.`, true);
+  } catch (e) {
+    ed.saving = false; ed.dirty = true;
+    if (PED === ed) { document.getElementById('pSave').disabled = false; pedMsg(e.message); }
+  }
+}
+async function leaveEditor() {
+  PED = null; CUR = null; POL = null;
+  document.getElementById('profileBody').innerHTML = '';
+  await showDevices();
+}
+function closeEditor() {
+  if (PED?.dirty && !confirm('לצאת בלי לשמור את השינויים בפרופיל?')) return;
+  leaveEditor();
 }
 
 /** רשימת השינויים במילים. */
@@ -442,6 +519,8 @@ let OPEN_SEQ = 0;
 async function openDevice(id, tab) {
   const seq = ++OPEN_SEQ;
   await flushSave();
+  PED = null;
+  document.getElementById('profileBody').innerHTML = '';
   show('view-device');
   document.getElementById('deviceBody').innerHTML = '<div class="card muted">טוען…</div>';
   const d = await api('/devices/' + id);
@@ -469,6 +548,7 @@ function toggleRow(title, sub, on, onclick) {
 }
 
 function renderDevice() {
+  if (PED) return renderEditor();
   const d = CUR;
   const seen = d.last_seen ? new Date(d.last_seen) : null;
   const online = seen && (Date.now() - seen.getTime() < 3 * 60000);
@@ -496,7 +576,7 @@ function setTab(i) { TAB = i; renderDevice(); window.scrollTo(0, 0); }
 function renderTab() {
   const el = document.getElementById('tabBody');
   if (!el) return;
-  el.innerHTML = [tabDashboard, tabApps, tabFirewall, tabFiltering, tabDiag, tabRestrictions, tabLog, tabMessages][TAB]();
+  el.innerHTML = [PED ? watermarkCard : tabDashboard, tabApps, tabFirewall, tabFiltering, tabDiag, tabRestrictions, tabLog, tabMessages][TAB]();
   if (TAB === 6) renderEvents();
   if (TAB === 7) loadMessages(true); else clearTimeout(MSG_T);
 }
@@ -567,17 +647,7 @@ function tabDashboard() {
 
   h += profileCard();
 
-  const perm = REP.overlayPermission;
-  h += `<div class="card"><h3>סמל כשרות על המסך</h3>
-    ${toggleRow('הצג סמל קבוע על המסך',
-      !pol.watermark.enabled ? 'כבוי' : (perm === false ? '<span style="color:var(--amber)">ממתין להרשאה במכשיר</span>' : '<span style="color:var(--green)">מוצג</span>'),
-      pol.watermark.enabled, "tgl('watermark.enabled')")}
-    <div class="muted">סמל מגן שקוף למחצה עם הכיתוב "נסיעה כשרה". הוא לא חוסם לחיצות ולא מפריע לשימוש.</div>
-    <div class="fchips" style="align-items:center"><span>מיקום:</span>
-      <span class="fchip ${pol.watermark.position !== 'left' ? 'sel' : ''}" onclick="POL.watermark.position='center';changed();renderTab()">במרכז, גדול</span>
-      <span class="fchip ${pol.watermark.position === 'left' ? 'sel' : ''}" onclick="POL.watermark.position='left';changed();renderTab()">בצד שמאל, קטן</span></div>
-    ${pol.watermark.enabled && perm === false ? '<div class="muted" style="color:var(--amber)">צריך לאשר במכשיר פעם אחת את ההרשאה "הצגה מעל אפליקציות אחרות".</div>' : ''}
-  </div>`;
+  h += watermarkCard();
 
   h += `<div class="card"><h3>מצב הגנה</h3>
     <div style="color:${d.device_owner ? 'var(--green)' : 'var(--amber)'};font-weight:600">
@@ -593,12 +663,27 @@ function tabDashboard() {
   return h;
 }
 
+function watermarkCard() {
+  const pol = POL;
+  const perm = REP.overlayPermission;
+  return `<div class="card"><h3>סמל כשרות על המסך</h3>
+    ${toggleRow('הצג סמל קבוע על המסך',
+      !pol.watermark.enabled ? 'כבוי' : (perm === false ? '<span style="color:var(--amber)">ממתין להרשאה במכשיר</span>' : '<span style="color:var(--green)">מוצג</span>'),
+      pol.watermark.enabled, "tgl('watermark.enabled')")}
+    <div class="muted">סמל מגן שקוף למחצה עם הכיתוב "נסיעה כשרה". הוא לא חוסם לחיצות ולא מפריע לשימוש.</div>
+    <div class="fchips" style="align-items:center"><span>מיקום:</span>
+      <span class="fchip ${pol.watermark.position !== 'left' ? 'sel' : ''}" onclick="POL.watermark.position='center';changed();renderTab()">במרכז, גדול</span>
+      <span class="fchip ${pol.watermark.position === 'left' ? 'sel' : ''}" onclick="POL.watermark.position='left';changed();renderTab()">בצד שמאל, קטן</span></div>
+    ${pol.watermark.enabled && perm === false ? '<div class="muted" style="color:var(--amber)">צריך לאשר במכשיר פעם אחת את ההרשאה "הצגה מעל אפליקציות אחרות".</div>' : ''}
+  </div>`;
+}
+
 // ---------- אפליקציות ----------
 function appList() {
   const byPkg = {};
   // x = יש לאפליקציה אייקון במסך (משמש את המסנן "על המסך")
   CAT.forEach(a => { byPkg[a.p] = { p: a.p, l: a.l || a.p, s: !!a.s, x: !!a.x, i: a.i || null }; });
-  Object.keys(POL.apps).forEach(p => { if (!byPkg[p]) byPkg[p] = { p, l: p, s: false, x: false, i: null }; });
+  Object.keys(POL.apps).forEach(p => { if (!byPkg[p]) byPkg[p] = { p, l: POL.apps[p]?.label || p, s: false, x: false, i: null }; });
   return Object.values(byPkg).sort((a, b) => a.l.localeCompare(b.l, 'he'));
 }
 function appState(p) {
@@ -609,7 +694,7 @@ function filterApps(all, q) {
   return all.filter(a => {
     const st = appState(a.p);
     if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
-    if (APPF === 'MANAGED') return isManaged(st);
+    if (APPF === 'MANAGED') return PED ? !!POL.apps[a.p] : isManaged(st);
     if (APPF === 'SCREEN') return a.x;
     if (APPF === 'PENDING') return st.pending;
     return true;
@@ -623,9 +708,10 @@ function tabApps() {
   const list = filterApps(all, q);
   const chip = (k, label) => `<span class="fchip ${APPF === k ? 'sel' : ''}" onclick="APPF='${k}';renderTab()">${label}</span>`;
   let h = `<input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
-    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'במסך הבית')}${chip('PENDING', 'ממתינות לאישור')}</div>`;
+    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', PED ? 'בפרופיל' : 'מנוהלות')}${chip('SCREEN', 'במסך הבית')}${PED ? '' : chip('PENDING', 'ממתינות לאישור')}</div>`;
+  if (PED) h += '<div class="card muted">הרשימה כוללת את האפליקציות מכל המכשירים. הפרופיל קובע רק לאפליקציות שנכנסו אליו, והאחרות נשארות בכל מכשיר כמו שהן.</div>';
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">ניהול המכשיר לא מופעל, ולכן הסתרה, השעיה ומניעת הסרה לא יחולו.</div>';
-  if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
+  if (!all.length) h += '<div class="card muted">' + (PED ? 'האפליקציות יופיעו כאן אחרי שמכשיר אחד לפחות יתחבר לאתר.' : 'רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.') + '</div>';
   h += `<div class="muted" id="appCount">${list.length} אפליקציות. לוחצים על אפליקציה כדי לשנות אותה.</div><div id="appRows">${list.map(appRow).join('')}</div>`;
   return h;
 }
@@ -638,7 +724,7 @@ function renderAppRows() {
 }
 function mini(text, cls) { return `<span class="mini ${cls}">${text}</span>`; }
 function appRow(a) {
-  const st = appState(a.p), open = OPEN_APP === a.p, P = jsArg(a.p);
+  const st = appState(a.p), open = OPEN_APP === a.p, P = jsArg(a.p), out = PED && !POL.apps[a.p];
   let chips = '';
   if (st.pending) chips += mini('ממתינה לאישור', 'm-amber');
   chips += mini(st.net ? 'רשת: מותר' : 'רשת: חסום', st.net ? 'm-green' : 'm-red');
@@ -646,6 +732,7 @@ function appRow(a) {
   if (st.suspended) chips += mini('מושעית', 'm-amber');
   if (st.noUninstall) chips += mini('חסומה להסרה', 'm-cyan');
   if (st.browser) chips += mini('דפדפן פנימי חסום', 'm-purple');
+  if (out) chips = mini('לא בפרופיל', 'm-none');
   const icon = a.i ? `<img class="app-ic" src="data:image/png;base64,${esc(a.i)}" alt="">` : '<span class="app-ic ph"></span>';
   let h = `<div class="app-row" onclick="OPEN_APP=OPEN_APP==='${P}'?null:'${P}';renderAppRows()">
     <div class="app-top">${icon}<div><div class="app-l">${esc(a.l)}</div><div class="app-p">${esc(a.p)}</div></div></div>
@@ -655,6 +742,7 @@ function appRow(a) {
     h += `<div class="app-acts">${t('אינטרנט', 'net')}${t('חסימת דפדפן פנימי', 'browser')}
       ${t('הסתרה מהמסך', 'hidden')}${t('השעיה (לא נפתחת)', 'suspended')}${t('מניעת הסרה', 'noUninstall')}
       ${st.browser ? learnBox(a.p, st) : ''}
+      ${PED ? `<div onclick="event.stopPropagation()" style="margin-top:8px"><button class="ghost" onclick="pedApp('${P}')">${out ? 'הכנסה לפרופיל' : 'הוצאה מהפרופיל'}</button></div>` : ''}
       ${st.pending ? '<div class="muted" style="color:var(--amber)">אפליקציה חדשה. היא חסומה לאינטרנט עד שמדליקים לה "אינטרנט".</div>' : ''}</div>`;
   }
   return h + '</div>';
@@ -662,6 +750,10 @@ function appRow(a) {
 function learnBox(p, st) {
   const P = jsArg(p);
   const list = st.browserAllow || [];
+  if (PED) return `<div class="learn-box" onclick="event.stopPropagation()">
+    <div>${list.length ? `${list.length} כתובות מותרות יעברו עם הפרופיל.` : 'אין בפרופיל כתובות מותרות. כל מכשיר ישתמש בכתובות שנלמדו בו.'}</div>
+    <div class="muted">הלמידה נעשית בדף של מכשיר. במכשיר שעוד לא למד כתובות, הדפדפן הפנימי לא נחסם.</div>
+    <div>${list.map((d, i) => `<span class="tag"><b onclick="rmLearned('${P}',${i})">✕</b>${esc(d)}</span>`).join('')}</div></div>`;
   const learning = (st.learnUntil || 0) > Date.now();
   const requested = st.learnRequest && st.learnRequest > (st.learnUntil || 0) - 5 * 60000 && !learning;
   let status;
@@ -711,10 +803,10 @@ function tabFirewall() {
       ${f.filterMode && !f.blockWholeDevice
         ? `<div class="row"><div><div>ניתוק האינטרנט לכל האפליקציות</div><div class="muted">רק במצב "חסימה לפי אפליקציה". האפליקציה נשארת מחוברת לאתר הניהול.</div></div><span class="sw" style="opacity:.4;cursor:not-allowed"><span class="k"></span></span></div>`
         : toggleRow('ניתוק האינטרנט לכל האפליקציות', 'רק במצב "חסימה לפי אפליקציה". האפליקציה נשארת מחוברת לאתר הניהול.', f.blockWholeDevice, "tgl('firewall.blockWholeDevice')")}</div>
-    <div class="card"><h3>סיכום</h3>
+    ${PED ? '' : `<div class="card"><h3>סיכום</h3>
       <div class="row"><span>מורשות לאינטרנט</span><span style="color:var(--green)">${esc(allowed)}</span></div>
       <div class="row"><span>חסומות</span><span style="color:var(--red)">${esc(blocked)}</span></div>
-      <div class="muted">אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת תנתק את חומת האש.</div></div>`;
+      <div class="muted">אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת תנתק את חומת האש.</div></div>`}`;
 }
 
 // ---------- סינון ----------
@@ -797,7 +889,7 @@ function tabRestrictions() {
     h += `<div class="card"><h3>${group}</h3>${items.map(([key, title]) =>
       `<div class="row clickrow" onclick="tgl('restrictions.${key}')"><span>${title}</span>${sw(!!POL.restrictions[key], '')}</div>`).join('')}</div>`;
   });
-  h += frpCard();
+  h += PED ? '<div class="card muted">הגנת איפוס (FRP) וחשבון Google נקבעים בכל מכשיר בנפרד.</div>' : frpCard();
   return h;
 }
 
@@ -876,6 +968,7 @@ function tgl(pathStr) {
 }
 
 function changed() {
+  if (PED) { PED.touched = true; return pedDirty(); }
   const m = document.getElementById('saveMsg');
   if (m) m.textContent = 'שומר…';
   clearTimeout(SAVE_T);
@@ -948,7 +1041,7 @@ async function loadEvents(id) {
 
 function logout() {
   clearTimeout(SAVE_T); clearTimeout(WATCH_T); clearTimeout(LIST_T); clearTimeout(MSG_T);
-  TOKEN = null; CUR = null;
+  TOKEN = null; CUR = null; PED = null;
   localStorage.removeItem('kosherride_token'); localStorage.removeItem('kosherride_user');
   renderWho(); show('view-login');
 }
@@ -962,7 +1055,7 @@ function renderWho() {
 }
 
 // סגירת הלשונית לפני שהשמירה האחרונה נשלחה
-window.addEventListener('beforeunload', (e) => { if (SAVE_T || SAVING) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (SAVE_T || SAVING || PED?.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 // אתחול
 renderWho();

@@ -1,7 +1,7 @@
 import { asyncRouter } from '../asyncRouter.js';
 import { q } from '../db.js';
 import { requireAdmin } from '../auth.js';
-import { currentState, extract, merge, diff } from '../profile.js';
+import { currentState, clean, extract, merge, diff } from '../profile.js';
 
 export const profilesRouter = asyncRouter();
 
@@ -38,21 +38,41 @@ profilesRouter.get('/', requireAdmin, async (req, res) => {
   res.json({ profiles: r.rows });
 });
 
-/** שמירת מכשיר כפרופיל חדש. */
+/** כל האפליקציות שיש במכשירים של המנהל, לבחירה בבניית פרופיל. */
+profilesRouter.get('/catalog', requireAdmin, async (req, res) => {
+  const r = await q(
+    `SELECT DISTINCT ON (a->>'p') a->>'p' AS p, a->>'l' AS l, a->'s' AS s, a->'x' AS x, a->>'i' AS i
+     FROM devices d, jsonb_array_elements(CASE WHEN jsonb_typeof(d.apps)='array' THEN d.apps ELSE '[]'::jsonb END) a
+     WHERE d.admin_id=$1 AND a->>'p' IS NOT NULL AND a->>'p' <> 'com.kosherride.filter'
+     ORDER BY a->>'p', (a->>'i' IS NOT NULL) DESC, d.last_seen DESC NULLS LAST`, [req.admin.id]);
+  res.json({ apps: r.rows });
+});
+
+/** פרופיל אחד עם התוכן שלו, לעריכה. */
+profilesRouter.get('/:id', requireAdmin, async (req, res) => {
+  const p = await profile(req.admin.id, req.params.id);
+  if (!p) return res.status(404).json({ error: 'הפרופיל לא נמצא' });
+  res.json({ profile: { id: p.id, name: p.name, data: p.data } });
+});
+
+const isData = (x) => x && typeof x === 'object' && !Array.isArray(x);
+
+/** פרופיל חדש: נבנה באתר (data) או נשמר ממכשיר (deviceId). */
 profilesRouter.post('/', requireAdmin, async (req, res) => {
   const name = cleanName(req.body?.name);
   if (!name) return res.status(400).json({ error: 'נותנים שם לפרופיל' });
   const dup = await q('SELECT 1 FROM profiles WHERE admin_id=$1 AND lower(name)=lower($2)', [req.admin.id, name]);
   if (dup.rowCount) return res.status(409).json({ error: 'כבר יש פרופיל בשם הזה' });
-  const x = await dataFrom(req.admin.id, req.body?.deviceId);
+  const built = isData(req.body?.data);
+  const x = built ? { data: clean(req.body.data) } : await dataFrom(req.admin.id, req.body?.deviceId);
   if (x.error) return res.status(x.status).json({ error: x.error });
   const r = await q('INSERT INTO profiles (admin_id, name, data) VALUES ($1,$2,$3) RETURNING id', [req.admin.id, name, x.data]);
   // המכשיר שממנו נשמר כבר נמצא במצב של הפרופיל
-  await q(MARK, [r.rows[0].id, req.body.deviceId]);
+  if (!built) await q(MARK, [r.rows[0].id, req.body.deviceId]);
   res.json({ id: r.rows[0].id });
 });
 
-/** שינוי שם, או עדכון התוכן לפי מכשיר. מכשירים שכבר קיבלו את הפרופיל לא משתנים עד שמחילים שוב. */
+/** עריכה באתר (שם ותוכן), או עדכון התוכן לפי מכשיר. מכשירים שכבר קיבלו את הפרופיל לא משתנים עד שמחילים שוב. */
 profilesRouter.put('/:id', requireAdmin, async (req, res) => {
   const p = await profile(req.admin.id, req.params.id);
   if (!p) return res.status(404).json({ error: 'הפרופיל לא נמצא' });
@@ -66,7 +86,11 @@ profilesRouter.put('/:id', requireAdmin, async (req, res) => {
     if (!name) return res.status(400).json({ error: 'נותנים שם לפרופיל' });
     const dup = await q('SELECT 1 FROM profiles WHERE admin_id=$1 AND lower(name)=lower($2) AND id<>$3', [req.admin.id, name, p.id]);
     if (dup.rowCount) return res.status(409).json({ error: 'כבר יש פרופיל בשם הזה' });
-    await q('UPDATE profiles SET name=$2 WHERE id=$1', [p.id, name]);
+    // הזמן מתעדכן רק אם ההגדרות השתנו: שינוי שם לא אומר שמכשירים צריכים לקבל משהו
+    if (isData(req.body?.data)) await q(
+      'UPDATE profiles SET name=$2, data=$3, updated_at=CASE WHEN data=$3::jsonb THEN updated_at ELSE now() END WHERE id=$1',
+      [p.id, name, clean(req.body.data)]);
+    else await q('UPDATE profiles SET name=$2 WHERE id=$1', [p.id, name]);
   }
   res.json({ ok: true });
 });

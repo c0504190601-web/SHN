@@ -58,6 +58,17 @@ export function extract(state, catalog) {
   return data;
 }
 
+/** פרופיל שנבנה באתר: נשמרים רק השדות המוכרים, וכל אפליקציה שהמנהל הכניס, גם אם אין לה כלל מיוחד. */
+export function clean(input) {
+  const s = obj(input), data = common(s);
+  data.apps = {};
+  for (const [p, a] of Object.entries(obj(s.apps)).slice(0, 3000)) {
+    if (p === OWN || !/^[A-Za-z0-9_.]{1,200}$/.test(p) || !a || typeof a !== 'object') continue;
+    data.apps[p] = { ...appRule(a, data.firewall.defaultAllow), label: String(a.label || p).slice(0, 80) };
+  }
+  return data;
+}
+
 /** המדיניות החדשה של מכשיר אחרי החלת פרופיל. אפליקציות שהפרופיל לא מכיר נשארות כמו שהן. */
 export function merge(state, data, catalog) {
   const next = { ...state, ...common(data), apps: { ...obj(state.apps) } };
@@ -65,7 +76,10 @@ export function merge(state, data, catalog) {
   for (const [p, rule] of Object.entries(obj(data.apps))) {
     const { label, ...r } = rule;
     if (installed.has(p) || next.apps[p]) {
-      next.apps[p] = { ...obj(next.apps[p]), ...r, pending: false };
+      const had = obj(next.apps[p]);
+      next.apps[p] = { ...had, ...r, pending: false };
+      // כתובות שנלמדו במכשיר לא נמחקות בגלל פרופיל שאין בו כתובות: בלעדיהן חסימת הדפדפן הפנימי מפסיקה לפעול
+      if (!list(r.browserAllow).length && list(had.browserAllow).length) next.apps[p].browserAllow = had.browserAllow;
     } else {
       // לא מותקנת: שומרים רק חסימות. אישור אינטרנט מראש היה מבטל את "אפליקציה חדשה חסומה עד שמאשרים"
       const strict = {};
