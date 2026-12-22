@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>נסיעה כשרה · מדריך הפעלת ניהול המכשיר</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+  .lead{font-size:15px;color:var(--muted);margin:0 0 16px;line-height:1.6}
+  .card ul{margin:0;padding:0;list-style:none}
+  .card li{position:relative;padding:5px 18px 5px 0;font-size:15px;line-height:1.6}
+  .card li::before{content:"";position:absolute;right:2px;top:14px;width:6px;height:6px;background:var(--cyan);border-radius:1px}
+  .code{display:inline-block;direction:ltr;font-family:ui-monospace,monospace;font-weight:700;background:var(--bg);border:1px solid var(--elev);border-radius:6px;padding:1px 8px}
+  .stepno{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;background:var(--ink);color:var(--yellow);font-weight:800;margin-left:6px;font-size:15px}
+  .prob{padding:8px 0;border-bottom:1px solid #E8EBE5}
+  .prob:last-child{border-bottom:none}
+  .prob b{display:block;font-size:15px}
+  .prob span{color:var(--muted);font-size:14px;line-height:1.6}
+  nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+  nav.toc a{text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand-wrap"><svg class="logo-sm" viewBox="18 8 84 104" aria-hidden="true"><path d="M60 12 L98 25 V58 C98 83 81 100 60 108 C39 100 22 83 22 58 V25 Z" fill="#fff"/><path d="M50 98 L57 38 M70 98 L63 38" stroke="#00573F" stroke-width="6"/><path d="M60 94 V86 M60 78 V71 M60 64 V58 M60 52 V47" stroke="#FFC72C" stroke-width="6"/></svg><span class="brand">נסיעה כשרה</span></span>
+  <span class="who">מדריך הפעלה</span>
+</header>
+<div class="stripe" aria-hidden="true"></div>
+
+<main class="container">
+  <h1 style="margin:4px 0 6px;font-size:26px">מדריך הפעלת ניהול המכשיר</h1>
+  <p class="lead">כדי שהחסימות יעבדו ושאי אפשר יהיה להסיר את האפליקציה, מפעילים פעם אחת את ניהול המכשיר.
+    במכשירי מולטימדיה עושים את זה בטלפון עצמו, בלי מחשב ובלי רוט. המדריך הזה מופיע גם באפליקציה, במסך ההפעלה.</p>
+
+  <nav class="toc">
+    <a class="fchip" href="#before">לפני שמתחילים</a>
+    <a class="fchip" href="#s1">שלב 1</a>
+    <a class="fchip" href="#s2">שלב 2</a>
+    <a class="fchip" href="#s3">שלב 3</a>
+    <a class="fchip" href="#after">אחרי ההפעלה</a>
+    <a class="fchip" href="#problems">בעיות נפוצות</a>
+    <a class="fchip" href="#other">דרכים נוספות</a>
+  </nav>
+
+  <div class="card" id="before"><h3>לפני שמתחילים</h3><ul>
+    <li>האפליקציה "נסיעה כשרה" מותקנת בטלפון.</li>
+    <li>אין בטלפון חשבונות. בודקים בהגדרות ← חשבונות (או "משתמשים וחשבונות"). אם יש חשבון גוגל או כל חשבון אחר, מסירים אותו. אחרי ההפעלה אפשר להחזיר.</li>
+    <li>יש בטלפון משתמש אחד בלבד: בלי משתמש אורח, בלי "תיקייה מאובטחת" ובלי "אפליקציות כפולות".</li>
+    <li>אף אפליקציית ניהול אחרת לא מנהלת את הטלפון.</li>
+    <li>פותחים את האפליקציה. מסך ההפעלה מופיע לבד, לפני בחירת קוד המנהל.</li>
+  </ul></div>
+
+  <div class="card" id="s1"><h3><span class="stepno">1</span>פותחים את אפשרויות המפתחים</h3><ul>
+    <li>לוחצים "העתק קוד ופתח אפשרויות מפתחים". הקוד מועתק, ומסך אפשרויות המפתחים נפתח.</li>
+    <li>כשמופיע חלון שמבקש קוד: לחיצה ארוכה בתוך השדה, בוחרים "הדבק", ולוחצים אישור.</li>
+    <li>הקוד הוא <span class="code">7890</span> ואחריו השעה בשתי ספרות, לפי שעון 24 שעות. לדוגמה, בשעה 14:30 הקוד הוא <span class="code">789014</span>. עכשיו הקוד הוא <span class="code" id="nowCode">7890..</span> (לפי השעה במחשב הזה; בטלפון הקוד מוצג לפי השעה של הטלפון).</li>
+    <li>הקוד מתחלף בכל שעה עגולה. אם הוא לא מתקבל סמוך לשעה עגולה, חוזרים לאפליקציה ולוחצים שוב.</li>
+    <li>אם בטלפון אין בכלל "אפשרויות מפתחים": הגדרות ← אודות הטלפון ← לוחצים 7 פעמים ברצף על "מספר Build" עד שמופיעה הודעה. אחר כך חוזרים לאפליקציה.</li>
+    <li>אחרי שנכנסתם, חוזרים לאפליקציה בלחצן החזרה. השלבים עוברים לבד לשלב 2.</li>
+  </ul></div>
+
+  <div class="card" id="s2"><h3><span class="stepno">2</span>מדליקים ניפוי באגים</h3><ul>
+    <li>לוחצים "העתק קוד ופתח ניפוי באגים". הקוד <span class="code">john@tw-desktop</span> מועתק, ומסך אפשרויות המפתחים נפתח.</li>
+    <li>מחפשים במסך את "ניפוי באגים ב-USB" (באנגלית: USB debugging) ומדליקים את המתג.</li>
+    <li>כשמופיע חלון שמבקש קוד: לחיצה ארוכה, "הדבק", ואישור. אם מופיעה אחר כך הודעת אזהרה, לוחצים אישור.</li>
+    <li>אם אין לכם את הקוד בזמן שאתם במסך ההגדרות: מושכים למטה את ההתראות מראש המסך. בהתראה "קודי ההפעלה" יש כפתור "העתק קוד ניפוי באגים".</li>
+    <li>בשיאומי ורדמי יש גם מתג "ניפוי באגים ב-USB (הגדרות אבטחה)", ומדליקים גם אותו.</li>
+    <li>חוזרים לאפליקציה. היא מזהה לבד שניפוי הבאגים דלוק, עוברת לשלב 3 ומתחילה את ההפעלה.</li>
+  </ul></div>
+
+  <div class="card" id="s3"><h3><span class="stepno">3</span>מפעילים את הניהול</h3><ul>
+    <li>האפליקציה מדליקה חיבור ADB פנימי בטלפון ומפעילה דרכו את הניהול. זה לוקח כמה שניות.</li>
+    <li>בפעם הראשונה מופיע חלון "לאפשר ניפוי באגים?". מסמנים "אפשר תמיד" ולוחצים אישור. יש 45 שניות לאשר.</li>
+    <li>בסיום מופיע "הניהול הופעל", והאפליקציה עוברת להגדרת קוד מנהל.</li>
+    <li>אם ההפעלה לא הצליחה, מתחת לכפתור מופיע משפט שמסביר מה לתקן. אחרי התיקון לוחצים שוב "הפעל ניהול".</li>
+  </ul></div>
+
+  <div class="card" id="after"><h3>אחרי ההפעלה</h3><ul>
+    <li>בוחרים קוד מנהל. רק מי שיודע אותו יוכל לשנות הגדרות באפליקציה.</li>
+    <li>החיבור הפנימי שנפתח בשלב 3 נסגר לבד. את "ניפוי באגים ב-USB" אפשר לכבות, או לחסום מאתר הניהול (הגבלות ← "אפשרויות מפתח").</li>
+    <li>הטלפון מקבל מספר מכשיר ונרשם לאתר הניהול לבד, ברגע שיש אינטרנט.</li>
+    <li>אם הסרתם חשבון לפני ההפעלה, אפשר להחזיר אותו עכשיו.</li>
+  </ul></div>
+
+  <div class="card" id="problems"><h3>בעיות נפוצות</h3>
+    <div class="prob"><b>"יש בטלפון חשבון"</b><span>מסירים את כל החשבונות בהגדרות ← חשבונות, ולוחצים שוב "הפעל ניהול".</span></div>
+    <div class="prob"><b>"יש יותר ממשתמש אחד"</b><span>מסירים משתמש אורח, תיקייה מאובטחת ואפליקציות כפולות, ומנסים שוב.</span></div>
+    <div class="prob"><b>"כבר מנוהל על ידי אפליקציה אחרת"</b><span>מסירים את אפליקציית הניהול האחרת. אם הטלפון עבר הגדרה מנוהלת, נדרש איפוס להגדרות יצרן.</span></div>
+    <div class="prob"><b>"ניפוי הבאגים כבוי"</b><span>חוזרים לשלב 2 ומדליקים את המתג. אם הוא כבר דלוק, מכבים ומדליקים אותו שוב.</span></div>
+    <div class="prob"><b>"לא התקבל אישור לחלון"</b><span>החלון "לאפשר ניפוי באגים?" לא אושר בזמן. לוחצים שוב "הפעל ניהול" ומאשרים מיד. אם החלון לא נראה, מושכים את ההתראות למטה ובודקים.</span></div>
+    <div class="prob"><b>"הטלפון לא מאפשר להדליק את החיבור הפנימי"</b><span>בטלפון הזה צריך דרך אחרת: מהמחשב בכרום או ברוט (למטה).</span></div>
+    <div class="prob"><b>הקוד לא מתקבל</b><span>השעה התחלפה. חוזרים לאפליקציה ולוחצים שוב על הכפתור, והקוד מתעדכן לבד.</span></div>
+  </div>
+
+  <div class="card" id="other"><h3>דרכים נוספות</h3><ul>
+    <li><b>מהמחשב, בכרום:</b> מדליקים ניפוי באגים (שלבים 1–2), מחברים את הטלפון בכבל USB למחשב, ופותחים במחשב את <a href="/activate">דף ההפעלה מהמחשב</a>. אפשר גם מטלפון אנדרואיד אחר בכבל OTG.</li>
+    <li><b>ברוט:</b> בטלפון עם Magisk או KernelSU, במסך ההפעלה באפליקציה: "דרכים נוספות" ← "הפעל ברוט", ומאשרים את בקשת הרוט.</li>
+  </ul></div>
+</main>
+<script>
+  // הקוד של השעה הנוכחית (לפי שעון המחשב), כדי שיהיה לפניכם בזמן הקריאה
+  (function () {
+    var el = document.getElementById('nowCode');
+    function tick() { var h = new Date().getHours(); el.textContent = '7890' + (h < 10 ? '0' : '') + h; }
+    tick(); setInterval(tick, 30000);
+  })();
+</script>
+</body>
+</html>

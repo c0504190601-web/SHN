@@ -51,7 +51,7 @@ async function connect() {
       log("סגור אותה (או הרץ בשורת הפקודה: adb kill-server), נתק וחבר את הכבל, ונסה שוב.", "bad");
       return;
     }
-    log("מחובר. עכשיו הסתכל על מסך הטלפון: אם מופיע חלון \"לאפשר ניפוי באגים ב-USB?\" — סמן \"אפשר תמיד ממחשב זה\" ולחץ \"אישור\".", "warn");
+    log("מחובר. עכשיו מסתכלים על מסך הטלפון: אם מופיע חלון \"לאפשר ניפוי באגים ב-USB?\", מסמנים \"אפשר תמיד ממחשב זה\" ולוחצים \"אישור\".", "warn");
     const credentialStore = new AdbWebCredentialStore("נסיעה כשרה");
     const transport = await AdbDaemonTransport.authenticate({ serial: device.serial, connection, credentialStore });
     adb = new Adb(transport);
@@ -151,7 +151,7 @@ async function activate() {
       await sh(`am start -n ${PKG}/.MainActivity`).catch(() => {});
       done = true;
       log("הצליח! הטלפון מנוהל על ידי נסיעה כשרה. ✓", "ok big");
-      log("האפליקציה נפתחה בטלפון — הגדר שם קוד מנהל. אפשר לנתק את הכבל.", "ok");
+      log("האפליקציה נפתחה בטלפון. בוחרים בה קוד מנהל. אפשר לנתק את הכבל.", "ok");
       step(4);
     } else {
       explain(out);
@@ -170,7 +170,7 @@ function explain(out) {
   else if (o.includes("several users") || o.includes("multiple users") || o.includes("users on the device"))
     log("יש יותר ממשתמש אחד (תיקייה מאובטחת / פרופיל עבודה / Dual App). הסר אותם ונסה שוב.", "bad");
   else if (o.includes("already set") || o.includes("already has a device owner") || o.includes("already provisioned"))
-    log("הטלפון כבר מנוהל או שכבר עבר הגדרה שאוסרת זאת. אם מנוהל על ידי תוכנה אחרת — הסר אותה. אחרת נדרש איפוס להגדרות יצרן.", "bad");
+    log("הטלפון כבר מנוהל, או שכבר עבר הגדרה שאוסרת זאת. אם תוכנה אחרת מנהלת אותו, מסירים אותה. אחרת נדרש איפוס להגדרות יצרן.", "bad");
   else if (o.includes("unknown admin") || o.includes("bad admin") || o.includes("not found"))
     log("האפליקציה לא מותקנת, או שמותקנת גרסה ישנה מאוד. התקן את הגרסה העדכנית ונסה שוב.", "bad");
   else if (o.includes("manage_device_admins") || o.includes("securityexception"))
