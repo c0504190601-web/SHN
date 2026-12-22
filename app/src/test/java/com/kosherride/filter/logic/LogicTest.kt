@@ -136,6 +136,17 @@ class LogicTest {
         verify(dpm, never()).reboot(any()); verify(dpm).addUserRestriction(any(), any()); assertFalse(AppUpdater.needsRecovery(ctx))
     }
 
+    @Test fun browsingBlockedDuringInstall_andReleasedAfterBoot() {
+        ctx.getSharedPreferences("kosherride_prefs", 0).edit().putBoolean("fw_enabled", true).commit()
+        AppUpdater::class.java.getDeclaredMethod("liftInstallBlocks", Context::class.java).apply { isAccessible = true }.invoke(AppUpdater, ctx)
+        verify(dpm).setAlwaysOnVpnPackage(any(), anyString(), eq(true)); assertTrue(AppUpdater.busy(ctx))
+        upd().edit().putBoolean("reboot_after", true).putString("from_version", "3.59").commit()
+        assertTrue(AppUpdater.finishUpdate(ctx))
+        verify(dpm, never()).setAlwaysOnVpnPackage(any(), anyString(), eq(false))
+        setupProcessRestart(); AppUpdater.recoverIfStuck(ctx, true)
+        verify(dpm).setAlwaysOnVpnPackage(any(), anyString(), eq(false)); assertFalse(AppUpdater.busy(ctx))
+    }
+
     private fun setupProcessRestart() =
         AppUpdater::class.java.getDeclaredField("rebooting").apply { isAccessible = true }.set(AppUpdater, false)
 

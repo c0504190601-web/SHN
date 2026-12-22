@@ -193,7 +193,7 @@ object AppUpdater {
 
     /** התקנה באמצע, או שעוד לא הוחזר מה שהורד בשבילה: לא מסנכרנים ולא מדווחים מצב זמני. */
     fun busy(ctx: Context): Boolean = sp(ctx).let {
-        it.getBoolean("reboot_after", false) || it.contains("lifted") || it.getBoolean("play_suspended", false)
+        it.getBoolean("reboot_after", false) || it.contains("lifted") || it.getBoolean("lockdown", false) || it.getBoolean("play_suspended", false)
     }
 
     /** נשאר משהו להחזיר אחרי עדכון (כולל נעילת מסך). */
@@ -270,14 +270,12 @@ object AppUpdater {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
         // בזמן ההתקנה חומת האש נעצרת לכמה שניות. Lockdown חוסם בזמן הזה את כל הגלישה במקום שתהיה פתוחה.
-        // הוא מוסר לבד כשהאפליקציה עולה מחדש (fixLockdown ב-UpdateReceiver וב-MainActivity).
-        if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
-            val admin0 = com.kosherride.filter.admin.AdminReceiver.component(ctx)
-            if (dpm.getAlwaysOnVpnPackage(admin0) == ctx.packageName) {
-                dpm.setAlwaysOnVpnPackage(admin0, ctx.packageName, true)
-                EventLog.info(ctx, "Update", "חסימת גלישה מלאה בזמן ההתקנה")
-            }
-        }
+        // נרשם בדגל ולא נבדק מול המערכת, כי באנדרואיד 8–9 אי אפשר לשאול אותה אם Lockdown פעיל. מוסר ב-restoreInstallBlocks.
+        if (Prefs(ctx).firewallEnabled) runCatching {
+            sp(ctx).edit().putBoolean("lockdown", true).commit()
+            dpm.setAlwaysOnVpnPackage(adminOf(ctx), ctx.packageName, true)
+            EventLog.info(ctx, "Update", "חסימת גלישה מלאה בזמן ההתקנה")
+        }.onFailure { EventLog.warn(ctx, "Update", "חסימת הגלישה נכשלה: ${it.message}") }
         val um = ctx.getSystemService(Context.USER_SERVICE) as android.os.UserManager
         val admin = com.kosherride.filter.admin.AdminReceiver.component(ctx)
         // חנות Play מושעית בזמן ההתקנה, כדי שלא תתקין או תעדכן שום דבר אחר בשניות האלה
@@ -297,6 +295,10 @@ object AppUpdater {
 
     /** מחזיר הגבלות התקנה שהורדו לצורך העדכון. בטוח לקרוא כמה פעמים. */
     fun restoreInstallBlocks(ctx: Context) {
+        if (sp(ctx).getBoolean("lockdown", false)) {
+            runCatching { dpmOf(ctx).setAlwaysOnVpnPackage(adminOf(ctx), ctx.packageName, false) }
+            sp(ctx).edit().remove("lockdown").apply()
+        }
         runCatching { com.kosherride.filter.firewall.FirewallController(ctx).fixLockdown() }
         if (sp(ctx).getBoolean("play_suspended", false)) {
             runCatching { dpmOf(ctx).setPackagesSuspended(adminOf(ctx), arrayOf(PLAY), false) }
