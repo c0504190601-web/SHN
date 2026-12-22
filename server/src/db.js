@@ -15,4 +15,7 @@ export const pool = new pg.Pool({
   ssl: needSsl ? { rejectUnauthorized: false } : false,
 });
 
+// חיבור פנוי שהספק סגר (Neon סוגר חיבורים שקטים) פולט 'error'. בלי מאזין זה מפיל את כל השרת.
+pool.on('error', (e) => console.error('חיבור למסד הנתונים נסגר:', e.message));
+
 export const q = (text, params) => pool.query(text, params);

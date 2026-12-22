@@ -84,7 +84,19 @@ object FrpManager {
         return idCache(ctx)[email]
     }
 
+    /** מחיל ושומר אם זה באמת הצליח, כדי שלא יוצג "פעיל" כשהמערכת לא קיבלה את ההגנה. */
     fun apply(ctx: Context): Status {
+        val r = applyNow(ctx)
+        sp(ctx).edit().putBoolean("frp_applied", r.ok && enabled(ctx)).putString("frp_error", if (r.ok) null else r.message).apply()
+        return r
+    }
+
+    /** ההגנה דלוקה אבל עוד לא הוחלה בפועל: מנסה שוב (נקרא בכל סנכרון). רץ ברקע. */
+    fun retryIfNeeded(ctx: Context) {
+        if (enabled(ctx) && accounts(ctx).isNotEmpty() && !sp(ctx).getBoolean("frp_applied", false)) apply(ctx)
+    }
+
+    private fun applyNow(ctx: Context): Status {
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val admin = AdminReceiver.component(ctx)
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return Status(false, "דורש Device Owner")
@@ -146,6 +158,7 @@ object FrpManager {
         !hasGms(ctx) -> "לא נתמך במכשיר (אין שירותי Google)"
         !enabled(ctx) -> "כבוי"
         accounts(ctx).isEmpty() -> "לא נבחר חשבון"
+        !sp(ctx).getBoolean("frp_applied", false) -> "לא פעיל עדיין. " + (sp(ctx).getString("frp_error", null) ?: "יוחל בסנכרון הבא.")
         else -> "פעיל (${accounts(ctx).joinToString(", ")})"
     }
 

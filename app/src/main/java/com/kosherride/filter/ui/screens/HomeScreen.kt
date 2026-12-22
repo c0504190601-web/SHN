@@ -180,7 +180,6 @@ private fun DashboardTab(wide: Boolean = false) {
     var refresh by remember { mutableStateOf(0) }
     val isDO = remember(refresh) { owner.isDeviceOwner() }
     val info = remember(refresh) { diag.deviceInfo() }
-    var activationMsg by remember { mutableStateOf<String?>(null) }
 
     // ניהול לא מופעל: אשף ההפעלה הוא הדבר הראשון בלוח הבקרה, על כל הרוחב
     val activation: @Composable () -> Unit = {
@@ -435,8 +434,6 @@ private fun WatermarkCard() {
     }
 }
 
-/** מספר המכשיר מהשרת; מתעדכן לבד כשהרישום מסתיים. */
-
 @Composable
 private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
     val ctx = LocalContext.current
@@ -525,7 +522,7 @@ private fun FirewallTab() {
     val ctx = LocalContext.current
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
-    val running = remember(refresh) { fw.isRunning() }
+    val running = com.kosherride.filter.ui.rememberFirewallRunning()
     val blockAll = remember(refresh) { fw.blockWholeDevice() }
     val counts = remember(refresh) { fw.counts() }
 
@@ -692,7 +689,8 @@ private fun AdBlockCard() {
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val on = remember(refresh) { ads.enabled }
-    val ready = remember(refresh) { fw.isRunning() && fw.filterMode() }
+    val running = com.kosherride.filter.ui.rememberFirewallRunning()
+    val ready = running && remember(refresh) { fw.filterMode() }
 
     KCard("חסימת פרסומות") {
         Row(
@@ -735,7 +733,8 @@ private fun MapsFilterCard() {
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val on = remember(refresh) { maps.enabled }
-    val ready = remember(refresh) { fw.isRunning() && fw.filterMode() }
+    val running = com.kosherride.filter.ui.rememberFirewallRunning()
+    val ready = running && remember(refresh) { fw.filterMode() }
     val installed = remember {
         com.kosherride.filter.filter.MapsFilter.PACKAGES.any {
             runCatching { ctx.packageManager.getApplicationInfo(it, 0) }.isSuccess
@@ -798,13 +797,14 @@ private fun FilterModeFix(onChanged: () -> Unit = {}) {
     val ctx = LocalContext.current
     val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     var tick by remember { mutableStateOf(0) }
-    val ready = remember(tick) { fw.isRunning() && fw.filterMode() }
+    val running = com.kosherride.filter.ui.rememberFirewallRunning()
+    val ready = running && remember(tick) { fw.filterMode() }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) fw.enable(); tick++; onChanged() }
     if (ready) return
     Text(
-        if (!fw.isRunning()) "חומת האש כבויה, ולכן הסינון לא פועל." else "חומת האש במצב \"חסימה לפי אפליקציה\", ולכן הסינון לא פועל.",
+        if (!running) "חומת האש כבויה, ולכן הסינון לא פועל." else "חומת האש במצב \"חסימה לפי אפליקציה\", ולכן הסינון לא פועל.",
         color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
     )
     RoadOutlinedButton(

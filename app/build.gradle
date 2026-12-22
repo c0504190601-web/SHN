@@ -62,6 +62,8 @@ android {
 
     buildTypes {
         debug {
+            // ה-APK שמותקן במכשירים: בלי debuggable. אחרת מי שמחבר מחשב יכול לשנות את קובצי האפליקציה (כולל קוד המנהל)
+            debuggable false
             signingConfig signingConfigs.persistent
         }
         release {
@@ -90,5 +92,4 @@ dependencies {
     // GoogleAuthUtil.getAccountId — המרת כתובת Gmail למזהה חשבון עבור הגנת איפוס (FRP).
     // בלי הספרייה הזו Class.forName ב-FrpManager תמיד נכשל, ולכן FRP אף פעם לא הופעל בפועל.
     implementation 'com.google.android.gms:play-services-auth-base:18.0.4'
-    debugImplementation 'androidx.compose.ui:ui-tooling'
 }

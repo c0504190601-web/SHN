@@ -19,12 +19,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,8 +40,6 @@ import com.kosherride.filter.ui.theme.RoadLine
 import com.kosherride.filter.ui.theme.TextMuted
 import com.kosherride.filter.ui.theme.TextPrimary
 import com.kosherride.filter.update.AppUpdater
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * עדכון האפליקציה. כל זמן העדכון האפליקציה נעולה על המסך ושורת המצב חסומה, כך שאי אפשר לצאת.
@@ -55,44 +50,14 @@ import kotlinx.coroutines.launch
 fun UpdateScreen(onCancel: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as? android.app.Activity
-    val scope = rememberCoroutineScope()
-
-    // 0 = מוריד, 1 = מוכן, 2 = מתקין ומפעיל מחדש, 3 = נכשל
-    var stage by remember { mutableIntStateOf(0) }
-    var percent by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val ui by AppUpdater.ui.collectAsState()
     val version = remember { AppUpdater.available(ctx) ?: "" }
 
     BackHandler { /* אי אפשר לצאת באמצע העדכון */ }
 
-    fun startDownload() {
-        stage = 0; percent = 0; error = null
-        scope.launch(Dispatchers.IO) {
-            val ok = AppUpdater.download(ctx) { p ->
-                scope.launch {
-                    when (p) {
-                        is AppUpdater.Progress.Downloading -> percent = p.percent
-                        is AppUpdater.Progress.Failed -> { error = p.message; stage = 3 }
-                        else -> {}
-                    }
-                }
-            }
-            if (ok) scope.launch { stage = 1 }
-        }
-    }
-
-    fun install() {
-        stage = 2; error = null
-        scope.launch(Dispatchers.IO) {
-            AppUpdater.installAndReboot(ctx) { p ->
-                if (p is AppUpdater.Progress.Failed) scope.launch { error = p.message; stage = 3 }
-            }
-        }
-    }
-
     LaunchedEffect(Unit) {
         activity?.let { AppUpdater.lockScreen(it) }
-        startDownload()
+        AppUpdater.start(ctx)
     }
 
     Column(Modifier.fillMaxSize().background(RoadBg)) {
@@ -114,8 +79,9 @@ fun UpdateScreen(onCancel: () -> Unit) {
                 )
                 Spacer(Modifier.height(20.dp))
 
-                when (stage) {
-                    0 -> {
+                when (val st = ui) {
+                    AppUpdater.Ui.Idle, is AppUpdater.Ui.Downloading -> {
+                        val percent = (st as? AppUpdater.Ui.Downloading)?.percent ?: 0
                         Text("מוריד את העדכון… $percent%", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator(
@@ -124,30 +90,30 @@ fun UpdateScreen(onCancel: () -> Unit) {
                             color = RoadGreen, trackColor = RoadLine
                         )
                     }
-                    1 -> {
+                    AppUpdater.Ui.Ready -> {
                         Text("העדכון מוכן.", color = RoadGreen, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(
                             "לחיצה על \"הפעלה מחדש\" מתקינה את העדכון ומפעילה מחדש את המולטימדיה.",
                             color = TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center,
                             modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
                         )
-                        RoadButton(onClick = { install() }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                        RoadButton(onClick = { AppUpdater.install(ctx) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                             Text("הפעלה מחדש", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    2 -> {
+                    AppUpdater.Ui.Installing -> {
                         Text("מתקין ומפעיל מחדש…", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Text("המסך ייכבה לכמה שניות.", color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                         Spacer(Modifier.height(10.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(10.dp), color = RoadGreen, trackColor = RoadLine)
                     }
-                    else -> {
-                        Text(error ?: "העדכון נכשל.", color = NeonRed, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    is AppUpdater.Ui.Failed -> {
+                        Text(st.message, color = NeonRed, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            RoadButton(onClick = { startDownload() }) { Text("ניסיון חוזר", fontWeight = FontWeight.Bold) }
+                            RoadButton(onClick = { AppUpdater.start(ctx) }) { Text("ניסיון חוזר", fontWeight = FontWeight.Bold) }
                             RoadOutlinedButton(onClick = {
-                                AppUpdater.unlockScreen(ctx, activity)
+                                AppUpdater.cancel(activity, ctx)
                                 onCancel()
                             }) { Text("ביטול") }
                         }

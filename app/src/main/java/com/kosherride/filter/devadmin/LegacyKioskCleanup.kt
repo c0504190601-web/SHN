@@ -39,7 +39,9 @@ object LegacyKioskCleanup {
         val menu = app.getSharedPreferences("kosherride_menu", Context.MODE_PRIVATE)
         val wasNoShade = menu.getBoolean("opt_noShade", true)
         val rm = RestrictionsManager(app)
-        rm.byId("statusbar")?.let { def ->
+        // התקנה חדשה (שלא עודכנה מגרסה עם קיוסק): אין מה לשמר, ואסור לחסום את שורת המצב בלי שהמנהל ביקש
+        val fresh = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+        if (!fresh) rm.byId("statusbar")?.let { def ->
             val want = wasNoShade || rm.isApplied(def)
             step("שורת מצב") { rm.apply(def, want) }
         }

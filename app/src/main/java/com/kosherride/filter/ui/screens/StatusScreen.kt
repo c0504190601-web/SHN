@@ -84,7 +84,10 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}, onUpdate: () -> U
         syncing = true; syncMsg = null
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { com.kosherride.filter.sync.SyncClient(ctx).sync() }.getOrDefault(false)
+                runCatching {
+                    // אותה נעילה של הסנכרון ברקע, כדי ששני סנכרונים לא ירוצו יחד
+                    synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) { com.kosherride.filter.sync.SyncClient(ctx).sync() }
+                }.getOrDefault(false)
             }
             update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx, force = true) }.getOrNull() }
             syncing = false

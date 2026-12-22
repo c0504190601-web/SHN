@@ -65,9 +65,9 @@ jobs:
           if-no-files-found: error
 
       # קובץ APK ישיר (לא ZIP) בעמוד Releases, מתעדכן בכל בנייה.
-      # ענפי בדיקה (claude/*) רק נבנים — הם לא מחליפים את ה-APK שמותקן במכשירים.
+      # רק ענף הפרסום מחליף את ה-APK שהמכשירים מורידים. ענף האתר רק נבנה: כששניהם פרסמו, הם מחקו זה לזה את הקובץ.
       - name: Publish APK as release
-        if: ${{ !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ github.ref_name == 'kdroid/kiosk-phone-menu' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -130,7 +130,13 @@ object PolicyMapper {
                     mgr.setInAppBrowserBlocked(pkg, o.optBoolean("browser"))
                 // דפדפן פנימי: רשימת הכתובות שנלמדו + בקשת למידה מהאתר
                 val ds = DomainStore(ctx)
-                o.optJSONArray("browserAllow")?.let { arr -> ds.setAppAllowedAll(pkg, toList(arr)) }
+                // מחילים רק אם המנהל שינה את הרשימה באתר: דף שנפתח לפני הלמידה שולח רשימה ישנה, והיא הייתה מוחקת את מה שנלמד
+                o.optJSONArray("browserAllow")?.let { arr ->
+                    val incoming = toList(arr).toSet()
+                    if (ds.lastServerAllow(pkg) != incoming) {
+                        ds.setAppAllowedAll(pkg, incoming); ds.setLastServerAllow(pkg, incoming)
+                    }
+                }
                 val req = o.optLong("learnRequest", 0L)
                 if (req > ds.lastLearnRequest(pkg)) { ds.setLastLearnRequest(pkg, req); ds.startLearning(pkg) }
                 if (o.has("hidden") && o.optBoolean("hidden") != mgr.isHidden(pkg)) mgr.setHidden(pkg, o.optBoolean("hidden"))

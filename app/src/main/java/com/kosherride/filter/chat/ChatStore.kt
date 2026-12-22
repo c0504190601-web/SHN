@@ -30,6 +30,12 @@ object ChatStore {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("kosherride_chat", Context.MODE_PRIVATE)
     private val lock = Any()
 
+    /** מסך ההודעות גלוי עכשיו: תשובה חדשה נחשבת כנראתה, ואין צורך בהתראה. */
+    @Volatile var visible = false
+
+    /** מספר מכשיר חדש: השיחה הישנה לא קיימת בשרת. */
+    fun reset(ctx: Context) = synchronized(lock) { sp(ctx).edit().clear().apply() }
+
     fun all(ctx: Context): List<Msg> = synchronized(lock) {
         val arr = runCatching { JSONArray(sp(ctx).getString("msgs", "[]")) }.getOrDefault(JSONArray())
         (0 until arr.length()).mapNotNull { i ->
@@ -61,23 +67,29 @@ object ChatStore {
 
     /**
      * מושך הודעות חדשות מהשרת. תשובה חדשה מהמנהל מעלה את המונה ומציגה התראה
-     * (אלא אם מסך ההודעות פתוח עכשיו). חייב לרוץ ברקע. מחזיר false אם אין חיבור.
+     * (אלא אם מסך ההודעות גלוי עכשיו). חייב לרוץ ברקע. מחזיר false אם אין חיבור.
      */
-    fun pull(ctx: Context, chatOpen: Boolean = false): Boolean {
+    fun pull(ctx: Context): Boolean = synchronized(pullLock) {
         val prefs = Prefs(ctx)
         val base = prefs.serverUrl ?: return false
         val token = prefs.deviceToken ?: return false
-        val since = all(ctx).maxOfOrNull { it.id } ?: 0L
+        // הסמן מתקדם רק לפי מה שנמשך מהשרת. אסור לקחת את המזהה הגבוה ביותר במכשיר: הודעה שנשלחה מכאן
+        // אחרי תשובה שעוד לא נמשכה הייתה מקפיצה אותו מעליה, והתשובה הייתה נעלמת
+        val since = sp(ctx).getLong("cursor", 0L)
         val resp = request("GET", "$base/api/device/messages?since=$since", null, token) ?: return false
         val arr = resp.optJSONArray("messages") ?: JSONArray()
-        val fresh = merge(ctx, (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parse) })
+        val got = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parse) }
+        val fresh = merge(ctx, got)
+        got.maxOfOrNull { it.id }?.let { sp(ctx).edit().putLong("cursor", maxOf(it, since)).apply() }
         val replies = fresh.count { it.fromAdmin }
-        if (replies > 0 && !chatOpen) {
+        if (replies > 0 && !visible) {
             sp(ctx).edit().putInt("unseen", unseen(ctx) + replies).apply()
             notify(ctx, fresh.last { it.fromAdmin }.body)
         }
         return true
     }
+
+    private val pullLock = Any()
 
     data class SendResult(val ok: Boolean, val error: String? = null)
 
