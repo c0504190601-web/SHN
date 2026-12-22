@@ -179,7 +179,7 @@ class FirewallController(ctx: Context) {
     }
 
     private fun startService(action: String) {
-        val i = Intent(ctx, FirewallVpnService::class.java).setAction(action)
+        val i = Intent(ctx, FirewallVpnService::class.java).apply { this.action = action }
         // מרקע (סנכרון) אנדרואיד עלול לסרב להפעלת שירות. בלי הטיפול הזה החריגה מפילה את כל הסנכרון,
         // והמדיניות מהאתר לא מוחלת לעולם. ב-Device Owner ה-Always-on מפעיל את ה-VPN לבד.
         runCatching { ctx.startService(i) }
