@@ -113,7 +113,7 @@ function renderDeviceList() {
 // ===================== דף מכשיר — זהה לאפליקציה =====================
 const TABS = ['לוח בקרה', 'אפליקציות', 'חומת אש', 'סינון', 'אבחון', 'הגבלות', 'יומן'];
 let TAB = 0, POL = null, REP = {}, CAT = [], EVENTS = [];
-let APPQ = '', APPF = 'ALL', APPSYS = false, OPEN_APP = null, SAVE_T = null;
+let APPQ = '', APPF = 'ALL', OPEN_APP = null, SAVE_T = null;
 
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = (o) => JSON.parse(JSON.stringify(o || {}));
@@ -258,11 +258,10 @@ function appList() {
 function appState(p) {
   return Object.assign({ net: !!POL.firewall.defaultAllow, browser: false, hidden: false, suspended: false, noUninstall: false, pending: false }, POL.apps[p] || {});
 }
-/** מסנן אחד לרשימה ולחיפוש (היה כתוב פעמיים). "מנוהלות" כוללת גם אפליקציות מערכת. */
+/** מסנן אחד לרשימה ולחיפוש. כל המסננים כוללים גם אפליקציות מערכת ("הכל" = באמת הכול), כמו באפליקציה. */
 function filterApps(all, q) {
   return all.filter(a => {
     const st = appState(a.p);
-    if (!APPSYS && a.s && APPF !== 'SCREEN' && APPF !== 'PENDING' && APPF !== 'MANAGED') return false;
     if (q && !a.l.toLowerCase().includes(q) && !a.p.toLowerCase().includes(q)) return false;
     if (APPF === 'MANAGED') return isManaged(st);
     if (APPF === 'SCREEN') return a.x;
@@ -278,8 +277,7 @@ function tabApps() {
   const list = filterApps(all, q);
   const chip = (k, label) => `<span class="fchip ${APPF === k ? 'sel' : ''}" onclick="APPF='${k}';renderTab()">${label}</span>`;
   let h = `<input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
-    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'על המסך')}${chip('PENDING', 'ממתינות לאישור')}
-      <span class="fchip ${APPSYS ? 'sel' : ''}" onclick="APPSYS=!APPSYS;renderTab()">כולל אפליקציות מערכת</span></div>`;
+    <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'במסך הבית')}${chip('PENDING', 'ממתינות לאישור')}</div>`;
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">ניהול המכשיר לא מופעל, ולכן הסתרה, השעיה ומניעת הסרה לא יחולו.</div>';
   if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
   h += `<div class="muted" id="appCount">${list.length} אפליקציות. לוחצים על אפליקציה כדי לשנות אותה.</div><div id="appRows">${list.map(appRow).join('')}</div>`;

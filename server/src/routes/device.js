@@ -43,7 +43,7 @@ deviceRouter.post('/status', requireDevice, async (req, res) => {
 
 /** רשימת האפליקציות במכשיר (שמות ואייקונים) — נשלחת כשהרשימה משתנה. */
 deviceRouter.post('/apps', requireDevice, async (req, res) => {
-  const apps = Array.isArray(req.body?.apps) ? req.body.apps.slice(0, 500) : [];
+  const apps = Array.isArray(req.body?.apps) ? req.body.apps.slice(0, 1500) : [];
   await q('UPDATE devices SET apps=$2, last_seen=now() WHERE id=$1', [req.device.id, JSON.stringify(apps)]);
   res.json({ ok: true, count: apps.length });
 });

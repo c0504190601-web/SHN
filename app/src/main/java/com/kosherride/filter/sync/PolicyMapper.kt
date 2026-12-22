@@ -226,11 +226,11 @@ object PolicyMapper {
     /** רשימת האפליקציות עם שמות ואייקונים — נשלחת רק כשהרשימה משתנה. */
     fun appCatalog(ctx: Context): JSONArray {
         val out = JSONArray()
-        // קודם אפליקציות שמשתמש רואה (מותקנות/עם אייקון), אחר כך שאר רכיבי המערכת — כך החיתוך ל-400
-        // לא מעלים אפליקציות אמיתיות מהאתר במכשירים עם הרבה רכיבי מערכת
+        // קודם אפליקציות שמשתמש רואה (מותקנות/עם אייקון), אחר כך שאר רכיבי המערכת. החיתוך גבוה (1500)
+        // כדי ש"הכל" באתר יציג באמת את כל החבילות; אייקונים נשלחים רק לאפליקציות שבמסך הבית
         com.kosherride.filter.apps.AppRepository(ctx).installedApps()
             .sortedBy { if (!it.isSystem || it.launchable) 0 else 1 }
-            .take(400).forEach { a ->
+            .take(1500).forEach { a ->
             val o = JSONObject().put("p", a.packageName).put("l", a.label).put("s", a.isSystem).put("x", a.launchable)
             // אייקונים רק לאפליקציות שאפשר לפתוח (חוסך נפח)
             if (a.launchable) com.kosherride.filter.apps.IconLoader.pngBase64(ctx, a.packageName)?.let { o.put("i", it) }
