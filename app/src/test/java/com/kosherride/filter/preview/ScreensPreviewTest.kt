@@ -129,5 +129,18 @@ class ScreensPreviewTest {
 
     @Test fun i_plate() = paparazzi.snapshot { Frame { Column(Modifier.background(RoadBg).padding(16.dp)) { com.kosherride.filter.ui.LicensePlate("103", fontSize = 48.sp) } } }
 
-    @Test fun j_pin_entry() = paparazzi.snapshot { Frame { PinEntryScreen(PinManager(LocalContext.current)) {} } }
+    @Test fun j_pin_entry() = paparazzi.snapshot {
+        Frame {
+            val ctx = LocalContext.current
+            com.kosherride.filter.security.Prefs(ctx).apply { deviceId = "103"; deviceToken = "preview" }
+            PinEntryScreen(PinManager(ctx)) {}
+        }
+    }
+
+    @Test fun k_home_with_number() = paparazzi.snapshot {
+        Frame {
+            com.kosherride.filter.security.Prefs(LocalContext.current).apply { deviceId = "103"; deviceToken = "preview" }
+            com.kosherride.filter.ui.screens.HomeScreen(5)
+        }
+    }
 }
