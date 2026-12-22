@@ -13,8 +13,8 @@ import com.kosherride.filter.root.RootUtil
 class DeviceOwnerManager(private val ctx: Context) {
 
     // as? — אם השירות לא זמין (למשל בתצוגה מקדימה של המסכים) מתנהגים כמו "לא מנוהל" במקום לקרוס
-    private val dpm =
-        ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+    private val dpm: DevicePolicyManager? =
+        runCatching { ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager }.getOrNull()
 
     fun isDeviceOwner(): Boolean = dpm?.isDeviceOwnerApp(ctx.packageName) == true
 

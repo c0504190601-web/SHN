@@ -33,6 +33,7 @@ app.use('/api/device', deviceRouter);
 app.get('/favicon.ico', (_req, res) => res.redirect(301, '/favicon.svg'));
 // הפעלת ניהול המכשיר בלחיצה (WebUSB) — כתובת קצרה לכתוב בכרום
 app.get(['/activate', '/a'], (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'activate.html')));
+app.get(['/guide', '/g'], (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'guide.html')));
 app.use('/', express.static(path.join(__dirname, '..', 'public')));
 
 app.use((err, _req, res, _next) => {

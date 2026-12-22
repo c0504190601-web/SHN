@@ -3,9 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>נסיעה כשרה — ניהול מרחוק</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<title>נסיעה כשרה · ניהול מרחוק</title>
 <link rel="stylesheet" href="style.css">
 <!-- האייקון מוטמע בדף עצמו: נטפרי מחליף תמונות שנטענות מהרשת, אבל לא תמונה שמוטמעת בדף -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%2218%208%2084%20104%22%3E%3Cpath%20d%3D%22M60%2012%20L98%2025%20V58%20C98%2083%2081%20100%2060%20108%20C39%20100%2022%2083%2022%2058%20V25%20Z%22%20fill%3D%22%2300573F%22/%3E%3Cpath%20d%3D%22M50%2098%20L57%2038%20M70%2098%20L63%2038%22%20stroke%3D%22%23fff%22%20stroke-width%3D%226%22/%3E%3Cpath%20d%3D%22M60%2094%20V86%20M60%2078%20V71%20M60%2064%20V58%20M60%2052%20V47%20M60%2043%20V40%22%20stroke%3D%22%23FFC72C%22%20stroke-width%3D%226%22/%3E%3C/svg%3E">
@@ -27,14 +25,17 @@
     <div class="err" id="loginErr"></div>
     <button onclick="doLogin()">כניסה</button>
   </div>
-  <p style="text-align:center;font-size:15px"><a href="/activate">הפעלת ניהול בטלפון חדש — בחיבור USB ↖</a></p>
+  <p style="text-align:center;font-size:15px;line-height:1.9">
+    <a href="/guide">מדריך הפעלת ניהול בטלפון חדש</a><br>
+    <a href="/activate">הפעלה מהמחשב בכבל USB</a>
+  </p>
 </div>
 
 <!-- רשימת מכשירים -->
 <div class="container hidden" id="view-devices">
   <div class="card">
     <h3>כניסה למכשיר לפי מספר או שם</h3>
-    <div class="muted">המספר מופיע באפליקציה במכשיר, בראש המסך. אפשר גם להקליד את השם שנתת למכשיר.</div>
+    <div class="muted">המספר מופיע באפליקציה, בראש המסך. אפשר גם להקליד את השם שנתתם למכשיר.</div>
     <div class="grid2">
       <input type="text" id="devNum" placeholder="מספר או שם, למשל 100 או כהן"
              onkeydown="if(event.key==='Enter')openByNumber()">

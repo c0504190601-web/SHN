@@ -496,11 +496,15 @@ private fun CodeLine(label: String, code: String, isCopied: Boolean, onCopy: () 
                 .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // הקוד נכתב משמאל לימין, אבל מוצמד לצד ימין של התיבה (כמו שאר הטקסט במסך)
             Text(
                 code, color = RoadInk, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
-                style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
-                modifier = Modifier.weight(1f)
+                style = androidx.compose.ui.text.TextStyle(
+                    textDirection = TextDirection.Ltr,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Right
+                ),
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
             )
             RoadOutlinedButton(onClick = onCopy) {
                 Text(if (isCopied) "הועתק" else "העתק", fontSize = 14.sp, fontWeight = FontWeight.Bold)
