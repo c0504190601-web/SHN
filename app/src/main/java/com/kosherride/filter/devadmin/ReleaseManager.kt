@@ -36,7 +36,7 @@ object ReleaseManager {
 
         // 3. כל ההגבלות
         val rm = com.kosherride.filter.restrictions.RestrictionsManager(ctx)
-        com.kosherride.filter.restrictions.RestrictionsManager.all().forEach { def ->
+        (com.kosherride.filter.restrictions.RestrictionsManager.all() + com.kosherride.filter.restrictions.RestrictionsManager.removed()).forEach { def ->
             step(def.title) { rm.apply(def, false) }
         }
         step("נעילת VPN") { dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_CONFIG_VPN) }

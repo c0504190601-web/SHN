@@ -60,12 +60,19 @@ import kotlinx.coroutines.withContext
  * ו"כניסה כמנהל" שמבקשת את הקוד. "רענון" מושך מיד שינויים שנעשו באתר.
  */
 @Composable
-fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
+fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}, onUpdate: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val num = rememberDeviceNumber()
     var syncing by remember { mutableStateOf(false) }
     var syncMsg by remember { mutableStateOf<String?>(null) }
+    // עדכון לאפליקציה: הבדיקה רצה ברקע; הפס מופיע רק כשיש גרסה חדשה
+    val upd = com.kosherride.filter.update.AppUpdater
+    var update by remember { mutableStateOf(upd.available(ctx)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx) }.getOrNull() }
+    }
+
     // תשובות מהמנהל שעוד לא נקראו (מתעדכן לבד)
     var unseen by remember { mutableStateOf(com.kosherride.filter.chat.ChatStore.unseen(ctx)) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -79,6 +86,7 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { com.kosherride.filter.sync.SyncClient(ctx).sync() }.getOrDefault(false)
             }
+            update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx, force = true) }.getOrNull() }
             syncing = false
             val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
             syncMsg = if (ok) "עודכן ב-$time" else "אין חיבור לשרת. מנסים שוב מאוחר יותר."
@@ -96,6 +104,23 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(if (syncing) "מרענן…" else "רענון", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        update?.let { v ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                    .background(Color(0xFFFFF4CC), RoundedCornerShape(10.dp))
+                    .border(2.dp, com.kosherride.filter.ui.theme.RoadYellow, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("גרסה חדשה זמינה: $v", color = RoadInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("הגרסה הנוכחית: ${upd.currentVersion(ctx)}. בסיום העדכון המולטימדיה תופעל מחדש.", color = RoadInk, fontSize = 12.sp)
+                }
+                com.kosherride.filter.ui.RoadButton(onClick = onUpdate, color = RoadInk) {
+                    Text("עדכון", fontWeight = FontWeight.Bold)
+                }
             }
         }
         syncMsg?.let {

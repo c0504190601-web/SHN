@@ -36,5 +36,7 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         runCatching { com.kosherride.filter.devadmin.LegacyKioskCleanup.runOnce(context) }
+        // עדכון שנקטע (למשל כיבוי באמצע ההורדה): מחזירים נעילה והגבלות למצב הרגיל
+        runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(context) }
     }
 }

@@ -24,6 +24,14 @@ class RestrictionsManager(private val ctx: Context) {
 
     fun byId(id: String): Def? = all().firstOrNull { it.id == id }
 
+    /** מכבה פעם אחת את ההגבלות שהוסרו מהרשימה (אם הן דלוקות במכשיר). */
+    fun clearRemovedOnce() {
+        if (!isDeviceOwner() || sp.getBoolean("removed_v1_cleared", false)) return
+        removed().forEach { def -> if (isApplied(def)) apply(def, false) }
+        sp.edit().putBoolean("removed_v1_cleared", true).apply()
+        EventLog.info(ctx, "Restrictions", "הגבלות שהוסרו מהרשימה כובו במכשיר")
+    }
+
     fun isDeviceOwner() = dpm.isDeviceOwnerApp(ctx.packageName)
 
     data class Result(val ok: Boolean, val message: String)
@@ -70,18 +78,12 @@ class RestrictionsManager(private val ctx: Context) {
     companion object {
         fun all(): List<Def> = listOf(
             // מכשיר ורשת
-            Def("wifi", UserManager.DISALLOW_CONFIG_WIFI, "שינוי הגדרות Wi-Fi", Type.USER, "מכשיר ורשת"),
-            Def("bt_cfg", UserManager.DISALLOW_CONFIG_BLUETOOTH, "שינוי Bluetooth", Type.USER, "מכשיר ורשת"),
-            Def("bt", UserManager.DISALLOW_BLUETOOTH, "חסימת Bluetooth", Type.USER, "מכשיר ורשת"),
             Def("hotspot", UserManager.DISALLOW_CONFIG_TETHERING, "נקודה חמה (Hotspot)", Type.USER, "מכשיר ורשת"),
-            Def("roaming", UserManager.DISALLOW_DATA_ROAMING, "נדידה (Roaming)", Type.USER, "מכשיר ורשת"),
             Def("mobile", UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS, "הגדרות נתונים סלולריים", Type.USER, "מכשיר ורשת"),
-            Def("airplane", UserManager.DISALLOW_AIRPLANE_MODE, "מצב טיסה", Type.USER, "מכשיר ורשת"),
             Def("net_reset", UserManager.DISALLOW_NETWORK_RESET, "איפוס הגדרות רשת", Type.USER, "מכשיר ורשת"),
             Def("private_dns", UserManager.DISALLOW_CONFIG_PRIVATE_DNS, "Private DNS", Type.USER, "מכשיר ורשת"),
             Def("vpn", UserManager.DISALLOW_CONFIG_VPN, "הגדרות VPN (נעילת חומת האש)", Type.USER, "מכשיר ורשת"),
             Def("cell_broadcast", UserManager.DISALLOW_CONFIG_CELL_BROADCASTS, "Cell Broadcast", Type.USER, "מכשיר ורשת"),
-            Def("nfc_beam", UserManager.DISALLOW_OUTGOING_BEAM, "NFC (שיתוף Beam)", Type.USER, "מכשיר ורשת"),
 
             // אבטחה ומערכת
             Def("factory_reset", UserManager.DISALLOW_FACTORY_RESET, "איפוס להגדרות יצרן", Type.USER, "אבטחה ומערכת"),
@@ -92,9 +94,6 @@ class RestrictionsManager(private val ctx: Context) {
             Def("uninstall_apps", UserManager.DISALLOW_UNINSTALL_APPS, "הסרת אפליקציות", Type.USER, "אבטחה ומערכת"),
             Def("apps_control", UserManager.DISALLOW_APPS_CONTROL, "ניהול אפליקציות ע\"י המשתמש", Type.USER, "אבטחה ומערכת"),
             Def("credentials", UserManager.DISALLOW_CONFIG_CREDENTIALS, "תעודות אבטחה", Type.USER, "אבטחה ומערכת"),
-            Def("physical_media", UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA, "מדיה חיצונית / כרטיס SD", Type.USER, "אבטחה ומערכת"),
-            Def("usb", UserManager.DISALLOW_USB_FILE_TRANSFER, "העברת קבצים דרך USB", Type.USER, "אבטחה ומערכת"),
-            Def("printing", UserManager.DISALLOW_PRINTING, "הדפסה", Type.USER, "אבטחה ומערכת"),
             Def("sys_update", "sys_update", "עדכוני מערכת (דחייה)", Type.SYSTEM_UPDATE, "אבטחה ומערכת"),
 
             // חשבונות ומשתמשים
@@ -104,16 +103,30 @@ class RestrictionsManager(private val ctx: Context) {
             Def("accounts", UserManager.DISALLOW_MODIFY_ACCOUNTS, "הוספה/הסרת חשבונות", Type.USER, "חשבונות ומשתמשים"),
             Def("managed_profile", UserManager.DISALLOW_ADD_MANAGED_PROFILE, "פרופיל עבודה", Type.USER, "חשבונות ומשתמשים"),
 
-            // תקשורת ומדיה
+            // ממשק
+            Def("statusbar", "statusbar", "שורת מצב והתראות", Type.STATUS_BAR, "ממשק"),
+        )
+
+        /**
+         * הגבלות שהוסרו מהרשימה. הגבלה שהייתה דלוקה נשארת במערכת גם אחרי שמוחקים אותה מהרשימה,
+         * ולכן הן מכובות פעם אחת (clearRemovedOnce) וגם בהסרת ניהול.
+         */
+        fun removed(): List<Def> = listOf(
+            Def("wifi", UserManager.DISALLOW_CONFIG_WIFI, "שינוי הגדרות Wi-Fi", Type.USER, "מכשיר ורשת"),
+            Def("bt_cfg", UserManager.DISALLOW_CONFIG_BLUETOOTH, "שינוי Bluetooth", Type.USER, "מכשיר ורשת"),
+            Def("bt", UserManager.DISALLOW_BLUETOOTH, "חסימת Bluetooth", Type.USER, "מכשיר ורשת"),
+            Def("roaming", UserManager.DISALLOW_DATA_ROAMING, "נדידה (Roaming)", Type.USER, "מכשיר ורשת"),
+            Def("airplane", UserManager.DISALLOW_AIRPLANE_MODE, "מצב טיסה", Type.USER, "מכשיר ורשת"),
+            Def("nfc_beam", UserManager.DISALLOW_OUTGOING_BEAM, "NFC (שיתוף Beam)", Type.USER, "מכשיר ורשת"),
+            Def("physical_media", UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA, "מדיה חיצונית / כרטיס SD", Type.USER, "אבטחה ומערכת"),
+            Def("usb", UserManager.DISALLOW_USB_FILE_TRANSFER, "העברת קבצים דרך USB", Type.USER, "אבטחה ומערכת"),
+            Def("printing", UserManager.DISALLOW_PRINTING, "הדפסה", Type.USER, "אבטחה ומערכת"),
             Def("calls", UserManager.DISALLOW_OUTGOING_CALLS, "שיחות יוצאות", Type.USER, "תקשורת ומדיה"),
             Def("sms", UserManager.DISALLOW_SMS, "SMS", Type.USER, "תקשורת ומדיה"),
             Def("location", UserManager.DISALLOW_SHARE_LOCATION, "שיתוף מיקום", Type.USER, "תקשורת ומדיה"),
             Def("camera", "camera", "מצלמה", Type.CAMERA, "תקשורת ומדיה"),
             Def("microphone", UserManager.DISALLOW_UNMUTE_MICROPHONE, "מיקרופון (השתקה)", Type.USER, "תקשורת ומדיה"),
-
-            // ממשק
             Def("screenshot", "screenshot", "צילומי מסך", Type.SCREEN_CAPTURE, "ממשק"),
-            Def("statusbar", "statusbar", "שורת מצב והתראות", Type.STATUS_BAR, "ממשק"),
             Def("volume", UserManager.DISALLOW_ADJUST_VOLUME, "שינוי עוצמת קול", Type.USER, "ממשק"),
             Def("wallpaper", UserManager.DISALLOW_SET_WALLPAPER, "שינוי טפט", Type.USER, "ממשק"),
             Def("autofill", UserManager.DISALLOW_AUTOFILL, "Autofill", Type.USER, "ממשק"),
