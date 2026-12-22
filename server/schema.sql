@@ -85,17 +85,3 @@ CREATE TABLE IF NOT EXISTS settings (
     value       JSONB,
     updated_at  TIMESTAMPTZ DEFAULT now()
 );
-
--- פרופילים: הגדרות מוכנות שנשמרו ממכשיר, ומוחלות על מכשירים אחרים רק בלחיצה
-CREATE TABLE IF NOT EXISTS profiles (
-    id          SERIAL PRIMARY KEY,
-    admin_id    INTEGER REFERENCES admins(id),
-    name        TEXT NOT NULL,
-    data        JSONB NOT NULL,
-    created_at  TIMESTAMPTZ DEFAULT now(),
-    updated_at  TIMESTAMPTZ DEFAULT now()
-);
-ALTER TABLE devices ADD COLUMN IF NOT EXISTS profile_id INTEGER REFERENCES profiles(id) ON DELETE SET NULL;
-ALTER TABLE devices ADD COLUMN IF NOT EXISTS profile_applied_at TIMESTAMPTZ;
--- המצב שלפני החלת הפרופיל האחרונה, בשביל "חזרה למצב הקודם"
-ALTER TABLE devices ADD COLUMN IF NOT EXISTS profile_undo JSONB;

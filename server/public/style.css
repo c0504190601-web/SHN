@@ -91,8 +91,6 @@ button:active{transform:scale(.98)}
 .m-amber{color:var(--ink);border-color:var(--yellow);background:var(--yellow)}
 .m-cyan{color:var(--cyan);border-color:var(--cyan)}
 .m-purple{color:#5B3C8C;border-color:#5B3C8C}
-.m-none{color:var(--muted);border-color:var(--elev)}
-button:disabled{opacity:.5;cursor:default}
 .app-acts{margin-top:8px;border-top:1px solid var(--elev);padding-top:4px;cursor:default}
 .clickrow{cursor:pointer}
 .clickrow:hover{background:#F4F6F2}
@@ -124,13 +122,6 @@ button:disabled{opacity:.5;cursor:default}
 .inttime{margin-right:auto}
 .inbody{margin-top:6px;white-space:pre-wrap;word-break:break-word}
 
-/* פרופילים והתראות */
+/* התראות */
 .alertchip{display:inline-block;background:#FDE7E5;color:var(--red);border:1px solid var(--red);margin:6px 0 0 6px;cursor:pointer}
 .alertbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#FDE7E5;border:2px solid var(--red);border-radius:10px;padding:8px 12px;margin-bottom:10px;color:var(--red)}
-.prow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--elev)}
-.pbtns{display:flex;gap:8px;flex-wrap:wrap}
-.pbox{background:var(--bg);border-radius:10px;padding:12px;margin:8px 0}
-.pick{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer}
-.pick input{width:20px;height:20px}
-.chg{margin:6px 0 10px;padding-right:20px;line-height:1.7;font-size:14px}
-select{font:inherit;padding:9px 10px;border:2px solid #9AA39B;border-radius:8px;background:#fff;width:100%}
