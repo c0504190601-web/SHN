@@ -216,10 +216,10 @@ async function loadRemovals() {
   if (!el) return;
   try {
     const r = (await api('/removals')).removals || [];
-    el.innerHTML = r.length ? `<div class="card"><h3>נמחקו אוטומטית</h3>
-      <div class="muted">מכשירים שדיווחו יותר מיממה שאין להם הרשאות ניהול (MDM). מכשיר שהניהול יחזור אליו יירשם מחדש עם מספר חדש.</div>
+    el.innerHTML = r.length ? `<div class="card"><h3>מכשירים שנמחקו</h3>
+      <div class="muted">מכשיר בלי הרשאות ניהול (MDM) נמחק לבד אחרי יממה. מכשיר מנוהל שיתחבר שוב יירשם מחדש עם מספר חדש.</div>
       ${r.slice(0, 10).map(x => `<div class="row"><span>${plate(x.device_id)} ${x.name ? esc(x.name) : ''} <span class="muted">${esc(x.model || '')}</span></span>
-        <span class="muted">${new Date(x.removed_at).toLocaleString('he-IL')}</span></div>`).join('')}</div>` : '';
+        <span class="muted">${x.reason === 'נמחק על ידי המנהל' ? 'ידנית' : 'אוטומטית'} · ${new Date(x.removed_at).toLocaleString('he-IL')}</span></div>`).join('')}</div>` : '';
   } catch { el.innerHTML = ''; }
 }
 
@@ -449,6 +449,10 @@ function tabDashboard() {
     ? info.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="muted">${esc(v)}</span></div>`).join('')
     : `<div class="row"><span>דגם</span><span class="muted">${esc(d.model || '—')}</span></div>
        <div class="row"><span>גרסת אנדרואיד</span><span class="muted">${esc(d.android || '—')}</span></div>`}</div>`;
+  h += `<div class="card"><h3>מחיקה מהאתר</h3>
+    <div class="muted">מוחק את המכשיר ואת ההודעות שלו מהאתר. במכשיר עצמו שום דבר לא משתנה.</div>
+    <button class="danger" id="delBtn" style="margin-top:8px" onclick="deleteDevice()">מחיקת המכשיר מהאתר</button>
+    <div id="delErr" class="err" aria-live="polite"></div></div>`;
   return h;
 }
 
@@ -789,6 +793,23 @@ function watchApplied(version) {
     WATCH_T = setTimeout(tick, 10000);
   };
   WATCH_T = setTimeout(tick, 8000);
+}
+
+async function deleteDevice() {
+  const id = CUR.id, name = CUR.name ? ` (${CUR.name})` : '';
+  const more = CUR.device_owner
+    ? 'המכשיר רשום כמנוהל. ההגבלות יישארו בו, אבל לא תהיה שליטה עליו מהאתר. אם הוא יתחבר שוב, הוא אמור להירשם מחדש עם מספר חדש.'
+    : 'המכשיר רשום בלי ניהול.';
+  if (!confirm(`למחוק מהאתר את מכשיר ${id}${name}?\n\n${more}\n\nאי אפשר לבטל את המחיקה.`)) return;
+  const b = document.getElementById('delBtn'); b.disabled = true;
+  try {
+    await flushSave();
+    clearTimeout(WATCH_T); clearTimeout(MSG_T);
+    await api('/devices/' + id, { method: 'DELETE' });
+    if (CUR && CUR.id === id) { CUR = null; await showDevices(); }
+  } catch (e) {
+    if (CUR && CUR.id === id && document.getElementById('delErr')) { b.disabled = false; document.getElementById('delErr').textContent = e.message; }
+  }
 }
 
 async function saveName() {
