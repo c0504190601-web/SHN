@@ -134,10 +134,12 @@ function openAlert(id, tab) {
   goDevice(id, tab);
 }
 function renderAlertsBar() {
-  const n = DEVICES.filter(d => alertsOf(d).length).length;
-  if (!n) ONLY_ALERTS = false;
-  document.getElementById('alertsBar').innerHTML = n ? `<div class="alertbar"><b>${n === 1 ? 'מכשיר אחד דורש טיפול' : n + ' מכשירים דורשים טיפול'}</b>
-    <button class="ghost" onclick="ONLY_ALERTS=!ONLY_ALERTS;renderDeviceList()">${ONLY_ALERTS ? 'הצגת כל המכשירים' : 'הצגת רק אלה'}</button></div>` : '';
+  const n = DEVICES.filter(d => alertsOf(d).length).length, all = n === DEVICES.length;
+  // כשכל המכשירים דורשים טיפול אין מה לסנן: הכפתור היה נלחץ והרשימה נשארת אותו דבר
+  if (!n || all) ONLY_ALERTS = false;
+  const text = all && n > 1 ? `כל ${n} המכשירים דורשים טיפול` : n === 1 ? 'מכשיר אחד דורש טיפול' : n + ' מכשירים דורשים טיפול';
+  document.getElementById('alertsBar').innerHTML = n ? `<div class="alertbar"><b>${text}</b>
+    ${all ? '' : `<button class="ghost" onclick="ONLY_ALERTS=!ONLY_ALERTS;renderDeviceList()">${ONLY_ALERTS ? 'הצגת כל המכשירים' : 'הצגת רק אלה'}</button>`}</div>` : '';
 }
 
 function renderDeviceList() {
