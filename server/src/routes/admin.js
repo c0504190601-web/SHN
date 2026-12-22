@@ -42,7 +42,7 @@ adminRouter.post('/devices/link', requireAdmin, async (req, res) => {
 /** רשימת מכשירי המנהל. */
 adminRouter.get('/devices', requireAdmin, async (req, res) => {
   const r = await q(
-    `SELECT id, name, model, android, device_owner, firewall_on, policy_version,
+    `SELECT id, name, model, android, device_owner, owner_lost_at, firewall_on, policy_version,
             applied_version, last_seen,
             (now() - last_seen < interval '3 minutes') AS online,
             (SELECT count(*)::int FROM messages m WHERE m.device_id=devices.id AND NOT m.from_admin AND NOT m.read_by_admin) AS unread
@@ -126,4 +126,19 @@ adminRouter.post('/devices/:id/messages', requireAdmin, async (req, res) => {
   const r = await q(`INSERT INTO messages (device_id, from_admin, body, read_by_admin) VALUES ($1, true, $2, true)
                      RETURNING id, from_admin, body, read_by_device, created_at`, [d.id, body]);
   res.json({ message: r.rows[0] });
+});
+
+/** כל ההודעות מכל המכשירים (400 האחרונות), החדשות קודם, עם מספר ושם המכשיר. */
+adminRouter.get('/messages', requireAdmin, async (req, res) => {
+  const r = await q(
+    `SELECT m.id, m.device_id, d.name AS device_name, m.from_admin, m.body, m.read_by_admin, m.read_by_device, m.created_at
+     FROM messages m JOIN devices d ON d.id = m.device_id
+     WHERE d.admin_id=$1 ORDER BY m.id DESC LIMIT 400`, [req.admin.id]);
+  res.json({ messages: r.rows });
+});
+
+/** מכשירים שנמחקו אוטומטית (50 האחרונים). */
+adminRouter.get('/removals', requireAdmin, async (_req, res) => {
+  const r = await q('SELECT device_id, name, model, reason, removed_at FROM device_removals ORDER BY id DESC LIMIT 50');
+  res.json({ removals: r.rows });
 });

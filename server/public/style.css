@@ -111,3 +111,13 @@ button:active{transform:scale(.98)}
 .msg .mtime{font-size:11px;opacity:.75;margin-top:3px}
 .msgform{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
 .msgform textarea{flex:1;resize:vertical;font:inherit;padding:8px 10px;border:2px solid #9AA39B;border-radius:8px}
+
+.topbar{display:flex;justify-content:flex-start;margin-bottom:10px}
+.warnchip{background:#FFF1D6;color:var(--amber);border:1px solid var(--amber)}
+.inrow{padding:10px 12px;border-radius:10px;margin-top:8px;background:var(--bg);cursor:pointer;border:2px solid transparent}
+.inrow:hover{border-color:var(--elev)}
+.inrow.new{background:#FFF8E1;border-color:var(--yellow)}
+.inhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inhead .plate{font-size:16px}
+.inttime{margin-right:auto}
+.inbody{margin-top:6px;white-space:pre-wrap;word-break:break-word}

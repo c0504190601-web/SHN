@@ -8,6 +8,7 @@ import { adminRouter } from './routes/admin.js';
 import { deviceRouter } from './routes/device.js';
 import { ensureSchema } from './initSchema.js';
 import { pool } from './db.js';
+import { scheduleCleanup } from './cleanup.js';
 
 dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,4 +50,7 @@ const port = process.env.PORT || 8080;
 // יצירת סכמה ומנהל ראשוני בעלייה (אידמפוטנטי), ואז הרצת השרת.
 ensureSchema()
   .catch((e) => console.error('אתחול סכמה נכשל:', e.message))
-  .finally(() => app.listen(port, () => console.log(`נסיעה כשרה server על פורט ${port}`)));
+  .finally(() => {
+    app.listen(port, () => console.log(`נסיעה כשרה server על פורט ${port}`));
+    scheduleCleanup();
+  });

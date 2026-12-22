@@ -36,7 +36,7 @@ async function api(path, opts = {}) {
 }
 
 function show(id) {
-  ['view-login', 'view-devices', 'view-device'].forEach(v =>
+  ['view-login', 'view-devices', 'view-device', 'view-inbox'].forEach(v =>
     document.getElementById(v).classList.toggle('hidden', v !== id));
 }
 
@@ -61,6 +61,8 @@ function unreadTotal() { return DEVICES.reduce((a, d) => a + (d.unread || 0), 0)
 function noteUnread() {
   const n = unreadTotal();
   document.title = (n ? `(${n}) ` : '') + 'נסיעה כשרה · ניהול';
+  const b = document.getElementById('inboxBtn');
+  if (b) b.innerHTML = 'הודעות' + (n ? ` <span class="tabbadge">${n}</span>` : '');
   if (LAST_UNREAD !== null && n > LAST_UNREAD) beep();
   LAST_UNREAD = n;
 }
@@ -78,6 +80,7 @@ function pollList() {
     try {
       DEVICES = (await api('/devices')).devices; noteUnread();
       if (!document.getElementById('view-devices').classList.contains('hidden')) renderDeviceList();
+      if (!document.getElementById('view-inbox').classList.contains('hidden')) loadInbox();
     } catch {}
     pollList();
   }, 20000);
@@ -90,7 +93,7 @@ async function showDevices() {
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
-    renderDeviceList(); noteUnread(); pollList();
+    renderDeviceList(); noteUnread(); pollList(); loadRemovals();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
   }
@@ -132,13 +135,54 @@ function renderDeviceList() {
       div.onclick = () => openDevice(dev.id);
       div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
         <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
-        <span style="display:flex;gap:6px;align-items:center">${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();openDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
+        <span style="display:flex;gap:6px;align-items:center">${unmanagedChip(dev)}${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();openDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span></span>`;
       el.appendChild(div);
     });
   }
 }
 
+
+/** מכשיר בלי הרשאות ניהול: נמחק מהאתר אוטומטית אחרי יממה. */
+function unmanagedChip(dev) {
+  if (dev.device_owner !== false) return '';
+  const left = dev.owner_lost_at ? Math.max(0, 24 - (Date.now() - new Date(dev.owner_lost_at).getTime()) / 3600000) : 24;
+  const when = left < 1 ? 'יימחק בשעה הקרובה' : `יימחק בעוד ${Math.ceil(left)} שעות`;
+  return `<span class="chip warnchip" title="המכשיר מדווח שאין לו הרשאות ניהול (MDM). אם הניהול לא יחזור, הוא יימחק מהאתר.">בלי ניהול · ${when}</span>`;
+}
+
+async function loadRemovals() {
+  const el = document.getElementById('removals');
+  if (!el) return;
+  try {
+    const r = (await api('/removals')).removals || [];
+    el.innerHTML = r.length ? `<div class="card"><h3>נמחקו אוטומטית</h3>
+      <div class="muted">מכשירים שדיווחו יותר מיממה שאין להם הרשאות ניהול (MDM). מכשיר שהניהול יחזור אליו יירשם מחדש עם מספר חדש.</div>
+      ${r.slice(0, 10).map(x => `<div class="row"><span>${plate(x.device_id)} ${x.name ? esc(x.name) : ''} <span class="muted">${esc(x.model || '')}</span></span>
+        <span class="muted">${new Date(x.removed_at).toLocaleString('he-IL')}</span></div>`).join('')}</div>` : '';
+  } catch { el.innerHTML = ''; }
+}
+
+// ===================== כל ההודעות =====================
+async function showInbox() {
+  await flushSave();
+  clearTimeout(MSG_T);
+  show('view-inbox');
+  document.getElementById('inboxList').innerHTML = '<div class="muted">טוען…</div>';
+  loadInbox();
+}
+async function loadInbox() {
+  const el = document.getElementById('inboxList');
+  try {
+    const list = (await api('/messages')).messages || [];
+    el.innerHTML = list.length ? list.map(m => `<div class="inrow ${!m.from_admin && !m.read_by_admin ? 'new' : ''}" onclick="openDevice(${m.device_id},7)">
+        <div class="inhead">${plate(m.device_id)}${m.device_name ? ` <b>${esc(m.device_name)}</b>` : ''}
+          <span class="muted">${m.from_admin ? 'התשובה שלי' : 'מהמכשיר'}${!m.from_admin && !m.read_by_admin ? ' · <b style="color:var(--ink)">חדשה</b>' : ''}</span>
+          <span class="muted inttime">${fmtTime(m.created_at)}</span></div>
+        <div class="inbody">${esc(m.body)}</div></div>`).join('')
+      : '<div class="muted" style="margin-top:8px">עוד אין הודעות.</div>';
+  } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
 
 // ===================== דף מכשיר — זהה לאפליקציה =====================
 const TABS = ['לוח בקרה', 'אפליקציות', 'חומת אש', 'סינון', 'אבחון', 'הגבלות', 'יומן', 'הודעות'];

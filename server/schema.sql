@@ -66,3 +66,15 @@ CREATE TABLE IF NOT EXISTS messages (
     created_at      TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_messages_device ON messages(device_id, id);
+
+-- מתי המכשיר דיווח לראשונה שאין לו ניהול (Device Owner). מתאפס כשהניהול חוזר.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS owner_lost_at TIMESTAMPTZ;
+-- תיעוד מכשירים שנמחקו אוטומטית מהאתר
+CREATE TABLE IF NOT EXISTS device_removals (
+    id          BIGSERIAL PRIMARY KEY,
+    device_id   INTEGER,
+    name        TEXT,
+    model       TEXT,
+    reason      TEXT,
+    removed_at  TIMESTAMPTZ DEFAULT now()
+);

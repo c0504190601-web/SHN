@@ -33,6 +33,7 @@
 
 <!-- רשימת מכשירים -->
 <div class="container hidden" id="view-devices">
+  <div class="topbar"><button class="ghost" id="inboxBtn" onclick="showInbox()">הודעות</button></div>
   <div class="card">
     <h3>כניסה למכשיר לפי מספר או שם</h3>
     <div class="muted">המספר מופיע באפליקציה, בראש המסך. אפשר גם להקליד את השם שנתתם למכשיר.</div>
@@ -47,6 +48,17 @@
     <h3>כל המכשירים</h3>
     <input type="text" id="devFilter" placeholder="חיפוש לפי מספר או שם" oninput="renderDeviceList()">
     <div id="deviceList"></div>
+  </div>
+  <div id="removals"></div>
+</div>
+
+<!-- כל ההודעות -->
+<div class="container hidden" id="view-inbox">
+  <button class="ghost" onclick="showDevices()">← חזרה לרשימה</button>
+  <div class="card">
+    <h3>הודעות מהמכשירים</h3>
+    <div class="muted">כל ההודעות מכל המכשירים, החדשות למעלה. לוחצים על הודעה כדי לפתוח את השיחה ואת המכשיר.</div>
+    <div id="inboxList"></div>
   </div>
 </div>
 

@@ -18,8 +18,8 @@ deviceRouter.post('/enroll', enrollLimiter, async (req, res) => {
   const token = rnd(24);
   const { model = null, android = null, deviceOwner = false } = req.body || {};
   const r = await q(
-    `INSERT INTO devices (token, admin_id, model, android, device_owner, last_seen)
-     VALUES ($1, (SELECT id FROM admins ORDER BY id LIMIT 1), $2, $3, $4, now()) RETURNING id`,
+    `INSERT INTO devices (token, admin_id, model, android, device_owner, last_seen, owner_lost_at)
+     VALUES ($1, (SELECT id FROM admins ORDER BY id LIMIT 1), $2, $3, $4, now(), CASE WHEN $4 THEN NULL ELSE now() END) RETURNING id`,
     [token, model, android, !!deviceOwner]
   );
   const id = r.rows[0].id;
@@ -33,6 +33,8 @@ deviceRouter.post('/status', requireDevice, async (req, res) => {
   await q(
     `UPDATE devices SET model=COALESCE($2,model), android=COALESCE($3,android),
        device_owner=COALESCE($4,device_owner), firewall_on=COALESCE($5,firewall_on), last_seen=now(),
+       owner_lost_at=CASE WHEN $4::boolean IS FALSE THEN COALESCE(owner_lost_at, now())
+                          WHEN $4::boolean IS TRUE THEN NULL ELSE owner_lost_at END,
        reported=COALESCE($6,reported), reported_at=CASE WHEN $6::jsonb IS NULL THEN reported_at ELSE now() END
      WHERE id=$1`,
     [req.device.id, model ?? null, android ?? null, deviceOwner ?? null, firewallOn ?? null,
