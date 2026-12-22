@@ -16,6 +16,8 @@ async function profile(adminId, id) {
   if (!isId(id)) return null;
   return (await q('SELECT * FROM profiles WHERE id=$1 AND admin_id=$2', [id, adminId])).rows[0] || null;
 }
+// הזמן נלקח בתוך המסד: בדרך דרך JavaScript הוא מתעגל, והמכשיר היה נראה כאילו לא קיבל את הגרסה האחרונה
+const MARK = 'UPDATE devices SET profile_id=$1, profile_applied_at=(SELECT updated_at FROM profiles WHERE id=$1) WHERE id=$2';
 const cleanName = (x) => String(x || '').trim().slice(0, 60);
 
 /** בונה פרופיל ממכשיר. מכשיר שעוד לא דיווח מצב היה נשמר כפרופיל ריק שמכבה הכול. */
@@ -44,9 +46,9 @@ profilesRouter.post('/', requireAdmin, async (req, res) => {
   if (dup.rowCount) return res.status(409).json({ error: 'כבר יש פרופיל בשם הזה' });
   const x = await dataFrom(req.admin.id, req.body?.deviceId);
   if (x.error) return res.status(x.status).json({ error: x.error });
-  const r = await q('INSERT INTO profiles (admin_id, name, data) VALUES ($1,$2,$3) RETURNING id, updated_at', [req.admin.id, name, x.data]);
+  const r = await q('INSERT INTO profiles (admin_id, name, data) VALUES ($1,$2,$3) RETURNING id', [req.admin.id, name, x.data]);
   // המכשיר שממנו נשמר כבר נמצא במצב של הפרופיל
-  await q('UPDATE devices SET profile_id=$1, profile_applied_at=$2 WHERE id=$3', [r.rows[0].id, r.rows[0].updated_at, req.body.deviceId]);
+  await q(MARK, [r.rows[0].id, req.body.deviceId]);
   res.json({ id: r.rows[0].id });
 });
 
@@ -57,8 +59,8 @@ profilesRouter.put('/:id', requireAdmin, async (req, res) => {
   if (req.body?.deviceId !== undefined) {
     const x = await dataFrom(req.admin.id, req.body.deviceId);
     if (x.error) return res.status(x.status).json({ error: x.error });
-    const r = await q('UPDATE profiles SET data=$2, updated_at=now() WHERE id=$1 RETURNING updated_at', [p.id, x.data]);
-    await q('UPDATE devices SET profile_id=$1, profile_applied_at=$2 WHERE id=$3', [p.id, r.rows[0].updated_at, req.body.deviceId]);
+    await q('UPDATE profiles SET data=$2, updated_at=now() WHERE id=$1', [p.id, x.data]);
+    await q(MARK, [p.id, req.body.deviceId]);
   } else {
     const name = cleanName(req.body?.name);
     if (!name) return res.status(400).json({ error: 'נותנים שם לפרופיל' });

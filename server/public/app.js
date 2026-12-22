@@ -279,8 +279,8 @@ function changesHtml(list) {
   if (!list.length) return '<div class="muted">כבר תואם לפרופיל. לא ישתנה כלום.</div>';
   const rn = Object.fromEntries(RESTRICTIONS.flatMap(([, items]) => items));
   const L = [], on = list.filter(c => c.kind === 'restriction' && c.on), off = list.filter(c => c.kind === 'restriction' && !c.on);
-  if (on.length) L.push(`יידלקו ${on.length} הגבלות: ${on.map(c => esc(rn[c.id])).join(', ')}`);
-  if (off.length) L.push(`<b style="color:var(--red)">ייכבו ${off.length} הגבלות: ${off.map(c => esc(rn[c.id])).join(', ')}</b>`);
+  if (on.length) L.push(`${on.length === 1 ? 'תידלק הגבלה' : `יידלקו ${on.length} הגבלות`}: ${on.map(c => esc(rn[c.id])).join(', ')}`);
+  if (off.length) L.push(`<b style="color:var(--red)">${off.length === 1 ? 'תיכבה הגבלה' : `ייכבו ${off.length} הגבלות`}: ${off.map(c => esc(rn[c.id])).join(', ')}</b>`);
   const fw = { enabled: ['חומת האש תידלק', '!חומת האש תיכבה'], filterMode: ['חומת האש תעבור לסינון אתרים', 'חומת האש תעבור לחסימה לפי אפליקציה'],
     defaultAllow: ['!ברירת המחדל: כל אפליקציה מותרת', 'ברירת המחדל: כל אפליקציה חסומה'], blockWholeDevice: ['האינטרנט ינותק לכל האפליקציות', 'האינטרנט לא יהיה מנותק לכל המכשיר'] };
   const sw = { maps: 'סינון תמונות במפות', ads: 'חסימת פרסומות', watermark: 'סמל הכשרות' }, ln = { blocked: 'אתרים חסומים', allowed: 'אתרים מותרים', maps: 'כתובות חסומות במפות' };
@@ -288,7 +288,7 @@ function changesHtml(list) {
   for (const c of list) {
     if (c.kind === 'firewall') L.push(red(fw[c.id][c.on ? 0 : 1]));
     if (c.kind === 'mode') L.push(c.id === 'ALLOW' ? 'אתרים: הכול חסום חוץ מהמותרים' : red('!אתרים: הכול פתוח חוץ מהחסומים'));
-    if (c.kind === 'switch') L.push(c.on ? sw[c.id] + ': יידלק' : red('!' + sw[c.id] + ': ייכבה'));
+    if (c.kind === 'switch') L.push(c.on ? 'הדלקה: ' + sw[c.id] : red('!כיבוי: ' + sw[c.id]));
     if (c.kind === 'position') L.push('סמל הכשרות יעבור ' + (c.id === 'left' ? 'לצד שמאל' : 'למרכז'));
     if (c.kind === 'list') L.push(ln[c.id] + ': ' + [c.plus.length ? 'יתווספו ' + c.plus.map(esc).join(', ') : '', c.minus.length ? 'יוסרו ' + c.minus.map(esc).join(', ') : ''].filter(Boolean).join(' · '));
   }
