@@ -5,6 +5,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.kosherride.filter.R
 
 // עיצוב "שלט דרכים": ירוק של שילוט בין-עירוני, צהוב של קו הפרדה, שחור ולבן.
 val RoadGreen = Color(0xFF00573F)
@@ -44,11 +48,42 @@ private val KosherRideColors = lightColorScheme(
     error = NeonRed,
 )
 
+/**
+ * הגופן Rubik — אותו גופן של אתר הניהול, כדי שהאפליקציה והאתר ייראו אותו דבר.
+ * רישיון: SIL Open Font License (assets/licenses/Rubik-OFL.txt).
+ */
+val Rubik = FontFamily(
+    Font(R.font.rubik_regular, FontWeight.Normal),
+    Font(R.font.rubik_medium, FontWeight.Medium),
+    Font(R.font.rubik_bold, FontWeight.Bold),
+    Font(R.font.rubik_extrabold, FontWeight.ExtraBold),
+)
+
+private val RoadTypography: Typography = Typography().run {
+    Typography(
+        displayLarge = displayLarge.copy(fontFamily = Rubik),
+        displayMedium = displayMedium.copy(fontFamily = Rubik),
+        displaySmall = displaySmall.copy(fontFamily = Rubik),
+        headlineLarge = headlineLarge.copy(fontFamily = Rubik),
+        headlineMedium = headlineMedium.copy(fontFamily = Rubik),
+        headlineSmall = headlineSmall.copy(fontFamily = Rubik),
+        titleLarge = titleLarge.copy(fontFamily = Rubik),
+        titleMedium = titleMedium.copy(fontFamily = Rubik),
+        titleSmall = titleSmall.copy(fontFamily = Rubik),
+        bodyLarge = bodyLarge.copy(fontFamily = Rubik),
+        bodyMedium = bodyMedium.copy(fontFamily = Rubik),
+        bodySmall = bodySmall.copy(fontFamily = Rubik),
+        labelLarge = labelLarge.copy(fontFamily = Rubik),
+        labelMedium = labelMedium.copy(fontFamily = Rubik),
+        labelSmall = labelSmall.copy(fontFamily = Rubik),
+    )
+}
+
 @Composable
 fun KosherRideTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = KosherRideColors,
-        typography = Typography(),
+        typography = RoadTypography,
         content = content
     )
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -149,7 +148,7 @@ private fun PinField(
     value: String, label: String, ime: ImeAction,
     onDone: (() -> Unit)? = null, onChange: (String) -> Unit
 ) {
-    OutlinedTextField(
+    com.kosherride.filter.ui.RoadTextField(
         value = value, onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(16)) },
         label = { Text(label) },
         singleLine = true,

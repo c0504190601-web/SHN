@@ -23,9 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import com.kosherride.filter.ui.RoadButton
+import com.kosherride.filter.ui.RoadOutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -322,11 +321,11 @@ private fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit) {
                     .border(1.dp, RoadGreen, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp)
             )
             Row {
-                OutlinedButton(onClick = { ActivationHelper.copy(ctx, "https://$ACTIVATE_URL") }) {
+                RoadOutlinedButton(onClick = { ActivationHelper.copy(ctx, "https://$ACTIVATE_URL") }) {
                     Text("העתק כתובת", fontSize = 13.sp)
                 }
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { share(ctx, "https://$ACTIVATE_URL") }) { Text("שלח", fontSize = 13.sp) }
+                RoadOutlinedButton(onClick = { share(ctx, "https://$ACTIVATE_URL") }) { Text("שלח", fontSize = 13.sp) }
             }
             Hint("המסך הזה יזהה לבד כשההפעלה מהמחשב תצליח.")
         }
@@ -341,7 +340,7 @@ private fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit) {
                 else "לא נמצא רוט בטלפון הזה. אפשר לנסות בכל זאת.",
                 color = TextMuted, fontSize = 14.sp
             )
-            Button(
+            RoadButton(
                 enabled = !rootBusy,
                 onClick = {
                     rootBusy = true; rootMsg = null
@@ -353,10 +352,8 @@ private fun OtherMethods(owner: DeviceOwnerManager, onMarkDone: () -> Unit) {
                         if (r.ok) onMarkDone()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = RoadGreen),
-                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.padding(top = 8.dp)
-            ) { Text(if (rootBusy) "ממתין לאישור רוט…" else "הפעל ברוט", color = Color.White) }
+            ) { Text(if (rootBusy) "ממתין לאישור רוט…" else "הפעל ברוט") }
             rootMsg?.let { (ok, m) ->
                 Text(m, color = if (ok) NeonGreen else NeonRed, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
             }
@@ -375,7 +372,7 @@ private fun FullGuide(onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("מדריך הפעלה מלא", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = onClose) { Text("חזרה לשלבים", fontSize = 13.sp) }
+            RoadOutlinedButton(onClick = onClose) { Text("חזרה לשלבים", fontSize = 13.sp) }
         }
 
         GuideSection("לפני שמתחילים") {
@@ -427,7 +424,7 @@ private fun FullGuide(onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("חזרה לשלבים") }
+        RoadOutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("חזרה לשלבים") }
     }
 }
 
@@ -505,8 +502,8 @@ private fun CodeLine(label: String, code: String, isCopied: Boolean, onCopy: () 
                 style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
                 modifier = Modifier.weight(1f)
             )
-            OutlinedButton(onClick = onCopy, shape = RoundedCornerShape(6.dp)) {
-                Text(if (isCopied) "הועתק" else "העתק", fontSize = 14.sp, color = RoadGreen, fontWeight = FontWeight.Bold)
+            RoadOutlinedButton(onClick = onCopy) {
+                Text(if (isCopied) "הועתק" else "העתק", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -514,12 +511,10 @@ private fun CodeLine(label: String, code: String, isCopied: Boolean, onCopy: () 
 
 @Composable
 private fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
+    RoadButton(
         onClick = onClick, enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = RoadGreen),
-        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp)
-    ) { Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable

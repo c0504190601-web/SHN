@@ -41,7 +41,9 @@ class WatermarkView(ctx: Context) : View(ctx) {
         pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
     }
     private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = green; textSize = 16f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
+        color = green; textSize = 16f; textAlign = Paint.Align.CENTER
+        typeface = runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.kosherride.filter.R.font.rubik_bold) }.getOrNull()
+            ?: Typeface.DEFAULT_BOLD
     }
 
     override fun onDraw(canvas: Canvas) {

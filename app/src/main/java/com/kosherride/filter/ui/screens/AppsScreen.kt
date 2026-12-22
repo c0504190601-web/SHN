@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.kosherride.filter.ui.RoadOutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,7 +93,7 @@ fun AppsScreen() {
     }
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        com.kosherride.filter.ui.RoadTextField(
             value = query, onValueChange = { query = it },
             label = { Text("חיפוש לפי שם או חבילה") },
             singleLine = true,

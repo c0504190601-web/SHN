@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.kosherride.filter.ui.RoadOutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,31 +69,36 @@ fun HomeScreen() {
     Column(Modifier.fillMaxSize()) {
         // כותרת: פס ירוק עם הלוגו ומספר המכשיר, וקו הפרדה צהוב
         com.kosherride.filter.ui.RoadHeader {
+            // לוחית מספר המכשיר, כמו באתר
             val num = deviceNumberState()
-            if (num != null) Text(
-                "מכשיר $num", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.border(2.dp, Color.White, com.kosherride.filter.ui.RoadShape)
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            )
+            if (num != null) Column(
+                Modifier.background(Color.White, com.kosherride.filter.ui.RoadShape)
+                    .padding(horizontal = 12.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("מכשיר", color = com.kosherride.filter.ui.theme.RoadGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(num, color = com.kosherride.filter.ui.theme.RoadGreen, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            }
         }
         ScrollableTabRow(
             selectedTabIndex = tab,
-            edgePadding = 8.dp,
+            edgePadding = 6.dp,
             containerColor = com.kosherride.filter.ui.theme.RoadInk,
             contentColor = com.kosherride.filter.ui.theme.RoadYellow,
-            indicator = { pos ->
-                androidx.compose.material3.TabRowDefaults.SecondaryIndicator(
-                    Modifier.tabIndicatorOffset(pos[tab]), color = com.kosherride.filter.ui.theme.RoadYellow
-                )
-            },
+            indicator = {},
             divider = {}
         ) {
             TABS.forEachIndexed { i, title ->
                 Tab(
                     selected = tab == i, onClick = { tab = i },
+                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 1.dp)
+                        .background(
+                            if (tab == i) Color(0xFF2A2D2B) else Color.Transparent,
+                            androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
+                        ),
                     selectedContentColor = com.kosherride.filter.ui.theme.RoadYellow,
                     unselectedContentColor = Color(0xFFC9CEC8),
-                    text = { Text(title, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
+                    text = { Text(title, fontSize = 14.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
                 )
             }
         }
@@ -241,7 +244,7 @@ private fun FrpCard() {
                 onCheckedChange = { save(it) }
             )
         }
-        androidx.compose.material3.OutlinedTextField(
+        com.kosherride.filter.ui.RoadTextField(
             value = email, onValueChange = { email = it },
             label = { Text("כתובת חשבון Google (Gmail)") },
             placeholder = { Text("name@gmail.com") },
@@ -414,7 +417,7 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
     KCard("מספר מכשיר ושליטה מרחוק") {
         when {
             num != null -> {
-                Text(num, color = NeonCyan, fontSize = 44.sp, fontWeight = FontWeight.Bold)
+                Text(num, color = NeonCyan, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
                     "זה מספר המכשיר באתר הניהול. כדי לשנות הגדרות מרחוק, נכנסים באתר למכשיר לפי המספר הזה.",
                     color = TextMuted, fontSize = 12.sp
@@ -788,7 +791,7 @@ private fun DomainEditor(title: String, items: List<String>, onAdd: (String) -> 
     var input by remember { mutableStateOf("") }
     KCard(title) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            com.kosherride.filter.ui.RoadTextField(
                 value = input, onValueChange = { input = it },
                 label = { Text("כתובת, למשל example.com") }, singleLine = true,
                 modifier = Modifier.weight(1f)

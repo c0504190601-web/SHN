@@ -54,7 +54,7 @@ fun KCard(title: String? = null, content: @Composable () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(5.dp).height(18.dp).background(RoadYellow, RoundedCornerShape(1.dp)))
                 Spacer(Modifier.width(8.dp))
-                Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             }
             Column(Modifier.padding(top = 10.dp)) { content() }
         } else content()
@@ -80,7 +80,7 @@ fun RoadButton(
     )
 }
 
-/** כפתור משני (מסגרת). */
+/** כפתור משני: לבן עם מסגרת שחורה (כמו button.ghost באתר). */
 @Composable
 fun RoadOutlinedButton(
     onClick: () -> Unit,
@@ -91,21 +91,52 @@ fun RoadOutlinedButton(
 ) {
     OutlinedButton(
         onClick = onClick, modifier = modifier, enabled = enabled, shape = shape,
+        border = androidx.compose.foundation.BorderStroke(2.dp, if (enabled) RoadInk else RoadLine),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = RoadInk),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         content = content
     )
 }
 
-/** בחירה אחת מכמה (למשל מצב פעולה): הנבחר בירוק מלא. */
+/** שדה טקסט בסגנון האתר: מסגרת אפורה, ירוקה בזמן הקלדה, פינות 8. */
+@Composable
+fun RoadTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = false,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
+        label = label, placeholder = placeholder, singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        shape = RoadShape,
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = RoadGreen, unfocusedBorderColor = RoadLine,
+            focusedLabelColor = RoadGreen, cursorColor = RoadGreen,
+            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White
+        )
+    )
+}
+
+/** בחירה אחת מכמה (כמו fchip באתר): הנבחר בשחור מלא. */
 @Composable
 fun RoadChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier
             .padding(vertical = 2.dp)
-            .background(if (selected) RoadGreen else Color.White, RoadShape)
-            .border(1.dp, if (selected) RoadGreen else RoadLine, RoadShape)
+            .background(if (selected) RoadInk else Color.White, shape)
+            .border(2.dp, if (selected) RoadInk else Color(0xFF9AA39B), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(label, color = if (selected) Color.White else RoadInk, fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
@@ -136,7 +167,7 @@ fun RoadHeader(subtitle: String? = null, trailing: @Composable () -> Unit = {}) 
 @Composable
 fun RoadStripe(modifier: Modifier = Modifier) {
     androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(6.dp).background(RoadGreen)) {
-        val dash = 26.dp.toPx(); val gap = 18.dp.toPx()
+        val dash = 32.dp.toPx(); val gap = 24.dp.toPx() // כמו פס ההפרדה באתר
         var x = size.width
         while (x > 0f) {
             drawRect(RoadYellow, topLeft = androidx.compose.ui.geometry.Offset(maxOf(0f, x - dash), 0f),
