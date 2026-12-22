@@ -63,12 +63,42 @@ class ScreensPreviewTest {
         }
     }
 
+    /**
+     * בסביבת הציור אין שירותי מערכת כמו ניהול מכשיר. מחזירים להם תחליף ריק (Mockito),
+     * כדי שהמסכים יצוירו. זה רק לתצוגה; באפליקציה האמיתית לא משתנה כלום.
+     */
+    private class PreviewContext(base: android.content.Context) : android.content.ContextWrapper(base) {
+        private val mocks = HashMap<String, Any>()
+        private val classes = mapOf(
+            android.content.Context.DEVICE_POLICY_SERVICE to android.app.admin.DevicePolicyManager::class.java,
+            android.content.Context.USER_SERVICE to android.os.UserManager::class.java,
+            android.content.Context.CONNECTIVITY_SERVICE to android.net.ConnectivityManager::class.java,
+            android.content.Context.NOTIFICATION_SERVICE to android.app.NotificationManager::class.java,
+            android.content.Context.CLIPBOARD_SERVICE to android.content.ClipboardManager::class.java,
+            android.content.Context.WIFI_SERVICE to android.net.wifi.WifiManager::class.java,
+            android.content.Context.TELEPHONY_SERVICE to android.telephony.TelephonyManager::class.java,
+            android.content.Context.ACTIVITY_SERVICE to android.app.ActivityManager::class.java,
+            android.content.Context.APP_OPS_SERVICE to android.app.AppOpsManager::class.java,
+            android.content.Context.POWER_SERVICE to android.os.PowerManager::class.java,
+            android.content.Context.BATTERY_SERVICE to android.os.BatteryManager::class.java,
+        )
+        override fun getApplicationContext(): android.content.Context = this
+        override fun getSystemService(name: String): Any? =
+            try { super.getSystemService(name) ?: mockFor(name) } catch (_: Throwable) { mockFor(name) }
+        private fun mockFor(name: String): Any? =
+            classes[name]?.let { c -> mocks.getOrPut(name) { org.mockito.Mockito.mock(c) } }
+        override fun getPackageManager(): android.content.pm.PackageManager =
+            try { super.getPackageManager() } catch (_: Throwable) { org.mockito.Mockito.mock(android.content.pm.PackageManager::class.java) }
+    }
+
     @Composable
     private fun Frame(content: @Composable () -> Unit) {
+        val ctx = androidx.compose.runtime.remember { PreviewContext(paparazzi.context) }
         KosherRideTheme {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
-                LocalActivityResultRegistryOwner provides registry
+                LocalActivityResultRegistryOwner provides registry,
+                LocalContext provides ctx
             ) { Surface(Modifier.fillMaxSize()) { content() } }
         }
     }
