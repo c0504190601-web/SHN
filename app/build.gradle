@@ -14,8 +14,8 @@ android {
         applicationId 'com.kosherride.filter'
         minSdk 26
         targetSdk 35
-        versionCode 66
-        versionName '3.57'
+        versionCode 67
+        versionName '3.58'
         vectorDrawables { useSupportLibrary true }
     }
 

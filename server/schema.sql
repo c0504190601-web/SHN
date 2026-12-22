@@ -54,3 +54,27 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS reported JSONB;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS reported_at TIMESTAMPTZ;
 -- רשימת האפליקציות במכשיר: שם, חבילה, מערכת, אייקון
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS apps JSONB;
+
+-- הודעות בין המכשיר למנהל (טקסט בלבד)
+CREATE TABLE IF NOT EXISTS messages (
+    id              BIGSERIAL PRIMARY KEY,
+    device_id       INTEGER REFERENCES devices(id) ON DELETE CASCADE,
+    from_admin      BOOLEAN NOT NULL,
+    body            TEXT NOT NULL,
+    read_by_admin   BOOLEAN DEFAULT false,
+    read_by_device  BOOLEAN DEFAULT false,
+    created_at      TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_messages_device ON messages(device_id, id);
+
+-- מתי המכשיר דיווח לראשונה שאין לו ניהול (Device Owner). מתאפס כשהניהול חוזר.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS owner_lost_at TIMESTAMPTZ;
+-- תיעוד מכשירים שנמחקו אוטומטית מהאתר
+CREATE TABLE IF NOT EXISTS device_removals (
+    id          BIGSERIAL PRIMARY KEY,
+    device_id   INTEGER,
+    name        TEXT,
+    model       TEXT,
+    reason      TEXT,
+    removed_at  TIMESTAMPTZ DEFAULT now()
+);

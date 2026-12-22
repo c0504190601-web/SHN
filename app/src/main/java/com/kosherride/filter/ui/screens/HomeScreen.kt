@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.kosherride.filter.ui.fullSpan
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -55,7 +57,7 @@ import com.kosherride.filter.ui.theme.TextPrimary
 private val TABS = listOf("לוח בקרה", "אפליקציות", "חומת אש", "סינון", "אבחון", "הגבלות", "יומן")
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(initialTab: Int = 0) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // אתחול חד-פעמי של רשימת האפליקציות ה"ידועות" — לזיהוי חדשות בהמשך.
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -64,72 +66,114 @@ fun HomeScreen() {
             store.seedKnownIfEmpty(com.kosherride.filter.apps.AppRepository(ctx).allPackageNames())
         }
     }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(initialTab) }
 
-    Column(Modifier.fillMaxSize()) {
-        // כותרת: פס ירוק עם הלוגו ומספר המכשיר, וקו הפרדה צהוב
-        com.kosherride.filter.ui.RoadHeader {
-            // לוחית מספר המכשיר, כמו באתר
-            val num = deviceNumberState()
-            if (num != null) Column(
-                Modifier.background(Color.White, com.kosherride.filter.ui.RoadShape)
-                    .padding(horizontal = 12.dp, vertical = 3.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("מכשיר", color = com.kosherride.filter.ui.theme.RoadGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(num, color = com.kosherride.filter.ui.theme.RoadGreen, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // מסך רחב לרוחב (מולטימדיה): תפריט צד וכרטיסים בשני טורים. טלפון לאורך: לשוניות למעלה וטור אחד.
+        val wide = maxWidth >= 640.dp && maxWidth > maxHeight
+        // רקע אפור בהיר וכרטיסים לבנים, כמו באתר
+        Column(Modifier.fillMaxSize().background(com.kosherride.filter.ui.theme.RoadBg)) {
+            // כותרת: פס ירוק עם הלוגו ומספר המכשיר בלוחית רישוי, וקו הפרדה צהוב
+            com.kosherride.filter.ui.RoadHeader {
+                com.kosherride.filter.ui.rememberDeviceNumber()?.let { com.kosherride.filter.ui.LicensePlate(it) }
             }
-        }
-        ScrollableTabRow(
-            selectedTabIndex = tab,
-            edgePadding = 6.dp,
-            containerColor = com.kosherride.filter.ui.theme.RoadInk,
-            contentColor = com.kosherride.filter.ui.theme.RoadYellow,
-            indicator = {},
-            divider = {}
-        ) {
-            TABS.forEachIndexed { i, title ->
-                Tab(
-                    selected = tab == i, onClick = { tab = i },
-                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 1.dp)
-                        .background(
-                            if (tab == i) Color(0xFF2A2D2B) else Color.Transparent,
-                            androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
-                        ),
-                    selectedContentColor = com.kosherride.filter.ui.theme.RoadYellow,
-                    unselectedContentColor = Color(0xFFC9CEC8),
-                    text = { Text(title, fontSize = 14.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
-                )
-            }
-        }
-        // לשונית האפליקציות מנהלת גלילה בעצמה (LazyColumn); השאר בגלילה רגילה.
-        if (tab == 1) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)
-                    .widthIn(max = 720.dp)
-            ) { AppsScreen() }
-        } else {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
-                    when (tab) {
-                        0 -> DashboardTab()
-                        2 -> FirewallTab()
-                        3 -> FilteringTab()
-                        4 -> DiagnosticsTab()
-                        5 -> RestrictionsTab()
-                        else -> LogTab()
-                    }
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    SideRail(tab) { tab = it }
+                    TabContent(tab, wide = true, Modifier.weight(1f))
                 }
+            } else {
+                TopTabs(tab) { tab = it }
+                TabContent(tab, wide = false, Modifier.fillMaxSize())
             }
         }
     }
 }
 
+/** לשוניות למעלה (טלפון לאורך). */
 @Composable
-private fun DashboardTab() {
+private fun TopTabs(tab: Int, onSelect: (Int) -> Unit) {
+    ScrollableTabRow(
+        selectedTabIndex = tab,
+        edgePadding = 6.dp,
+        containerColor = com.kosherride.filter.ui.theme.RoadInk,
+        contentColor = com.kosherride.filter.ui.theme.RoadYellow,
+        indicator = {},
+        divider = {}
+    ) {
+        TABS.forEachIndexed { i, title ->
+            Tab(
+                selected = tab == i, onClick = { onSelect(i) },
+                modifier = Modifier.padding(vertical = 4.dp, horizontal = 1.dp)
+                    .background(
+                        if (tab == i) Color(0xFF2A2D2B) else Color.Transparent,
+                        androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
+                    ),
+                selectedContentColor = com.kosherride.filter.ui.theme.RoadYellow,
+                unselectedContentColor = Color(0xFFC9CEC8),
+                text = { Text(title, fontSize = 14.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal) }
+            )
+        }
+    }
+}
+
+/** תפריט צד (מסך רחב). בימין לשמאל הוא מופיע בצד ימין. */
+@Composable
+private fun SideRail(tab: Int, onSelect: (Int) -> Unit) {
+    Column(
+        Modifier.width(150.dp).fillMaxHeight()
+            .background(com.kosherride.filter.ui.theme.RoadInk)
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp)
+    ) {
+        TABS.forEachIndexed { i, title ->
+            val sel = tab == i
+            Text(
+                title,
+                color = if (sel) com.kosherride.filter.ui.theme.RoadYellow else Color(0xFFC9CEC8),
+                fontSize = 16.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                    .background(if (sel) Color(0xFF2A2D2B) else Color.Transparent,
+                        androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabContent(tab: Int, wide: Boolean, modifier: Modifier) {
+    // לשונית האפליקציות מנהלת גלילה בעצמה (LazyColumn); השאר בגלילה רגילה.
+    if (tab == 1) {
+        Column(
+            modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                .then(if (wide) Modifier else Modifier.widthIn(max = 720.dp))
+        ) { AppsScreen() }
+        return
+    }
+    Column(
+        modifier.verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        val body: @Composable () -> Unit = {
+            when (tab) {
+                0 -> DashboardTab(wide)
+                2 -> FirewallTab()
+                3 -> FilteringTab()
+                4 -> DiagnosticsTab()
+                5 -> RestrictionsTab()
+                else -> LogTab()
+            }
+        }
+        // ביומן שורות ארוכות, ולכן טור אחד גם במסך רחב
+        if (wide && tab != 6) com.kosherride.filter.ui.MasonryColumns(Modifier.fillMaxWidth()) { body() }
+        else Column(Modifier.fillMaxWidth().then(if (wide) Modifier else Modifier.widthIn(max = 720.dp))) { body() }
+    }
+}
+
+@Composable
+private fun DashboardTab(wide: Boolean = false) {
     val ctx = LocalContext.current
     val owner = remember { DeviceOwnerManager(ctx) }
     val diag = remember { Diagnostics(ctx) }
@@ -138,6 +182,14 @@ private fun DashboardTab() {
     val info = remember(refresh) { diag.deviceInfo() }
     var activationMsg by remember { mutableStateOf<String?>(null) }
 
+    // ניהול לא מופעל: אשף ההפעלה הוא הדבר הראשון בלוח הבקרה, על כל הרוחב
+    val activation: @Composable () -> Unit = {
+        KCard("הפעלת ניהול המכשיר", modifier = if (wide) Modifier.fullSpan() else Modifier) {
+            ActivationPanel(onActivated = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) })
+        }
+    }
+    if (!isDO) activation()
+
     ServerCard(refreshKey = refresh, onChanged = { refresh++ })
 
     WatermarkCard()
@@ -145,7 +197,7 @@ private fun DashboardTab() {
     KCard("מצב הגנה") {
         Text(
             if (isDO) "המכשיר מנוהל. ההגבלות והחסימות פעילות."
-            else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\" למטה.",
+            else "ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו. מפעילים אותו בכרטיס \"הפעלת ניהול המכשיר\".",
             color = if (isDO) NeonGreen else NeonAmber, fontSize = 15.sp, fontWeight = FontWeight.Medium
         )
     }
@@ -154,11 +206,6 @@ private fun DashboardTab() {
 
     ReleaseCard(onDone = { refresh++ })
 
-    if (!isDO) {
-        KCard("הפעלת ניהול המכשיר") {
-            ActivationPanel(onActivated = { refresh++; com.kosherride.filter.sync.SyncScheduler.now(ctx) })
-        }
-    }
 }
 
 @Composable
@@ -389,19 +436,6 @@ private fun WatermarkCard() {
 }
 
 /** מספר המכשיר מהשרת; מתעדכן לבד כשהרישום מסתיים. */
-@Composable
-private fun deviceNumberState(): String? {
-    val ctx = LocalContext.current
-    val prefs = remember { com.kosherride.filter.security.Prefs(ctx) }
-    var num by remember { mutableStateOf(prefs.deviceId?.takeIf { prefs.isEnrolled }) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (num == null) {
-            kotlinx.coroutines.delay(3000)
-            num = prefs.deviceId?.takeIf { prefs.isEnrolled }
-        }
-    }
-    return num
-}
 
 @Composable
 private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
@@ -409,7 +443,7 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
     val prefs = remember { com.kosherride.filter.security.Prefs(ctx) }
     val owner = remember { DeviceOwnerManager(ctx) }
     val scope = rememberCoroutineScope()
-    val num = deviceNumberState()
+    val num = com.kosherride.filter.ui.rememberDeviceNumber()
     val isDO = remember(refreshKey) { owner.isDeviceOwner() }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }

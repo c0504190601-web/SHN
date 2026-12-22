@@ -99,3 +99,25 @@ button:active{transform:scale(.98)}
 .logo-sm{width:26px;height:32px}
 .login-logo{text-align:center;margin-top:28px}
 .logo-lg{width:96px;height:118px}
+
+/* הודעות */
+.msgchip{background:var(--yellow);color:var(--ink);cursor:pointer}
+.tabbadge{background:var(--yellow);color:var(--ink);border-radius:9px;padding:0 6px;font-size:12px;font-weight:800;margin-right:4px}
+.msgbox{max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg);border-radius:10px;min-height:120px}
+.msg{max-width:78%;padding:8px 12px;border-radius:10px;word-break:break-word}
+.msg .mtext{white-space:pre-wrap}
+.msg.them{align-self:flex-end;background:#fff;border:1px solid var(--elev)}
+.msg.me{align-self:flex-start;background:var(--cyan);color:#fff}
+.msg .mtime{font-size:11px;opacity:.75;margin-top:3px}
+.msgform{display:flex;gap:8px;margin-top:10px;align-items:flex-end}
+.msgform textarea{flex:1;resize:vertical;font:inherit;padding:8px 10px;border:2px solid #9AA39B;border-radius:8px}
+
+.topbar{display:flex;justify-content:flex-start;margin-bottom:10px}
+.warnchip{background:#FFF1D6;color:var(--amber);border:1px solid var(--amber)}
+.inrow{padding:10px 12px;border-radius:10px;margin-top:8px;background:var(--bg);cursor:pointer;border:2px solid transparent}
+.inrow:hover{border-color:var(--elev)}
+.inrow.new{background:#FFF8E1;border-color:var(--yellow)}
+.inhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inhead .plate{font-size:16px}
+.inttime{margin-right:auto}
+.inbody{margin-top:6px;white-space:pre-wrap;word-break:break-word}

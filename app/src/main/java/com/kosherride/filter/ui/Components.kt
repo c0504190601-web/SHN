@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,9 +45,9 @@ import com.kosherride.filter.ui.theme.RoadInk
 import com.kosherride.filter.ui.theme.RoadLine
 
 @Composable
-fun KCard(title: String? = null, content: @Composable () -> Unit) {
+fun KCard(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
             .background(SurfaceDark, RoundedCornerShape(12.dp))
@@ -244,4 +248,125 @@ fun KeyValueRow(label: String, value: String) {
         Text(label, color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
         Text(value, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+
+// ======================================================================
+// פריסה לרוחב (מסכי מולטימדיה)
+// ======================================================================
+
+/** כרטיס שתופס את שני הטורים בפריסה לרוחב (למשל אשף ההפעלה). */
+fun Modifier.fullSpan(): Modifier = this.layoutId("full")
+
+/**
+ * כרטיסים בשני טורים: כל כרטיס נכנס לטור הקצר יותר (כמו באתר ובהדמיה).
+ * כרטיס עם fullSpan() נפרש על כל הרוחב, מתחת לשני הטורים עד אליו.
+ * בימין לשמאל הטור הראשון מימין (placeRelative).
+ */
+@Composable
+fun MasonryColumns(
+    modifier: Modifier = Modifier,
+    gap: androidx.compose.ui.unit.Dp = 12.dp,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val full = constraints.maxWidth
+        val colW = ((full - gapPx) / 2).coerceAtLeast(0)
+        val heights = intArrayOf(0, 0)
+        data class P(val p: androidx.compose.ui.layout.Placeable, val x: Int, val y: Int)
+        val placed = ArrayList<P>()
+        for (m in measurables) {
+            if (m.layoutId == "full") {
+                val top = maxOf(heights[0], heights[1])
+                val pl = m.measure(androidx.compose.ui.unit.Constraints(minWidth = full, maxWidth = full))
+                placed.add(P(pl, 0, top))
+                heights[0] = top + pl.height; heights[1] = heights[0]
+            } else {
+                val c = if (heights[1] < heights[0]) 1 else 0
+                val pl = m.measure(androidx.compose.ui.unit.Constraints(minWidth = colW, maxWidth = colW))
+                placed.add(P(pl, if (c == 0) 0 else colW + gapPx, heights[c]))
+                heights[c] += pl.height
+            }
+        }
+        layout(full, maxOf(heights[0], heights[1])) {
+            placed.forEach { it.p.placeRelative(it.x, it.y) }
+        }
+    }
+}
+
+/** מספר מכשיר בעיצוב לוחית רישוי ישראלית, כמו באתר: צהוב, ספרות שחורות, פס כחול עם דגל ו-IL משמאל. */
+@Composable
+fun LicensePlate(number: String, modifier: Modifier = Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 22.sp) {
+    val plateYellow = Color(0xFFF7D117)
+    val ilBlue = Color(0xFF0038B8)
+    // הלוחית תמיד משמאל לימין, גם בממשק עברי
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+    ) {
+        Row(
+            modifier
+                .border(2.dp, RoadInk, RoundedCornerShape(4.dp))
+                .background(plateYellow, RoundedCornerShape(4.dp))
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                Modifier.background(ilBlue, RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp))
+                    .fillMaxHeight()
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+            ) {
+                IsraelFlag(Modifier.width(14.dp).height(10.dp))
+                Text("IL", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, lineHeight = 9.sp)
+            }
+            Text(
+                number, color = RoadInk, fontSize = fontSize, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.sp, lineHeight = fontSize,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 1.dp)
+            )
+        }
+    }
+}
+
+
+/** דגל ישראל קטן: לבן, שני פסים כחולים ומגן דוד. */
+@Composable
+private fun IsraelFlag(modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val blue = Color(0xFF0038B8)
+        val w = size.width; val h = size.height
+        drawRect(Color.White)
+        drawRect(blue, topLeft = androidx.compose.ui.geometry.Offset(0f, h * 0.1f), size = androidx.compose.ui.geometry.Size(w, h * 0.15f))
+        drawRect(blue, topLeft = androidx.compose.ui.geometry.Offset(0f, h * 0.75f), size = androidx.compose.ui.geometry.Size(w, h * 0.15f))
+        val cx = w / 2; val cy = h / 2; val r = h * 0.2f
+        val sw = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.05f)
+        for (up in listOf(true, false)) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                for (k in 0..2) {
+                    val a = Math.toRadians((if (up) -90.0 else 90.0) + k * 120.0)
+                    val x = cx + r * Math.cos(a).toFloat(); val y = cy + r * Math.sin(a).toFloat()
+                    if (k == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+            drawPath(path, blue, style = sw)
+        }
+    }
+}
+
+/** מספר המכשיר (100, 101...) אחרי הרישום לשרת; מתעדכן לבד כשהמספר מגיע. null עד אז. */
+@Composable
+fun rememberDeviceNumber(): String? {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = androidx.compose.runtime.remember { com.kosherride.filter.security.Prefs(ctx) }
+    var num by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(runCatching { prefs.deviceId?.takeIf { prefs.isEnrolled } }.getOrNull()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (num == null) {
+            kotlinx.coroutines.delay(3000)
+            num = runCatching { prefs.deviceId?.takeIf { prefs.isEnrolled } }.getOrNull()
+        }
+    }
+    return num
 }
