@@ -118,6 +118,7 @@ object PolicyMapper {
             val mgr = com.kosherride.filter.apps.AppManager(ctx)
             val store = com.kosherride.filter.apps.AppPolicyStore(ctx)
             var netChanged = false
+            val installed = com.kosherride.filter.apps.AppRepository(ctx).allPackageNames()
             a.keys().forEach { pkg ->
                 val o = a.optJSONObject(pkg) ?: return@forEach
                 // "net:false + pending:true" הוא רק דיווח של המכשיר על אפליקציה שממתינה לאישור — לא החלטה של המנהל.
@@ -139,6 +140,11 @@ object PolicyMapper {
                 }
                 val req = o.optLong("learnRequest", 0L)
                 if (req > ds.lastLearnRequest(pkg)) { ds.setLastLearnRequest(pkg, req); ds.startLearning(pkg) }
+                if (pkg !in installed) {
+                    if (o.has("hidden") || o.has("suspended") || o.has("noUninstall"))
+                        store.setDeferred(pkg, listOf("hidden", "suspended", "noUninstall").filter { o.optBoolean(it, false) }.toSet())
+                    return@forEach
+                }
                 if (o.has("hidden") && o.optBoolean("hidden") != mgr.isHidden(pkg)) mgr.setHidden(pkg, o.optBoolean("hidden"))
                 if (o.has("suspended") && o.optBoolean("suspended") != mgr.isSuspended(pkg)) mgr.setSuspended(pkg, o.optBoolean("suspended"))
                 if (o.has("noUninstall") && o.optBoolean("noUninstall") != mgr.isUninstallBlocked(pkg)) mgr.setUninstallBlocked(pkg, o.optBoolean("noUninstall"))
