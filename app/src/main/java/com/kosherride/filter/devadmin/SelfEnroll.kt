@@ -7,7 +7,7 @@ import dadb.Dadb
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.SocketTimeoutException
+import java.io.InterruptedIOException
 
 /**
  * הפעלת ניהול המכשיר (Device Owner) מתוך הטלפון עצמו — בלי מחשב ובלי רוט (מכשירי מולטימדיה).
@@ -56,6 +56,8 @@ object SelfEnroll {
         log("ממתין לחיבור…")
         val port = waitForPort()
         if (port < 0) {
+            // לא משאירים את ההגדרה של פורט 5555 (אחרת היא תיפתח בהפעלה מחדש הבאה של ADB)
+            if (!setpropRefused) closeInternalAdb()
             EventLog.warn(ctx, "SelfEnroll", "ADB פנימי לא נפתח (setprop נדחה=$setpropRefused)")
             val msg = when {
                 !ActivationHelper.isAdbEnabled(ctx) ->
@@ -73,30 +75,46 @@ object SelfEnroll {
         log("מתחבר. אם מופיע חלון \"לאפשר ניפוי באגים?\" — סמן \"אפשר תמיד\" ולחץ אישור.")
         var dpmOut = ""
         var ok = false
-        try {
-            Dadb.create(HOST, port, keyPair(ctx), connectTimeout = 3_000, socketTimeout = APPROVE_TIMEOUT_MS).use { d ->
-                d.shell("echo ok") // לחיצת היד; כאן מופיע חלון האישור בפעם הראשונה
-                log("מחובר ✓")
-                log("מפעיל את הניהול…")
-                val r = d.shell("dpm set-device-owner $RECEIVER")
-                dpmOut = (r.output + "\n" + r.errorOutput).trim()
-                if (dpmOut.isNotEmpty()) log("  $dpmOut")
-                ok = waitForOwner(owner)
-                if (ok) runCatching { d.shell("appops set $PKG SYSTEM_ALERT_WINDOW allow") }
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                Dadb.create(HOST, port, keyPair(ctx), connectTimeout = 3_000, socketTimeout = APPROVE_TIMEOUT_MS).use { d ->
+                    d.shell("echo ok") // לחיצת היד; כאן מופיע חלון האישור בפעם הראשונה
+                    log("מחובר ✓")
+                    log("מפעיל את הניהול…")
+                    val r = d.shell("dpm set-device-owner $RECEIVER")
+                    dpmOut = (r.output + "\n" + r.errorOutput).trim()
+                    if (dpmOut.isNotEmpty()) log("  $dpmOut")
+                    ok = waitForOwner(owner)
+                    if (ok) runCatching { d.shell("appops set $PKG SYSTEM_ALERT_WINDOW allow") }
+                }
+                break
+            } catch (e: InterruptedIOException) {
+                // כולל SocketTimeoutException: החלון לא אושר בזמן
+                closeInternalAdb()
+                // כשניפוי הבאגים כבוי, חלון האישור לא מופיע בכלל — אז זו הסיבה האמיתית
+                val msg = if (!ActivationHelper.isAdbEnabled(ctx))
+                    "ניפוי הבאגים כבוי. חזור לשלב 2, הדלק את \"ניפוי באגים ב-USB\" ונסה שוב."
+                else
+                    "לא התקבל אישור לחלון \"לאפשר ניפוי באגים?\". לחץ שוב \"הפעל ניהול\" ואשר את החלון."
+                EventLog.warn(ctx, "SelfEnroll", "פג הזמן לאישור ניפוי באגים")
+                log(msg)
+                return Result(false, msg)
+            } catch (e: Exception) {
+                log("  ${e.message ?: e.javaClass.simpleName}")
+                // ייתכן שהתחברנו ל-adbd הישן בדיוק כשהופעל מחדש — מנסים פעם נוספת
+                if (attempt < 2) {
+                    log("מנסה שוב…")
+                    Thread.sleep(1500)
+                    continue
+                }
+                closeInternalAdb()
+                val msg = "החיבור נסגר לפני שהושלם. אם הופיע חלון ניפוי באגים — אשר אותו, ולחץ שוב \"הפעל ניהול\"."
+                EventLog.warn(ctx, "SelfEnroll", "חיבור נכשל: ${e.message}")
+                log(msg)
+                return Result(false, msg)
             }
-        } catch (e: SocketTimeoutException) {
-            closeInternalAdb()
-            val msg = "לא התקבל אישור לחלון \"לאפשר ניפוי באגים?\". לחץ שוב \"הפעל ניהול\" ואשר את החלון."
-            EventLog.warn(ctx, "SelfEnroll", "פג הזמן לאישור ניפוי באגים")
-            log(msg)
-            return Result(false, msg)
-        } catch (e: Exception) {
-            closeInternalAdb()
-            log("  ${e.message ?: e.javaClass.simpleName}")
-            val msg = "החיבור נסגר לפני שהושלם. אם הופיע חלון ניפוי באגים — אשר אותו, ולחץ שוב \"הפעל ניהול\"."
-            EventLog.warn(ctx, "SelfEnroll", "חיבור נכשל: ${e.message}")
-            log(msg)
-            return Result(false, msg)
         }
 
         // 4. סגירת ה-ADB הפנימי

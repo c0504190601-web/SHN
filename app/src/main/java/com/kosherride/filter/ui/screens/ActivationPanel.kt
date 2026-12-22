@@ -170,9 +170,9 @@ private fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit) {
         ActivationHelper.copy(ctx, code)
         copied = code
         ActivationHelper.showCodesNotification(ctx)
-        awaitingFrom = from
         stillOff = false
-        ActivationHelper.openDeveloperOptions(ctx)
+        // אם שום מסך הגדרות לא נפתח — לא מחכים לחזרה (אחרת השלב יתקדם בטעות)
+        awaitingFrom = if (ActivationHelper.openDeveloperOptions(ctx)) from else 0
     }
 
     // הקוד תלוי בשעה, ומצב ניפוי הבאגים יכול להשתנות — מתעדכנים כל 1.5 שניות
@@ -185,7 +185,7 @@ private fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit) {
     }
 
     // חזרה מההגדרות: מתקדמים לבד לשלב הנכון
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
             if (e != androidx.lifecycle.Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
