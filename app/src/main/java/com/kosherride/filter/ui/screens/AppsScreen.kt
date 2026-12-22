@@ -128,6 +128,7 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall(onChanged)
     val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, st.info.packageName) {
         value = withContext(Dispatchers.IO) { IconLoader.load(ctx, st.info.packageName) }
     }
@@ -184,9 +185,14 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, onChanged: () -> Unit) {
             ToggleRow("אינטרנט", st.netAllowed) {
                 mgr.setNetAllowed(st.info.packageName, it)
                 com.kosherride.filter.firewall.FirewallController(ctx).rebuild() // השינוי חל מיד
+                if (!it) ensureFw() // חסימה צריכה חומת אש פועלת
                 onChanged()
             }
-            ToggleRow("חסימת דפדפן פנימי", st.inAppBrowserBlocked) { mgr.setInAppBrowserBlocked(st.info.packageName, it); onChanged() }
+            ToggleRow("חסימת דפדפן פנימי", st.inAppBrowserBlocked) {
+                mgr.setInAppBrowserBlocked(st.info.packageName, it)
+                if (it) ensureFw()
+                onChanged()
+            }
             if (st.inAppBrowserBlocked) BrowserLearnBox(st.info.packageName)
             ToggleRow("הסתרה מהמסך", st.hidden) { msg = mgr.setHidden(st.info.packageName, it).message; onChanged() }
             ToggleRow("השעיה (לא נפתחת)", st.suspended) { msg = mgr.setSuspended(st.info.packageName, it).message; onChanged() }
@@ -212,7 +218,6 @@ private fun BrowserLearnBox(pkg: String) {
     val learning = remember(tick) { ds.isLearning(pkg) }
     val list = remember(tick) { ds.appAllowed(pkg).sorted() }
     val minsLeft = remember(tick) { ((ds.learnUntil(pkg) - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(0) }
-    val fwReady = remember { com.kosherride.filter.firewall.FirewallController(ctx).let { it.isRunning() && it.filterMode() } }
     androidx.compose.runtime.LaunchedEffect(learning) {
         while (learning) { kotlinx.coroutines.delay(2000); tick++ }
     }
@@ -232,10 +237,7 @@ private fun BrowserLearnBox(pkg: String) {
         } else {
             Text("נלמדו ${list.size} כתובות. כל אתר אחר שייפתח מתוך האפליקציה ייחסם.", color = TextPrimary, fontSize = 12.sp)
         }
-        if (!fwReady) Text(
-            "פועל רק כשחומת האש דלוקה במצב \"סינון אתרים\" (אנדרואיד 10 ומעלה).",
-            color = NeonAmber, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp)
-        )
+        com.kosherride.filter.ui.FirewallOffNotice(filterOnly = true)
         if (list.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 6.dp)) {
                 list.forEach { d ->

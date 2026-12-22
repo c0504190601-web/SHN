@@ -61,6 +61,7 @@ class LogicTest {
     private lateinit var info: PackageInfo
 
     @Before fun setup() {
+        fwRunning(false)
         // מצב התהליך מתאפס כאילו האפליקציה עלתה מחדש
         for ((n, v) in listOf("rebooting" to false))
             AppUpdater::class.java.getDeclaredField(n).apply { isAccessible = true }.set(AppUpdater, v)
@@ -198,5 +199,87 @@ class LogicTest {
         val ds = (1..8).map { DomainStore(ctx) }; val ap = (1..8).map { AppPolicyStore(ctx) }
         (0 until 8).map { t -> Thread { repeat(100) { ds[t].addAppAllowed("p", "h$t-$it.com"); ap[t].markKnown("a$t-$it") } }.apply { start() } }.forEach { it.join() }
         assertEquals(800, DomainStore(ctx).appAllowed("p").size); assertEquals(800, AppPolicyStore(ctx).knownPackages().size)
+    }
+
+    // ---- חומת האש נדלקת וננעלת לבד ----
+    private val me = "com.kosherride.filter"
+    private fun prefs() = ctx.getSharedPreferences("kosherride_prefs", 0)
+    private fun fwRunning(v: Boolean) =
+        com.kosherride.filter.firewall.FirewallVpnService::class.java.getDeclaredField("running").apply { isAccessible = true }.set(null, v)
+    private fun fw(running: Boolean = false): com.kosherride.filter.firewall.FirewallController { fwRunning(running); return com.kosherride.filter.firewall.FirewallController(ctx) }
+    private fun turnedOn(n: Int = 1) = verify(dpm, times(n)).setAlwaysOnVpnPackage(any(), eq(me), eq(false))
+    private fun apply(json: String) = com.kosherride.filter.sync.PolicyMapper.apply(ctx, org.json.JSONObject(json))
+
+    @Test fun nothingBlocked_firewallNotTouched() {
+        assertNull(fw().ensure()); turnedOn(0); assertFalse(prefs().getBoolean("fw_enabled", false))
+    }
+
+    @Test fun blockingAnApp_turnsOnAndLocks() {
+        AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        fw().ensure()
+        turnedOn(); assertTrue(prefs().getBoolean("fw_enabled", false))
+        for (r in listOf(UserManager.DISALLOW_CONFIG_VPN, UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADD_USER)) verify(dpm).addUserRestriction(any(), eq(r))
+        verify(ctx).startService(any())
+    }
+
+    @Test fun alwaysOnRefused_isNotLocked() {
+        AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        doThrow(UnsupportedOperationException()).`when`(dpm).setAlwaysOnVpnPackage(any(), any(), anyBoolean())
+        fw().ensure(); verify(dpm, never()).addUserRestriction(any(), any())
+    }
+
+    @Test fun eachFilterFeature_switchesToFilterMode() {
+        val on = listOf<() -> Unit>(
+            { com.kosherride.filter.filter.AdBlocker(ctx).enabled = true }, { com.kosherride.filter.filter.MapsFilter(ctx).enabled = true },
+            { AppPolicyStore(ctx).setInAppBrowserBlocked("a.b", true) }, { DomainStore(ctx).addBlocked("x.com") },
+            { DomainStore(ctx).listMode = DomainStore.ListMode.ALLOW })
+        for (f in on) {
+            store.clear(); prefs().edit().putBoolean("fw_filter_mode", false).commit(); f(); fw().ensure()
+            assertTrue(prefs().getBoolean("fw_filter_mode", false)); assertTrue(prefs().getBoolean("fw_enabled", false))
+        }
+        turnedOn(on.size)
+    }
+
+    @Test fun blockedAppOnly_keepsChosenMode() {
+        prefs().edit().putBoolean("fw_filter_mode", false).commit(); AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        fw().ensure(); assertFalse(prefs().getBoolean("fw_filter_mode", true))
+    }
+
+    @Test fun wholeDeviceCut_isNotOpenedByAFilter_andFilterReturnsAfterwards() {
+        val f = fw(); f.setWholeDeviceCut(true)
+        assertTrue(prefs().getBoolean("fw_enabled", false)); assertFalse(prefs().getBoolean("fw_filter_mode", true))
+        fwRunning(true); com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; f.ensure()
+        assertFalse(prefs().getBoolean("fw_filter_mode", true)); assertTrue(f.blockWholeDevice())
+        f.setWholeDeviceCut(false); assertTrue(prefs().getBoolean("fw_filter_mode", false)); assertFalse(f.blockWholeDevice())
+    }
+
+    @Test fun siteTurnsFirewallOff_adsDoNotTurnItBackOn() {
+        prefs().edit().putBoolean("fw_enabled", true).commit(); fwRunning(true)
+        apply("""{"firewall":{"enabled":false,"filterMode":true},"adBlock":{"enabled":true},"mapsFilter":{"enabled":true,"extra":[]}}""")
+        turnedOn(0); assertFalse(prefs().getBoolean("fw_enabled", true)); assertTrue(com.kosherride.filter.filter.AdBlocker(ctx).enabled)
+        assertFalse(com.kosherride.filter.firewall.FirewallController(ctx).also { fwRunning(false) }.run { healIfDown(1); healIfDown(60_000) })
+    }
+
+    @Test fun siteTurnsFirewallOn_oncePerPolicy_andRespectsUnlockedExtras() {
+        fwRunning(false)
+        apply("""{"restrictions":{"vpn":true,"safe_boot":false},"firewall":{"enabled":true,"filterMode":true},"adBlock":{"enabled":true},"domains":{"mode":"BLOCK","blocked":["x.com"],"allowed":[]}}""")
+        turnedOn(); verify(ctx, times(1)).startService(any())
+        verify(dpm, never()).addUserRestriction(any(), eq(UserManager.DISALLOW_SAFE_BOOT)); verify(dpm).addUserRestriction(any(), eq(UserManager.DISALLOW_ADD_USER))
+    }
+
+    @Test fun stoppedFirewall_isRestarted_withSpacing_butNotDuringUpdate() {
+        val f = fw(); f.enable(); turnedOn(1)
+        assertFalse(f.healIfDown(1_000)); assertTrue(f.healIfDown(31_000)); turnedOn(2)
+        assertTrue(f.healIfDown(61_000)); assertTrue(f.healIfDown(91_000)); assertTrue(f.healIfDown(121_000)); assertFalse(f.healIfDown(151_000)); assertTrue(f.healIfDown(800_000))
+        fwRunning(true); assertFalse(f.healIfDown(900_000)); fwRunning(false)
+        upd().edit().putBoolean("lockdown", true).commit()
+        assertFalse(f.healIfDown(1_000_000)); assertFalse(f.healIfDown(1_100_000))
+    }
+
+    @Test fun turningOff_isNotUndone() {
+        AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        val f = fw(); f.ensure(); fwRunning(true); f.disable(); fwRunning(false)
+        assertFalse(f.healIfDown(1_000)); assertFalse(f.healIfDown(99_000)); turnedOn(1)
+        verify(dpm).setAlwaysOnVpnPackage(any(), isNull(), eq(false))
     }
 }

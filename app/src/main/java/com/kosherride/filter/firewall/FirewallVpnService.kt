@@ -131,7 +131,7 @@ class FirewallVpnService : VpnService() {
                 EventLog.error(this, "Firewall", "המנהרה לא נוצרה. ייתכן שחסר אישור VPN")
                 running = false; stopSelf(); null
             } else {
-                tun = fd; running = true; Prefs(this).firewallEnabled = true
+                tun = fd; running = true
                 EventLog.info(this, "Firewall", "חומת אש פעילה · מצב: $label")
                 fd
             }
@@ -204,7 +204,9 @@ class FirewallVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        EventLog.warn(this, "Firewall", "ההרשאה בוטלה (אולי VPN אחר), וחומת האש נעצרה")
+        // כיבוי מכוון עובר גם הוא כאן. אם זו תקלה, השירות הקבוע מדליק אותה מחדש (healIfDown)
+        if (Prefs(this).firewallEnabled) EventLog.warn(this, "Firewall", "המערכת ניתקה את חומת האש (אולי VPN אחר)")
+        else EventLog.info(this, "Firewall", "חומת האש כובתה")
         teardown(); stopSelf()
     }
 
