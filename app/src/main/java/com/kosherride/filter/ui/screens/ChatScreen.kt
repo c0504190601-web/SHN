@@ -79,7 +79,7 @@ fun ChatScreen(onBack: () -> Unit) {
             } finally { ChatStore.visible = false }
         }
     }
-    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size - 1) }
+    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) list.animateScrollToItem(msgs.size + 1) }
 
     fun send() {
         if (sending) return

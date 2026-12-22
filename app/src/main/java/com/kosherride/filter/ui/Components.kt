@@ -213,6 +213,7 @@ fun statusColor(s: CapabilityStatus): Color = when (s) {
     CapabilityStatus.NEEDS_DEVICE_OWNER -> NeonAmber
     CapabilityStatus.NEEDS_ROOT -> NeonAmber
     CapabilityStatus.NEEDS_PERMISSION -> NeonAmber
+    CapabilityStatus.DISABLED -> TextMuted
     CapabilityStatus.UNSUPPORTED -> NeonRed
     CapabilityStatus.UNKNOWN -> TextMuted
 }
@@ -220,9 +221,10 @@ fun statusColor(s: CapabilityStatus): Color = when (s) {
 fun statusLabel(s: CapabilityStatus): String = when (s) {
     CapabilityStatus.SUPPORTED -> "פועל"
     CapabilityStatus.FAILED -> "נכשל"
-    CapabilityStatus.NEEDS_DEVICE_OWNER -> "נדרש Device Owner"
-    CapabilityStatus.NEEDS_ROOT -> "נדרש Root"
+    CapabilityStatus.NEEDS_DEVICE_OWNER -> "נדרש ניהול מכשיר"
+    CapabilityStatus.NEEDS_ROOT -> "נדרש רוט"
     CapabilityStatus.NEEDS_PERMISSION -> "נדרשת הרשאה"
+    CapabilityStatus.DISABLED -> "כבוי"
     CapabilityStatus.UNSUPPORTED -> "לא נתמך"
     CapabilityStatus.UNKNOWN -> "דורש בדיקה"
 }

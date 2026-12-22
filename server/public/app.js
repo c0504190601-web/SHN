@@ -81,6 +81,7 @@ function pollList() {
 }
 
 async function showDevices() {
+  OPEN_SEQ++;
   clearTimeout(MSG_T);
   await flushSave();
   show('view-devices');
@@ -90,6 +91,7 @@ async function showDevices() {
     renderDeviceList(); noteUnread(); pollList(); loadRemovals();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    if (TOKEN) pollList(); // השרת אולי רק מתעורר: ממשיכים לנסות
   }
 }
 
@@ -159,6 +161,7 @@ async function loadRemovals() {
 
 // ===================== כל ההודעות =====================
 async function showInbox() {
+  OPEN_SEQ++;
   await flushSave();
   clearTimeout(MSG_T);
   show('view-inbox');
@@ -232,11 +235,14 @@ function goDevice(id, tab) {
   });
 }
 
+let OPEN_SEQ = 0;
 async function openDevice(id, tab) {
+  const seq = ++OPEN_SEQ;
   await flushSave();
   show('view-device');
   document.getElementById('deviceBody').innerHTML = '<div class="card muted">טוען…</div>';
   const d = await api('/devices/' + id);
+  if (seq !== OPEN_SEQ) return; // בינתיים נפתח מכשיר אחר, והתשובה הזו הגיעה באיחור
   CUR = d.device;
   REP = CUR.reported || {};
   CAT = Array.isArray(CUR.apps) ? CUR.apps : [];
@@ -247,7 +253,7 @@ async function openDevice(id, tab) {
   CUR.policy = POL;
   TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
   renderDevice();
-  loadEvents(id);
+  loadEvents(CUR.id);
 }
 
 function sw(on, onclick) {
@@ -563,7 +569,7 @@ function setMode(m) { POL.domains.mode = m; changed(); renderTab(); }
 // ---------- אבחון ----------
 // אותן תוויות כמו באפליקציה (Components.statusLabel)
 const DIAG_LABEL = { SUPPORTED: ['פועל', 'on'], FAILED: ['נכשל', 'm-red'], NEEDS_DEVICE_OWNER: ['נדרש ניהול מכשיר', 'm-amber'],
-  NEEDS_ROOT: ['נדרש רוט', 'm-amber'], NEEDS_PERMISSION: ['נדרשת הרשאה', 'm-amber'], UNSUPPORTED: ['לא נתמך', 'off'], UNKNOWN: ['דורש בדיקה', 'off'] };
+  NEEDS_ROOT: ['נדרש רוט', 'm-amber'], NEEDS_PERMISSION: ['נדרשת הרשאה', 'm-amber'], DISABLED: ['כבוי', 'off'], UNSUPPORTED: ['לא נתמך', 'off'], UNKNOWN: ['דורש בדיקה', 'off'] };
 function tabDiag() {
   const diag = Array.isArray(REP.diag) ? REP.diag : [];
   let h = `<div class="card"><h3>אבחון</h3><div class="muted">המצב בפועל של רכיבי ההגנה, כפי שהמכשיר מדווח.</div>${diag.length ? diag.map(r => {
@@ -727,7 +733,10 @@ async function saveName() {
 }
 
 async function loadEvents(id) {
-  try { EVENTS = (await api('/devices/' + id + '/events')).events || []; } catch { EVENTS = []; }
+  let ev = [];
+  try { ev = (await api('/devices/' + id + '/events')).events || []; } catch {}
+  if (!CUR || CUR.id !== id) return;
+  EVENTS = ev;
   renderEvents();
 }
 
