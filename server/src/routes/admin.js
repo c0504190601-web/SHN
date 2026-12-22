@@ -44,6 +44,7 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
   const r = await q(
     `SELECT id, name, model, android, device_owner, owner_lost_at, firewall_on, policy_version,
             applied_version, last_seen,
+            jsonb_path_query_first(reported, '$.info[*] ? (@[0] == "גרסת האפליקציה")[1]') #>> '{}' AS app_version,
             (now() - last_seen < interval '3 minutes') AS online,
             (SELECT count(*)::int FROM messages m WHERE m.device_id=devices.id AND NOT m.from_admin AND NOT m.read_by_admin) AS unread
      FROM devices WHERE admin_id=$1 ORDER BY id`,

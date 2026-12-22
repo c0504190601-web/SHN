@@ -78,3 +78,7 @@ jobs:
           gh release create "$TAG" KosherRide.apk --prerelease --target "$GITHUB_SHA" \
             --title "KosherRide APK $VER" \
             --notes "גרסה $VER, ענף ${GITHUB_REF_NAME}, קומיט ${GITHUB_SHA::7}. מתעדכן בכל בנייה."
+          # עותק קבוע לכל גרסה: המכשירים מורידים בדיוק את הגרסה שנשלחה מהאתר, גם אם יצאה כבר חדשה יותר
+          gh release delete "apk-v$VER" --yes --cleanup-tag || true
+          gh release create "apk-v$VER" KosherRide.apk --prerelease --target "$GITHUB_SHA" \
+            --title "KosherRide APK $VER (עותק קבוע)" --notes "קומיט ${GITHUB_SHA::7}"

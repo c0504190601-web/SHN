@@ -68,7 +68,8 @@ deviceRouter.get('/sync', requireDevice, async (req, res) => {
 deviceRouter.get('/ping', requireDevice, async (req, res) => {
   const r = await q('UPDATE devices SET last_seen=now() WHERE id=$1 RETURNING policy_version', [req.device.id]);
   const m = await q('SELECT count(*)::int AS n FROM messages WHERE device_id=$1 AND from_admin AND NOT read_by_device', [req.device.id]);
-  res.json({ version: r.rows[0]?.policy_version ?? 0, unread: m.rows[0].n });
+  const u = await q(`SELECT value->>'version' AS v FROM settings WHERE key='appUpdate'`);
+  res.json({ version: r.rows[0]?.policy_version ?? 0, unread: m.rows[0].n, update: u.rows[0]?.v || '' });
 });
 
 /**

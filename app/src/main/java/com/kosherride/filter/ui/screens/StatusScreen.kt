@@ -76,7 +76,7 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}, onUpdate: () -> U
     // תשובות מהמנהל שעוד לא נקראו (מתעדכן לבד)
     var unseen by remember { mutableStateOf(com.kosherride.filter.chat.ChatStore.unseen(ctx)) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        while (true) { kotlinx.coroutines.delay(3000); unseen = com.kosherride.filter.chat.ChatStore.unseen(ctx) }
+        while (true) { kotlinx.coroutines.delay(3000); unseen = com.kosherride.filter.chat.ChatStore.unseen(ctx); update = upd.available(ctx) }
     }
 
     fun refresh() {

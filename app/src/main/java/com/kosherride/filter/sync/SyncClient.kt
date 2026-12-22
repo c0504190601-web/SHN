@@ -54,6 +54,8 @@ class SyncClient(private val ctx: Context) {
         val resp = runCatching { request("GET", "$base/api/device/ping", null, token = token) }.getOrNull() ?: return null
         // תשובה חדשה מהמנהל: מושכים אותה מיד (התראה במכשיר)
         if (resp.optInt("unread", 0) > 0) runCatching { com.kosherride.filter.chat.ChatStore.pull(ctx) }
+        // המנהל שלח עדכון מהאתר (או ביטל אותו): הפס במסך הפתיחה מתעדכן תוך חצי דקה
+        if (resp.has("update")) com.kosherride.filter.update.AppUpdater.announced(ctx, resp.optString("update"))
         return resp.optInt("version", -1).takeIf { it >= 0 }
     }
 

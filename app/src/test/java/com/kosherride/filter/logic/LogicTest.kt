@@ -90,6 +90,13 @@ class LogicTest {
         assertFalse(AppUpdater.newer("3.59", "3.59")); assertFalse(AppUpdater.newer("3.9", "3.10"))
     }
 
+    @Test fun updateShownOnlyWhenAdminSentIt() {
+        assertNull(AppUpdater.available(ctx))
+        AppUpdater.announced(ctx, "3.61"); assertEquals("3.61", AppUpdater.available(ctx))
+        AppUpdater.announced(ctx, ""); assertNull(AppUpdater.available(ctx))
+        AppUpdater.announced(ctx, "3.60"); assertNull(AppUpdater.available(ctx)) // כבר מותקנת
+    }
+
     @Test fun updateFinished_restoresInstallBlock_rebootsOnce_thenBootRestoresRest() {
         midInstall("3.59")
         assertTrue(AppUpdater.busy(ctx))
