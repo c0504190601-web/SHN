@@ -286,6 +286,7 @@ class UpdateReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         AppUpdater.restoreInstallBlocks(ctx)
         AppUpdater.unlockScreen(ctx)
+        runCatching { com.kosherride.filter.restrictions.RestrictionsManager(ctx).clearRemovedOnce() }
         EventLog.info(ctx, "Update", "עודכן לגרסה ${AppUpdater.currentVersion(ctx)}")
         // העדכון נעשה מכפתור "הפעלה מחדש": מפעילים מחדש את המכשיר (כל ההגבלות כבר הוחזרו)
         if (AppUpdater.takeRebootFlag(ctx)) {

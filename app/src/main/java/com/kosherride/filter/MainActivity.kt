@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
         com.kosherride.filter.sync.SyncScheduler.now(this)
         com.kosherride.filter.firewall.FirewallController(this).fixLockdown()
         com.kosherride.filter.watermark.WatermarkController.sync(this)
+        // הגבלות שהוסרו מהרשימה: מכובות פעם אחת אם היו דלוקות
+        Thread { runCatching { com.kosherride.filter.restrictions.RestrictionsManager(applicationContext).clearRemovedOnce() } }.start()
         // ניקוי חד-פעמי של הגדרות הקיוסק הישן (הקיוסק הוסר)
         Thread { runCatching { com.kosherride.filter.devadmin.LegacyKioskCleanup.runOnce(applicationContext) } }.start()
         // רשימת האפליקציות ה"ידועות" נקבעת כבר בפתיחה הראשונה (ולא רק כשנכנסים ללוח הבקרה),
