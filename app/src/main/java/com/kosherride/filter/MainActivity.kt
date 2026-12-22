@@ -24,7 +24,7 @@ import com.kosherride.filter.ui.theme.KosherRideTheme
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Phase { ONBOARD, SETUP_PIN, STATUS, ENTER_PIN, HOME }
+    private enum class Phase { ONBOARD, SETUP_PIN, STATUS, CHAT, ENTER_PIN, HOME }
 
     // המצב נשמר ברמת ה-Activity כדי שאפשר יהיה לנעול מחדש כשהאפליקציה יוצאת לרקע
     private var phase by mutableStateOf(Phase.ONBOARD)
@@ -42,6 +42,13 @@ class MainActivity : ComponentActivity() {
         if (stoppedAt > 0 && away > RELOCK_AFTER_MS && phase == Phase.HOME && PinManager(this).isPinSet) {
             phase = lockedPhase()
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(com.kosherride.filter.chat.ChatStore.EXTRA_OPEN_CHAT, false) &&
+            (phase == Phase.STATUS || phase == Phase.ENTER_PIN)) phase = Phase.CHAT
     }
 
     /** מכשיר מנוהל ננעל למסך הפתיחה ("המכשיר שלך מסונן"); בלי ניהול ישר לקוד. */
@@ -80,6 +87,8 @@ class MainActivity : ComponentActivity() {
         fun initialPhase(): Phase = if (!owner.isDeviceOwner()) Phase.ONBOARD else afterOnboard()
 
         phase = initialPhase()
+        // לחיצה על התראת "הודעה מהמנהל"
+        if (phase == Phase.STATUS && intent?.getBooleanExtra(com.kosherride.filter.chat.ChatStore.EXTRA_OPEN_CHAT, false) == true) phase = Phase.CHAT
         setContent {
             KosherRideTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -100,7 +109,8 @@ class MainActivity : ComponentActivity() {
                                 onSkipLimited = { phase = afterOnboard() }
                             )
                             Phase.SETUP_PIN -> PinSetupScreen(pm) { phase = Phase.HOME }
-                            Phase.STATUS -> StatusScreen(onAdmin = { phase = Phase.ENTER_PIN })
+                            Phase.STATUS -> StatusScreen(onAdmin = { phase = Phase.ENTER_PIN }, onChat = { phase = Phase.CHAT })
+                            Phase.CHAT -> com.kosherride.filter.ui.screens.ChatScreen(onBack = { phase = Phase.STATUS })
                             Phase.ENTER_PIN -> {
                                 // חזרה מהקוד למסך הפתיחה (במכשיר מנוהל)
                                 androidx.activity.compose.BackHandler(enabled = owner.isDeviceOwner()) { phase = Phase.STATUS }

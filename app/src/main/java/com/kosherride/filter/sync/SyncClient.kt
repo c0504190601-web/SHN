@@ -48,8 +48,10 @@ class SyncClient(private val ctx: Context) {
     fun ping(): Int? {
         val base = prefs.serverUrl ?: return null
         val token = prefs.deviceToken ?: return null
-        return runCatching { request("GET", "$base/api/device/ping", null, token = token)?.optInt("version", -1) }
-            .getOrNull()?.takeIf { it >= 0 }
+        val resp = runCatching { request("GET", "$base/api/device/ping", null, token = token) }.getOrNull() ?: return null
+        // תשובה חדשה מהמנהל: מושכים אותה מיד (התראה במכשיר)
+        if (resp.optInt("unread", 0) > 0) runCatching { com.kosherride.filter.chat.ChatStore.pull(ctx) }
+        return resp.optInt("version", -1).takeIf { it >= 0 }
     }
 
     /** מחזור סנכרון: דיווח סטטוס, משיכת מדיניות והחלתה, דיווח הגרסה שהוחלה. */

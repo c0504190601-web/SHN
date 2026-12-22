@@ -65,7 +65,34 @@ deviceRouter.get('/sync', requireDevice, async (req, res) => {
  */
 deviceRouter.get('/ping', requireDevice, async (req, res) => {
   const r = await q('UPDATE devices SET last_seen=now() WHERE id=$1 RETURNING policy_version', [req.device.id]);
-  res.json({ version: r.rows[0]?.policy_version ?? 0 });
+  const m = await q('SELECT count(*)::int AS n FROM messages WHERE device_id=$1 AND from_admin AND NOT read_by_device', [req.device.id]);
+  res.json({ version: r.rows[0]?.policy_version ?? 0, unread: m.rows[0].n });
+});
+
+/** הודעות: המכשיר מושך את מה שחדש מאז המזהה האחרון שיש לו. תשובות המנהל מסומנות כנקראו במכשיר. */
+deviceRouter.get('/messages', requireDevice, async (req, res) => {
+  const since = /^\d{1,18}$/.test(String(req.query.since || '')) ? req.query.since : '0';
+  const r = await q(
+    `SELECT id, from_admin, body, created_at FROM messages WHERE device_id=$1 AND id>$2 ORDER BY id LIMIT 200`,
+    [req.device.id, since]);
+  await q('UPDATE messages SET read_by_device=true WHERE device_id=$1 AND from_admin AND NOT read_by_device', [req.device.id]);
+  res.json({ messages: r.rows });
+});
+
+// עד 10 הודעות בדקה מכל מכשיר, כדי שלא יציפו את המנהל
+const msgLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 10,
+  keyGenerator: (req) => 'dev:' + req.device.id,
+  message: { error: 'יותר מדי הודעות. מחכים דקה ושולחים שוב.' },
+});
+
+/** המכשיר שולח הודעה למנהל. */
+deviceRouter.post('/messages', requireDevice, msgLimiter, async (req, res) => {
+  const body = String(req.body?.body || '').trim().slice(0, 1000);
+  if (!body) return res.status(400).json({ error: 'הודעה ריקה' });
+  const r = await q(`INSERT INTO messages (device_id, from_admin, body) VALUES ($1, false, $2) RETURNING id, from_admin, body, created_at`,
+    [req.device.id, body]);
+  res.json({ message: r.rows[0] });
 });
 
 /** המכשיר דוחף שינוי מקומי במדיניות. */

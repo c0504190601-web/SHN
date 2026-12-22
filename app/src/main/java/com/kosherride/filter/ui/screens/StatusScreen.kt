@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,12 +60,17 @@ import kotlinx.coroutines.withContext
  * ו"כניסה כמנהל" שמבקשת את הקוד. "רענון" מושך מיד שינויים שנעשו באתר.
  */
 @Composable
-fun StatusScreen(onAdmin: () -> Unit) {
+fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val num = rememberDeviceNumber()
     var syncing by remember { mutableStateOf(false) }
     var syncMsg by remember { mutableStateOf<String?>(null) }
+    // תשובות מהמנהל שעוד לא נקראו (מתעדכן לבד)
+    var unseen by remember { mutableStateOf(com.kosherride.filter.chat.ChatStore.unseen(ctx)) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(3000); unseen = com.kosherride.filter.chat.ChatStore.unseen(ctx) }
+    }
 
     fun refresh() {
         if (syncing) return
@@ -114,17 +120,17 @@ fun StatusScreen(onAdmin: () -> Unit) {
             else Text("יוקצה אחרי שהמכשיר יתחבר לאינטרנט", color = TextMuted, fontSize = 14.sp)
 
             Spacer(Modifier.height(22.dp))
-            // כניסה כמנהל: התמרור והכיתוב לחיצים יחד
-            Column(
-                Modifier.background(Color.White, RoundedCornerShape(12.dp))
-                    .border(2.dp, RoadInk, RoundedCornerShape(12.dp))
-                    .clickable { onAdmin() }
-                    .padding(horizontal = 28.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                RoadWorkSign(Modifier.size(width = 76.dp, height = 68.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("כניסה כמנהל", color = RoadInk, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // כניסה כמנהל: התמרור והכיתוב לחיצים יחד
+                EntryCard(onClick = onAdmin, label = "כניסה כמנהל") {
+                    RoadWorkSign(Modifier.size(width = 76.dp, height = 68.dp))
+                }
+                EntryCard(onClick = onChat, label = "הודעה למנהל", badge = unseen) {
+                    Icon(
+                        Icons.Outlined.Forum, contentDescription = null,
+                        tint = RoadGreen, modifier = Modifier.size(62.dp)
+                    )
+                }
             }
         }
 
@@ -133,6 +139,31 @@ fun StatusScreen(onAdmin: () -> Unit) {
             color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp, top = 4.dp)
         )
+    }
+}
+
+/** כרטיס כניסה לחיץ: ציור או סמל, כיתוב, ומונה הודעות אם יש. */
+@Composable
+private fun EntryCard(onClick: () -> Unit, label: String, badge: Int = 0, art: @Composable () -> Unit) {
+    Box {
+        Column(
+            Modifier.width(170.dp)
+                .background(Color.White, RoundedCornerShape(12.dp))
+                .border(2.dp, RoadInk, RoundedCornerShape(12.dp))
+                .clickable { onClick() }
+                .padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(Modifier.height(68.dp), contentAlignment = Alignment.Center) { art() }
+            Spacer(Modifier.height(8.dp))
+            Text(label, color = RoadInk, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        if (badge > 0) Box(
+            Modifier.align(Alignment.TopEnd).padding(6.dp)
+                .background(com.kosherride.filter.ui.theme.RoadYellow, RoundedCornerShape(11.dp))
+                .border(1.5.dp, RoadInk, RoundedCornerShape(11.dp))
+                .padding(horizontal = 8.dp, vertical = 1.dp)
+        ) { Text(badge.toString(), color = RoadInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold) }
     }
 }
 
