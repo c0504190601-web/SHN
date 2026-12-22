@@ -171,7 +171,7 @@ class ScreensPreviewTest {
     @Test fun l_status() = paparazzi.snapshot {
         Frame {
             com.kosherride.filter.security.Prefs(LocalContext.current).apply { deviceId = "103"; deviceToken = "preview" }
-            com.kosherride.filter.ui.screens.StatusScreen {}
+            com.kosherride.filter.ui.screens.StatusScreen(onAdmin = {})
         }
     }
 
