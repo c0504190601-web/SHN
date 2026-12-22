@@ -33,6 +33,9 @@ class SyncClient(private val ctx: Context) {
             prefs.deviceId = id.toString()
             prefs.linkCode = link
             prefs.lastAppliedVersion = 0
+            // מספר חדש = רשומה ריקה בשרת: שולחים שוב את רשימת האפליקציות, והשיחה מתחילה מחדש
+            ctx.getSharedPreferences("kosherride_sync", android.content.Context.MODE_PRIVATE).edit().remove("apps_hash").apply()
+            com.kosherride.filter.chat.ChatStore.reset(ctx)
             EventLog.info(ctx, "Sync", "המכשיר נרשם לשרת (#$id)")
             EnrollResult(true, "נרשם בהצלחה", id.toString(), link)
         } catch (e: Exception) {
@@ -56,6 +59,8 @@ class SyncClient(private val ctx: Context) {
 
     /** מחזור סנכרון: דיווח סטטוס, משיכת מדיניות והחלתה, דיווח הגרסה שהוחלה. */
     fun sync(): Boolean {
+        // באמצע התקנת עדכון חלק מההגבלות מורדות לרגע; לא מדווחים את זה לאתר
+        if (com.kosherride.filter.update.AppUpdater.busy(ctx)) return false
         val base = prefs.serverUrl ?: return false
         val token = prefs.deviceToken ?: return false
         return try {
@@ -87,6 +92,8 @@ class SyncClient(private val ctx: Context) {
                 // דיווח הגרסה שהוחלה
                 request("GET", "$base/api/device/sync?applied=$version", null, token = token)
             }
+            // הגנת איפוס שלא הצליחה (למשל החשבון עוד לא היה מחובר) — מנסים שוב
+            runCatching { com.kosherride.filter.devadmin.FrpManager.retryIfNeeded(ctx) }
             prefs.lastSyncAt = System.currentTimeMillis()
             prefs.lastSyncError = null
             true

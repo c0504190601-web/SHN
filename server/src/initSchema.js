@@ -21,7 +21,8 @@ export async function ensureSchema() {
     return;
   }
   // מספור מכשירים מ-100 (מתקן מסד שנוצר עם רצף ישן, כל עוד אין בו מכשירים)
-  const cnt = await q('SELECT count(*)::int AS n FROM devices');
+  // (מכשיר שנמחק אוטומטית נחשב: אחרת המספרים היו מתחילים מחדש, ומכשיר חדש היה מקבל מספר של ישן)
+  const cnt = await q('SELECT (SELECT count(*) FROM devices)::int + (SELECT count(*) FROM device_removals)::int AS n');
   if (cnt.rows[0].n === 0) {
     await q('ALTER SEQUENCE device_number_seq MINVALUE 100 RESTART WITH 100');
   }

@@ -15,8 +15,8 @@ android {
         applicationId 'com.kosherride.filter'
         minSdk 26
         targetSdk 35
-        versionCode 67
-        versionName '3.58'
+        versionCode 68
+        versionName '3.59'
         vectorDrawables { useSupportLibrary true }
     }
 
@@ -63,6 +63,8 @@ android {
 
     buildTypes {
         debug {
+            // ה-APK שמותקן במכשירים: בלי debuggable. אחרת מי שמחבר מחשב יכול לשנות את קובצי האפליקציה (כולל קוד המנהל)
+            debuggable false
             signingConfig signingConfigs.persistent
         }
         release {
@@ -92,5 +94,4 @@ dependencies {
     // GoogleAuthUtil.getAccountId — המרת כתובת Gmail למזהה חשבון עבור הגנת איפוס (FRP).
     // בלי הספרייה הזו Class.forName ב-FrpManager תמיד נכשל, ולכן FRP אף פעם לא הופעל בפועל.
     implementation 'com.google.android.gms:play-services-auth-base:18.0.4'
-    debugImplementation 'androidx.compose.ui:ui-tooling'
 }

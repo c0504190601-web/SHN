@@ -32,7 +32,7 @@ export async function requireDevice(req, res, next) {
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'נדרש אסימון מכשיר' });
   if (token.length > 200) return res.status(401).json({ error: 'מכשיר לא מוכר' });
-  const r = await q('SELECT * FROM devices WHERE token=$1', [token]);
+  const r = await q('SELECT id FROM devices WHERE token=$1', [token]);
   if (r.rowCount === 0) return res.status(401).json({ error: 'מכשיר לא מוכר' });
   req.device = r.rows[0];
   next();

@@ -5,22 +5,16 @@ let CUR = null; // מכשיר נוכחי + policy
 // רשימת הגבלות — חייבת להתאים למזהים באפליקציה (RestrictionsManager)
 const RESTRICTIONS = [
   ['מכשיר ורשת', [
-    ['wifi','שינוי הגדרות Wi-Fi'],['bt_cfg','שינוי Bluetooth'],['bt','חסימת Bluetooth'],
-    ['hotspot','נקודה חמה (Hotspot)'],['roaming','נדידה (Roaming)'],['mobile','הגדרות נתונים סלולריים'],['airplane','מצב טיסה'],
-    ['net_reset','איפוס הגדרות רשת'],['private_dns','Private DNS'],['vpn','הגדרות VPN (נעילת חומת האש)'],
-    ['cell_broadcast','Cell Broadcast'],['nfc_beam','NFC (שיתוף Beam)']]],
+    ['hotspot','נקודה חמה (Hotspot)'],['mobile','הגדרות נתונים סלולריים'],['net_reset','איפוס הגדרות רשת'],
+    ['private_dns','Private DNS'],['vpn','הגדרות VPN (נעילת חומת האש)'],['cell_broadcast','Cell Broadcast']]],
   ['אבטחה ומערכת', [
     ['factory_reset','איפוס להגדרות יצרן'],['safe_boot','מצב בטוח (Safe Mode)'],['dev_options','אפשרויות מפתח'],
     ['unknown_sources','התקנה ממקורות לא מוכרים'],['install_apps','התקנת אפליקציות'],['uninstall_apps','הסרת אפליקציות'],
-    ['apps_control','ניהול אפליקציות ע"י המשתמש'],['credentials','תעודות אבטחה'],['physical_media','מדיה חיצונית / כרטיס SD'],
-    ['usb','העברת קבצים דרך USB'],['printing','הדפסה'],['sys_update','עדכוני מערכת (דחייה)']]],
+    ['apps_control','ניהול אפליקציות ע"י המשתמש'],['credentials','תעודות אבטחה'],['sys_update','עדכוני מערכת (דחייה)']]],
   ['חשבונות ומשתמשים', [
     ['add_user','הוספת משתמשים'],['user_switch','החלפת משתמשים'],['remove_user','הסרת משתמשים'],['accounts','הוספה/הסרת חשבונות'],['managed_profile','פרופיל עבודה']]],
-  ['תקשורת ומדיה', [
-    ['calls','שיחות יוצאות'],['sms','SMS'],['location','שיתוף מיקום'],['camera','מצלמה'],['microphone','מיקרופון (השתקה)']]],
   ['ממשק', [
-    ['screenshot','צילומי מסך'],['statusbar','שורת מצב והתראות'],['volume','שינוי עוצמת קול'],
-    ['wallpaper','שינוי טפט'],['autofill','Autofill'],['keyguard','מסך נעילה (ביטול)']]],
+    ['statusbar','שורת מצב והתראות']]],
 ];
 
 async function api(path, opts = {}) {
@@ -132,10 +126,10 @@ function renderDeviceList() {
     list.forEach(dev => {
       const div = document.createElement('div');
       div.className = 'devitem';
-      div.onclick = () => openDevice(dev.id);
+      div.onclick = () => goDevice(dev.id);
       div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
         <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
-        <span style="display:flex;gap:6px;align-items:center">${unmanagedChip(dev)}${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();openDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
+        <span style="display:flex;gap:6px;align-items:center">${unmanagedChip(dev)}${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();goDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span></span>`;
       el.appendChild(div);
     });
@@ -175,7 +169,7 @@ async function loadInbox() {
   const el = document.getElementById('inboxList');
   try {
     const list = (await api('/messages')).messages || [];
-    el.innerHTML = list.length ? list.map(m => `<div class="inrow ${!m.from_admin && !m.read_by_admin ? 'new' : ''}" onclick="openDevice(${m.device_id},7)">
+    el.innerHTML = list.length ? list.map(m => `<div class="inrow ${!m.from_admin && !m.read_by_admin ? 'new' : ''}" onclick="goDevice(${m.device_id},7)">
         <div class="inhead">${plate(m.device_id)}${m.device_name ? ` <b>${esc(m.device_name)}</b>` : ''}
           <span class="muted">${m.from_admin ? 'התשובה שלי' : 'מהמכשיר'}${!m.from_admin && !m.read_by_admin ? ' · <b style="color:var(--ink)">חדשה</b>' : ''}</span>
           <span class="muted inttime">${fmtTime(m.created_at)}</span></div>
@@ -190,6 +184,8 @@ let TAB = 0, POL = null, REP = {}, CAT = [], EVENTS = [];
 let APPQ = '', APPF = 'ALL', OPEN_APP = null, SAVE_T = null;
 
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** ערך שנכנס לתוך onclick='...'. מסירים גרשיים לפני esc: הדפדפן מפענח &#39; חזרה לגרש, וכך מכשיר מזויף היה יכול להריץ קוד בדף. */
+const jsArg = (x) => esc(String(x ?? '').replace(/['"\\\r\n]/g, ''));
 const clone = (o) => JSON.parse(JSON.stringify(o || {}));
 
 /** מספר מכשיר בעיצוב לוחית רישוי ישראלית (size: '' / 'md' / 'lg'). */
@@ -220,9 +216,20 @@ function defPolicy(p) {
 
 /** שינוי שעוד ממתין לשמירה (700ms) נשמר מיד לפני מעבר למכשיר אחר/לרשימה — אחרת הוא אבד או נשמר למכשיר הלא נכון. */
 async function flushSave() {
-  if (!SAVE_T) return;
+  // שמירה שכבר בדרך: מחכים לה, אחרת השמירה שאחריה הייתה הולכת לאיבוד כשעוברים מכשיר
+  const pending = !!SAVE_T;
   clearTimeout(SAVE_T); SAVE_T = null;
-  if (CUR && POL) await savePolicy();
+  while (SAVING) await new Promise(r => setTimeout(r, 50));
+  if (pending && CUR && POL) await savePolicy();
+}
+
+/** פתיחת מכשיר מרשימה: אם נכשלה (למשל המכשיר נמחק) חוזרים לרשימה עם הסבר, ולא נתקעים על "טוען…". */
+function goDevice(id, tab) {
+  openDevice(id, tab).catch(async (e) => {
+    if (!TOKEN) return;
+    await showDevices();
+    document.getElementById('numErr').textContent = 'מכשיר ' + id + ': ' + e.message;
+  });
 }
 
 async function openDevice(id, tab) {
@@ -419,7 +426,7 @@ function renderAppRows() {
 }
 function mini(text, cls) { return `<span class="mini ${cls}">${text}</span>`; }
 function appRow(a) {
-  const st = appState(a.p), open = OPEN_APP === a.p, P = esc(a.p).replace(/'/g, '');
+  const st = appState(a.p), open = OPEN_APP === a.p, P = jsArg(a.p);
   let chips = '';
   if (st.pending) chips += mini('ממתינה לאישור', 'm-amber');
   chips += mini(st.net ? 'רשת: מותר' : 'רשת: חסום', st.net ? 'm-green' : 'm-red');
@@ -441,7 +448,7 @@ function appRow(a) {
   return h + '</div>';
 }
 function learnBox(p, st) {
-  const P = esc(p).replace(/'/g, '');
+  const P = jsArg(p);
   const list = st.browserAllow || [];
   const learning = (st.learnUntil || 0) > Date.now();
   const requested = st.learnRequest && st.learnRequest > (st.learnUntil || 0) - 5 * 60000 && !learning;
@@ -493,8 +500,8 @@ function tabFirewall() {
         ? `<div class="row"><div><div>ניתוק האינטרנט לכל האפליקציות</div><div class="muted">רק במצב "חסימה לפי אפליקציה". האפליקציה נשארת מחוברת לאתר הניהול.</div></div><span class="sw" style="opacity:.4;cursor:not-allowed"><span class="k"></span></span></div>`
         : toggleRow('ניתוק האינטרנט לכל האפליקציות', 'רק במצב "חסימה לפי אפליקציה". האפליקציה נשארת מחוברת לאתר הניהול.', f.blockWholeDevice, "tgl('firewall.blockWholeDevice')")}</div>
     <div class="card"><h3>סיכום</h3>
-      <div class="row"><span>מורשות לאינטרנט</span><span style="color:var(--green)">${allowed}</span></div>
-      <div class="row"><span>חסומות</span><span style="color:var(--red)">${blocked}</span></div>
+      <div class="row"><span>מורשות לאינטרנט</span><span style="color:var(--green)">${esc(allowed)}</span></div>
+      <div class="row"><span>חסומות</span><span style="color:var(--red)">${esc(blocked)}</span></div>
       <div class="muted">אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת תנתק את חומת האש.</div></div>`;
 }
 
@@ -504,7 +511,7 @@ function filterFix() {
   const f = POL.firewall;
   if (f.enabled && f.filterMode) return '';
   return `<div class="muted" style="color:var(--amber);margin-top:6px">${!f.enabled ? 'חומת האש כבויה, ולכן הסינון לא פועל.' : 'חומת האש במצב "חסימה לפי אפליקציה", ולכן הסינון לא פועל.'}</div>
-    <button class="ghost" style="margin-top:6px" onclick="POL.firewall.filterMode=true;POL.firewall.enabled=true;changed();renderTab()">הדלקת חומת האש במצב סינון אתרים</button>`;
+    <button class="ghost" style="margin-top:6px" onclick="if(!POL.firewall.enabled)fwLocks();POL.firewall.filterMode=true;POL.firewall.enabled=true;changed();renderTab()">הדלקת חומת האש במצב סינון אתרים</button>`;
 }
 function tabFiltering() {
   const pol = POL;
@@ -561,7 +568,7 @@ function tabDiag() {
   const diag = Array.isArray(REP.diag) ? REP.diag : [];
   let h = `<div class="card"><h3>אבחון</h3><div class="muted">המצב בפועל של רכיבי ההגנה, כפי שהמכשיר מדווח.</div>${diag.length ? diag.map(r => {
     const [label, cls] = DIAG_LABEL[r.status] || [r.status, 'off'];
-    return `<div class="row"><div><div>${esc(r.title)}</div>${r.detail ? `<div class="muted">${esc(r.detail)}</div>` : ''}</div><span class="chip ${cls}">${label}</span></div>`;
+    return `<div class="row"><div><div>${esc(r.title)}</div>${r.detail ? `<div class="muted">${esc(r.detail)}</div>` : ''}</div><span class="chip ${cls}">${esc(label)}</span></div>`;
   }).join('') : '<div class="muted">האבחון יופיע אחרי הסנכרון הבא של המכשיר.</div>'}</div>`;
   h += `<div class="card"><h3>אייקון האפליקציה</h3>
     ${toggleRow('הסתר את אייקון האפליקציה במכשיר', POL.icon.hidden ? 'מוסתר' : 'מוצג', POL.icon.hidden, "tgl('icon.hidden')")}
@@ -586,7 +593,7 @@ function tabRestrictions() {
 function frpCard() {
   const f = POL.frp, supported = REP.frpSupported !== false;
   const devAccts = Array.isArray(REP.googleAccounts) ? REP.googleAccounts : [];
-  const picks = devAccts.map(a => `<span class="fchip" onclick="addFrpEmail('${esc(a).replace(/'/g, '')}')">${esc(a)}</span>`).join('');
+  const picks = devAccts.map(a => `<span class="fchip" onclick="addFrpEmail('${jsArg(a)}')">${esc(a)}</span>`).join('');
   return `<div class="card"><h3>הגנת איפוס (FRP)</h3>
     <div class="muted">אחרי איפוס להגדרות יצרן, גם דרך Recovery, המכשיר יבקש את חשבון Google שלך. בלי החשבון אי אפשר להשתמש במכשיר, כך שאיפוס לא עוקף את הסינון.</div>
     ${!supported ? '<div class="muted" style="color:var(--amber)">במכשיר הזה אין שירותי Google, ולכן הגנת איפוס לא נתמכת. במקומה מדליקים בהגבלות את "איפוס להגדרות יצרן".</div>' : ''}
@@ -624,10 +631,15 @@ function renderEvents() {
 }
 
 // ---------- שינוי ושמירה אוטומטית ----------
+/**
+ * כשחומת האש נדלקת המכשיר נועל לבד את "הגדרות VPN" ו-"Private DNS". מסמנים את זה גם כאן,
+ * אחרת השמירה הבאה מאותו דף הייתה שולחת אותם ככבויים ופותחת דרך לנתק את הסינון.
+ */
+function fwLocks() { POL.restrictions.vpn = true; POL.restrictions.private_dns = true; }
 /** חסימת פרסומות עובדת דרך חומת האש במצב סינון — הדלקה שלה מדליקה גם אותה. */
 function toggleAds() {
   POL.adBlock.enabled = !POL.adBlock.enabled;
-  if (POL.adBlock.enabled) { POL.firewall.enabled = true; POL.firewall.filterMode = true; }
+  if (POL.adBlock.enabled) { if (!POL.firewall.enabled) fwLocks(); POL.firewall.enabled = true; POL.firewall.filterMode = true; }
   changed();
   renderTab();
 }
@@ -635,7 +647,7 @@ function toggleAds() {
 /** סינון מפות עובד רק דרך חומת האש במצב סינון — הדלקה שלו מדליקה גם אותה. */
 function toggleMaps() {
   POL.mapsFilter.enabled = !POL.mapsFilter.enabled;
-  if (POL.mapsFilter.enabled) { POL.firewall.enabled = true; POL.firewall.filterMode = true; }
+  if (POL.mapsFilter.enabled) { if (!POL.firewall.enabled) fwLocks(); POL.firewall.enabled = true; POL.firewall.filterMode = true; }
   changed();
   renderTab();
 }
@@ -646,6 +658,7 @@ function tgl(pathStr) {
   for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]] = o[parts[i]] || {};
   const last = parts[parts.length - 1];
   o[last] = !o[last];
+  if (pathStr === 'firewall.enabled' && o[last]) fwLocks();
   changed();
   renderTab();
 }
@@ -678,7 +691,7 @@ async function savePolicy() {
       SAVE_AGAIN = false;
       alert('בזמן שהדף היה פתוח נשמרו שינויים מהמכשיר או מחלון אחר.\nהדף ייטען מחדש עם המצב העדכני. אחר כך עושים שוב את השינוי האחרון.');
       SAVING = false;
-      openDevice(id).catch(() => {});
+      goDevice(id, TAB);
       return;
     }
     if (m) m.textContent = 'השמירה נכשלה: ' + e.message;

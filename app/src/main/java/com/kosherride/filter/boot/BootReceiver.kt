@@ -17,6 +17,8 @@ class BootReceiver : BroadcastReceiver() {
 
         EventLog.info(context, "Boot", "הפעלה מחדש ($a). טוען את ההגדרות")
         val prefs = Prefs(context)
+        // קודם כול: סיום עדכון (שורת מצב, Play וגלישה שנשארו חסומות עד עכשיו), לפני שמדווחים מצב לאתר
+        runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(context, afterBoot = true) }
 
         // חומת אש: הפעלה מחדש אם הייתה פעילה (ב-Device Owner המערכת מפעילה Always-on לבד).
         if (prefs.firewallEnabled) {
@@ -30,13 +32,10 @@ class BootReceiver : BroadcastReceiver() {
         // שרת: רישום (אם עדיין אין מספר) וסנכרון — ירוץ לבד ברגע שיש אינטרנט
         if (a == Intent.ACTION_BOOT_COMPLETED) {
             runCatching { com.kosherride.filter.sync.SyncScheduler.now(context) }
-            runCatching { com.kosherride.filter.firewall.FirewallController(context).fixLockdown() }
             // סמל הכשרות חוזר אחרי כל הפעלה מחדש
             com.kosherride.filter.watermark.WatermarkController.sync(context)
         }
 
         runCatching { com.kosherride.filter.devadmin.LegacyKioskCleanup.runOnce(context) }
-        // עדכון שנקטע (למשל כיבוי באמצע ההורדה): מחזירים נעילה והגבלות למצב הרגיל
-        runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(context) }
     }
 }

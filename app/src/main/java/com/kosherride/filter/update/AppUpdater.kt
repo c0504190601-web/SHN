@@ -63,27 +63,71 @@ object AppUpdater {
         } catch (_: Exception) { available(ctx) }
     }
 
-    sealed class Progress {
-        data class Downloading(val percent: Int) : Progress()
-        object Installing : Progress()
-        data class Failed(val message: String) : Progress()
+    /**
+     * מצב העדכון. נשמר ברמת התהליך (ולא במסך), כדי שסיבוב מסך או יצירה מחדש של המסך
+     * לא יאבדו אותו, וכדי שכישלון שמגיע מהמערכת יוצג ולא ישאיר את המסך נעול בלי מוצא.
+     */
+    sealed class Ui {
+        object Idle : Ui()
+        data class Downloading(val percent: Int) : Ui()
+        object Ready : Ui()
+        object Installing : Ui()
+        data class Failed(val message: String) : Ui()
+    }
+
+    private val _ui = kotlinx.coroutines.flow.MutableStateFlow<Ui>(Ui.Idle)
+    val ui: kotlinx.coroutines.flow.StateFlow<Ui> = _ui
+    val active: Boolean get() = _ui.value != Ui.Idle
+
+    /** התחלת הורדה (או ניסיון חוזר). לא עושה כלום אם כבר רצה הורדה או התקנה. */
+    @Synchronized
+    fun start(ctx: Context) {
+        val cur = _ui.value
+        if (cur is Ui.Downloading || cur == Ui.Ready || cur == Ui.Installing) return
+        val app = ctx.applicationContext
+        _ui.value = Ui.Downloading(0)
+        Thread { _ui.value = download(app) }.start()
+    }
+
+    /** התקנה והפעלה מחדש. אפשרי רק אחרי שההורדה הסתיימה. */
+    @Synchronized
+    fun install(ctx: Context) {
+        if (_ui.value != Ui.Ready) return
+        val app = ctx.applicationContext
+        _ui.value = Ui.Installing
+        Thread { installNow(app) }.start()
+    }
+
+    /** ביטול אחרי כישלון: משחרר את המסך. */
+    fun cancel(activity: android.app.Activity?, ctx: Context) {
+        if (_ui.value !is Ui.Failed) return
+        unlockScreen(ctx.applicationContext, activity)
+        _ui.value = Ui.Idle
+    }
+
+    internal fun installFailed(ctx: Context, message: String) {
+        sp(ctx).edit().remove("reboot_after").remove("from_version").commit()
+        restoreInstallBlocks(ctx)
+        EventLog.warn(ctx, "Update", message)
+        _ui.value = Ui.Failed(message)
     }
 
     private fun apkFile(ctx: Context) = File(ctx.cacheDir, "update.apk")
 
-    /** מוריד את העדכון לקובץ זמני. רץ ברקע. מחזיר true כשהקובץ מוכן להתקנה. */
-    fun download(ctx: Context, onProgress: (Progress) -> Unit): Boolean {
+    /** מוריד את העדכון לקובץ זמני. מחזיר את המצב הבא: מוכן או נכשל. */
+    private fun download(ctx: Context): Ui {
         val prefs = Prefs(ctx)
         val base = prefs.serverUrl
         val token = prefs.deviceToken
-        if (base == null || token == null) { onProgress(Progress.Failed("המכשיר עוד לא מחובר לשרת")); return false }
+        if (base == null || token == null) return Ui.Failed("המכשיר עוד לא מחובר לשרת")
         val file = apkFile(ctx)
         return try {
             val c = (URL("$base/api/device/app/apk").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 30000; readTimeout = 120000
                 setRequestProperty("Authorization", "Bearer $token")
             }
-            if (c.responseCode !in 200..299) { c.disconnect(); onProgress(Progress.Failed("השרת לא החזיר את העדכון (HTTP ${c.responseCode})")); return false }
+            val code = c.responseCode
+            if (code !in 200..299) { c.disconnect(); return Ui.Failed("השרת לא החזיר את העדכון (HTTP $code)") }
             val total = c.contentLengthLong
             var done = 0L; var lastPct = -1
             c.inputStream.use { inp ->
@@ -94,31 +138,34 @@ object AppUpdater {
                         out.write(buf, 0, n); done += n
                         if (total > 0) {
                             val pct = (done * 100 / total).toInt()
-                            if (pct != lastPct) { lastPct = pct; onProgress(Progress.Downloading(pct)) }
+                            if (pct != lastPct) { lastPct = pct; _ui.value = Ui.Downloading(pct) }
                         }
                     }
                 }
             }
             c.disconnect()
-            if (total > 0 && done != total) { onProgress(Progress.Failed("ההורדה נקטעה. מנסים שוב.")); return false }
-            true
+            if (done == 0L || (total > 0 && done != total)) return Ui.Failed("ההורדה נקטעה. מנסים שוב.")
+            Ui.Ready
         } catch (e: Exception) {
             EventLog.warn(ctx, "Update", "הורדה נכשלה: ${e.message}")
-            onProgress(Progress.Failed("ההורדה נכשלה. בודקים את האינטרנט ומנסים שוב.")); false
+            Ui.Failed("ההורדה נכשלה. בודקים את האינטרנט ומנסים שוב.")
         }
     }
 
     /**
-     * מתקין את הקובץ שהורד. בהצלחה המערכת סוגרת את האפליקציה; הגרסה החדשה מחזירה את כל
-     * ההגבלות ומפעילה מחדש את המכשיר (UpdateReceiver). רץ ברקע.
+     * מתקין את הקובץ שהורד. בהצלחה המערכת סוגרת את האפליקציה, והגרסה החדשה משלימה את העדכון (finishUpdate).
+     * הדגלים נשמרים ב-commit ולא ב-apply: התהליך נהרג בהתקנה, ושמירה ברקע הייתה עלולה ללכת לאיבוד.
      */
-    fun installAndReboot(ctx: Context, onProgress: (Progress) -> Unit) {
+    private fun installNow(ctx: Context) {
         val file = apkFile(ctx)
-        if (!file.exists()) { onProgress(Progress.Failed("קובץ העדכון חסר. מורידים שוב.")); return }
-        onProgress(Progress.Installing)
-        sp(ctx).edit().putBoolean("reboot_after", true).apply()
-        liftInstallBlocks(ctx)
+        if (!file.exists()) { installFailed(ctx, "קובץ העדכון חסר. מורידים שוב."); return }
         try {
+            // מחכים שסנכרון שרץ עכשיו יסתיים, ומכאן ואילך סנכרון לא רץ (busy) — אחרת ההגבלות
+            // שמורדות לרגע היו מדווחות לאתר ככבויות
+            synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) {
+                sp(ctx).edit().putBoolean("reboot_after", true).putString("from_version", currentVersion(ctx)).commit()
+            }
+            liftInstallBlocks(ctx)
             val installer = ctx.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 .apply { setAppPackageName(ctx.packageName) }
@@ -133,18 +180,39 @@ object AppUpdater {
                 s.commit(pi.intentSender)
             }
         } catch (e: Exception) {
-            sp(ctx).edit().remove("reboot_after").apply()
-            restoreInstallBlocks(ctx)
-            EventLog.warn(ctx, "Update", "התקנה נכשלה: ${e.message}")
-            onProgress(Progress.Failed("ההתקנה נכשלה: ${e.message}"))
+            installFailed(ctx, "ההתקנה נכשלה: ${e.message}")
         }
     }
 
-    /** האם אחרי ההתקנה צריך להפעיל מחדש את המכשיר (נקרא בגרסה החדשה). */
-    internal fun takeRebootFlag(ctx: Context): Boolean {
-        val v = sp(ctx).getBoolean("reboot_after", false)
-        if (v) sp(ctx).edit().remove("reboot_after").apply()
-        return v
+    /** התקנה באמצע, או שעוד לא הוחזר מה שהורד בשבילה: לא מסנכרנים ולא מדווחים מצב זמני. */
+    fun busy(ctx: Context): Boolean = sp(ctx).let {
+        it.getBoolean("reboot_after", false) || it.contains("lifted") || it.getBoolean("play_suspended", false)
+    }
+
+    @Volatile private var rebooting = false
+
+    /**
+     * השלמת העדכון בגרסה החדשה. נקרא מכמה מקומות (הודעת המערכת, תוצאת ההתקנה, פתיחת האפליקציה),
+     * והראשון שמגיע מבצע. מחזיר true אם המכשיר בדרך להפעלה מחדש.
+     * לפני ההפעלה מחדש חוזרת רק הגבלת ההתקנות; שורת המצב, Play וחסימת הגלישה נשארות חסומות
+     * עד שהמכשיר עולה (recoverIfStuck ב-BootReceiver).
+     */
+    @Synchronized
+    fun finishUpdate(ctx: Context): Boolean {
+        if (rebooting) return true
+        val s = sp(ctx)
+        if (s.getBoolean("reboot_after", false)) {
+            s.edit().remove("reboot_after").remove("from_version").commit()
+            restoreLifted(ctx)
+            rebooting = true
+            val ok = runCatching { dpmOf(ctx).reboot(adminOf(ctx)) }
+                .onFailure { EventLog.warn(ctx, "Update", "הפעלה מחדש לא הצליחה: ${it.message}") }.isSuccess
+            if (ok) return true
+            rebooting = false
+        }
+        restoreInstallBlocks(ctx)
+        if (s.getBoolean("locked", false)) unlockScreen(ctx)
+        return false
     }
 
     // ---------------- נעילת המסך בזמן העדכון ----------------
@@ -163,13 +231,13 @@ object AppUpdater {
         val dpm = dpmOf(ctx)
         if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
         val admin = adminOf(ctx)
+        sp(ctx).edit().putBoolean("locked", true).commit()
         runCatching {
             dpm.setLockTaskPackages(admin, arrayOf(ctx.packageName))
             if (android.os.Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, android.app.admin.DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
             activity.startLockTask()
         }.onFailure { EventLog.warn(ctx, "Update", "נעילת מסך נכשלה: ${it.message}") }
         runCatching { dpm.setStatusBarDisabled(admin, true) }
-        sp(ctx).edit().putBoolean("locked", true).apply()
     }
 
     /** ביטול הנעילה (ביטול לפני ההתקנה, או אחרי העדכון). שורת המצב חוזרת להגדרה שבהגבלות. */
@@ -206,14 +274,14 @@ object AppUpdater {
         runCatching {
             ctx.packageManager.getPackageInfo(PLAY, 0)
             if (!dpm.isPackageSuspended(admin, PLAY)) {
+                sp(ctx).edit().putBoolean("play_suspended", true).commit()
                 dpm.setPackagesSuspended(admin, arrayOf(PLAY), true)
-                sp(ctx).edit().putBoolean("play_suspended", true).apply()
             }
         }
         // "מקורות לא מוכרים" נשאר חסום; רק "התקנת אפליקציות" (שחוסמת גם אותנו) מורדת
         val lifted = BLOCKS.filter { runCatching { um.hasUserRestriction(it) }.getOrDefault(false) }
         if (lifted.isEmpty()) return
-        sp(ctx).edit().putString("lifted", lifted.joinToString(",")).apply()
+        sp(ctx).edit().putString("lifted", lifted.joinToString(",")).commit()
         lifted.forEach { runCatching { dpm.clearUserRestriction(admin, it) } }
     }
 
@@ -224,29 +292,35 @@ object AppUpdater {
             runCatching { dpmOf(ctx).setPackagesSuspended(adminOf(ctx), arrayOf(PLAY), false) }
             sp(ctx).edit().remove("play_suspended").apply()
         }
+        restoreLifted(ctx)
+    }
+
+    private fun restoreLifted(ctx: Context) {
         val lifted = sp(ctx).getString("lifted", null)?.split(",")?.filter { it.isNotBlank() } ?: return
         val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         if (dpm.isDeviceOwnerApp(ctx.packageName)) {
             val admin = com.kosherride.filter.admin.AdminReceiver.component(ctx)
             lifted.forEach { runCatching { dpm.addUserRestriction(admin, it) } }
         }
-        sp(ctx).edit().remove("lifted").apply()
+        sp(ctx).edit().remove("lifted").commit()
     }
 
-    /** הודעה אחרונה על כישלון התקנה (מוצגת במסך הפתיחה). */
     /**
-     * גיבוי: אם האפליקציה נסגרה באמצע (קריסה, כיבוי) ונשארו נעילה או הגבלות מורדות — מחזירים הכול.
-     * נקרא בפתיחת האפליקציה ואחרי הפעלה מחדש של המכשיר.
+     * גיבוי: העדכון נקטע (קריסה, כיבוי) ונשארו נעילה או הגבלות מורדות — מחזירים הכול.
+     * נקרא בפתיחת האפליקציה ואחרי הפעלה מחדש. בזמן עדכון שרץ עכשיו לא עושים כלום.
      */
-    fun recoverIfStuck(ctx: Context) {
+    fun recoverIfStuck(ctx: Context, afterBoot: Boolean) {
+        if (active || rebooting) return
         val s = sp(ctx)
-        if (s.contains("lifted") || s.getBoolean("play_suspended", false)) restoreInstallBlocks(ctx)
+        // הגרסה החדשה נפתחה לפני הודעת המערכת על העדכון: משלימים אותו כאן, כולל ההפעלה מחדש
+        val from = s.getString("from_version", null)
+        if (!afterBoot && s.getBoolean("reboot_after", false) && from != currentVersion(ctx)) { finishUpdate(ctx); return }
+        s.edit().remove("reboot_after").remove("from_version").commit()
+        // Lockdown שנשאר מהעדכון מוסר גם אם לא היו הגבלות להחזיר
+        restoreInstallBlocks(ctx)
         if (s.getBoolean("locked", false)) unlockScreen(ctx)
-        s.edit().remove("reboot_after").apply()
+        apkFile(ctx).delete()
     }
-
-    fun lastError(ctx: Context): String? = sp(ctx).getString("error", null)
-    internal fun setError(ctx: Context, msg: String?) = sp(ctx).edit().putString("error", msg).apply()
 }
 
 /** תוצאת ההתקנה מהמערכת. בהצלחה האפליקציה נסגרת ונפתחת מחדש, ולכן כאן מטפלים בעיקר בכישלון. */
@@ -256,8 +330,8 @@ class InstallResultReceiver : BroadcastReceiver() {
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> {
-                AppUpdater.restoreInstallBlocks(ctx)
-                AppUpdater.setError(ctx, null); EventLog.info(ctx, "Update", "העדכון הותקן")
+                EventLog.info(ctx, "Update", "העדכון הותקן")
+                AppUpdater.finishUpdate(ctx)
             }
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 // מכשיר בלי ניהול: המערכת מבקשת אישור. פותחים את חלון האישור.
@@ -266,15 +340,13 @@ class InstallResultReceiver : BroadcastReceiver() {
                 confirm?.let { runCatching { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             }
             else -> {
-                AppUpdater.restoreInstallBlocks(ctx)
                 val text = when (status) {
                     PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
                         "העדכון לא מתאים לאפליקציה שמותקנת (חתימה שונה)"
                     PackageInstaller.STATUS_FAILURE_STORAGE -> "אין מספיק מקום במכשיר"
                     else -> "ההתקנה נכשלה" + (msg?.let { ": $it" } ?: "")
                 }
-                AppUpdater.setError(ctx, text)
-                EventLog.warn(ctx, "Update", text)
+                AppUpdater.installFailed(ctx, text)
             }
         }
     }
@@ -284,20 +356,13 @@ class InstallResultReceiver : BroadcastReceiver() {
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        AppUpdater.restoreInstallBlocks(ctx)
-        AppUpdater.unlockScreen(ctx)
         EventLog.info(ctx, "Update", "עודכן לגרסה ${AppUpdater.currentVersion(ctx)}")
-        // העדכון נעשה מכפתור "הפעלה מחדש": מפעילים מחדש את המכשיר (כל ההגבלות כבר הוחזרו)
-        if (AppUpdater.takeRebootFlag(ctx)) {
-            val ok = runCatching {
-                (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager)
-                    .reboot(com.kosherride.filter.admin.AdminReceiver.component(ctx))
-            }.isSuccess
-            if (ok) return
-            EventLog.warn(ctx, "Update", "הפעלה מחדש לא הצליחה; פותחים את האפליקציה")
-        }
+        runCatching { com.kosherride.filter.restrictions.RestrictionsManager(ctx).clearRemovedOnce() }
+        // העדכון נעשה מכפתור "הפעלה מחדש": המכשיר מופעל מחדש, ואין מה להמשיך כאן
+        if (AppUpdater.finishUpdate(ctx)) return
+        // התקנה ידנית: מחזירים את חומת האש והשירותים לפעולה
+        if (Prefs(ctx).firewallEnabled) runCatching { com.kosherride.filter.firewall.FirewallController(ctx).enable() }
         runCatching { com.kosherride.filter.sync.SyncScheduler.now(ctx) }
-        runCatching { com.kosherride.filter.firewall.FirewallController(ctx).fixLockdown() }
         runCatching { com.kosherride.filter.watermark.WatermarkController.sync(ctx) }
         runCatching {
             ctx.startActivity(

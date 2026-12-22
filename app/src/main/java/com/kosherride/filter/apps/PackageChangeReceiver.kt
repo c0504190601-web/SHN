@@ -26,6 +26,11 @@ class PackageChangeReceiver : BroadcastReceiver() {
                 EventLog.info(context, "PackageChange", "אפליקציה הוסרה: $pkg")
             else -> return
         }
+        // במצב "חסימה לפי אפליקציה" המנהרה נבנית לפי ה-UID; אפליקציה שהותקנה מחדש מקבלת UID חדש
+        if (intent.action == Intent.ACTION_PACKAGE_ADDED) runCatching {
+            val fw = com.kosherride.filter.firewall.FirewallController(context)
+            if (!fw.filterMode() && AppPolicyStore(context).isNetAllowed(pkg)) fw.rebuild()
+        }
         runCatching { com.kosherride.filter.sync.SyncScheduler.now(context) }
     }
 

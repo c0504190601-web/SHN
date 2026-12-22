@@ -65,7 +65,9 @@ class AppManager(private val ctx: Context) {
 
     // --- השעיה ---
     fun isSuspended(pkg: String): Boolean = runCatching {
-        if (Build.VERSION.SDK_INT >= 29) pm.isPackageSuspended(pkg) else false
+        // באנדרואיד 8–9 אפשר לשאול רק דרך מנהל המכשיר. בלי זה אפליקציה מושעית נראתה שם כפעילה, ואי אפשר היה לבטל השעיה
+        if (isDeviceOwner()) dpm.isPackageSuspended(admin, pkg)
+        else if (Build.VERSION.SDK_INT >= 29) pm.isPackageSuspended(pkg) else false
     }.getOrDefault(false)
 
     fun setSuspended(pkg: String, suspended: Boolean): ActionResult {
