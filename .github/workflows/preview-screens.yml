@@ -23,6 +23,11 @@ jobs:
       - name: Render screens
         continue-on-error: true
         run: gradle --no-daemon :app:recordPaparazziDebug --stacktrace > render.log 2>&1
+      - name: Lint
+        continue-on-error: true
+        run: |
+          gradle --no-daemon :app:lintDebug > lint.log 2>&1 || true
+          mkdir -p /tmp/out; cp app/build/reports/lint-results-debug.txt app/build/reports/lint-results-debug.xml /tmp/out/ 2>/dev/null || true; tail -60 lint.log > /tmp/out/lint-log.txt
       - name: Push images to claude/preview-shots
         run: |
           mkdir -p /tmp/out
