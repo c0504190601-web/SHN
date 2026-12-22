@@ -57,7 +57,7 @@ deviceRouter.post('/apps', requireDevice, async (req, res) => {
 /** סנכרון: המכשיר מושך מדיניות ומדווח איזו גרסה הוחלה. */
 deviceRouter.get('/sync', requireDevice, async (req, res) => {
   const applied = parseInt(req.query.applied, 10);
-  if (!Number.isNaN(applied)) {
+  if (applied >= 0 && applied <= 2147483647) {
     await q('UPDATE devices SET applied_version=$2 WHERE id=$1', [req.device.id, applied]);
   }
   await q('UPDATE devices SET last_seen=now() WHERE id=$1', [req.device.id]);

@@ -41,6 +41,9 @@ app.get(['/guide', '/g'], (_req, res) => res.sendFile(path.join(__dirname, '..',
 app.use('/', express.static(path.join(__dirname, '..', 'public')));
 
 app.use((err, _req, res, _next) => {
+  if (res.headersSent) return res.destroy();
+  // בקשה פגומה (JSON שבור, גדולה מדי) היא לא תקלה בשרת
+  if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'בקשה לא תקינה' });
   console.error(err);
   res.status(500).json({ error: 'שגיאת שרת' });
 });
