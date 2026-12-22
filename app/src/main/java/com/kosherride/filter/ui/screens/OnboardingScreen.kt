@@ -36,7 +36,8 @@ fun OnboardingScreen(onReady: () -> Unit, onSkipLimited: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            // במסך רחב האשף נפרש לשני חלקים (שלבים בצד, שלב פתוח), ולכן הרוחב המרבי גדול
+            Column(Modifier.widthIn(max = 1100.dp).fillMaxWidth()) {
                 Text(
                     "כדי שהחסימות יעבדו ושאי אפשר יהיה להסיר את האפליקציה, מפעילים פעם אחת את ניהול המכשיר. " +
                         "אחר כך בוחרים קוד מנהל.",

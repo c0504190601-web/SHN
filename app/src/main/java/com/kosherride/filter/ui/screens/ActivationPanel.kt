@@ -106,14 +106,24 @@ fun ActivationPanel(onActivated: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxWidth()) {
-        StatusBanner(isDO)
-        if (isDO) return@Column
-        if (showGuide) {
-            FullGuide(onClose = { showGuide = false })
-        } else {
-            PhoneWizard(onMarkDone = { isDO = true }, onOpenGuide = { showGuide = true })
-            OtherMethods(owner, onMarkDone = { isDO = true })
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // מסך רחב (מולטימדיה לרוחב): השלבים בצד, והשלב הפתוח בחלק הגדול
+        val wide = maxWidth >= 600.dp
+        Column(Modifier.fillMaxWidth()) {
+            if (isDO || showGuide || !wide) StatusBanner(isDO)
+            if (isDO) return@Column
+            if (showGuide) {
+                FullGuide(onClose = { showGuide = false })
+            } else if (wide) {
+                PhoneWizard(
+                    onMarkDone = { isDO = true }, onOpenGuide = { showGuide = true }, wide = true,
+                    sideTop = { StatusBanner(false) },
+                    sideBottom = { OtherMethods(owner, onMarkDone = { isDO = true }) }
+                )
+            } else {
+                PhoneWizard(onMarkDone = { isDO = true }, onOpenGuide = { showGuide = true })
+                OtherMethods(owner, onMarkDone = { isDO = true })
+            }
         }
     }
 }
@@ -138,7 +148,14 @@ private fun StatusBanner(isDO: Boolean) {
 // ======================================================================
 
 @Composable
-internal fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit, startStep: Int? = null) {
+internal fun PhoneWizard(
+    onMarkDone: () -> Unit,
+    onOpenGuide: () -> Unit,
+    startStep: Int? = null,
+    wide: Boolean = false,
+    sideTop: @Composable () -> Unit = {},
+    sideBottom: @Composable () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -207,77 +224,107 @@ internal fun PhoneWizard(onMarkDone: () -> Unit, onOpenGuide: () -> Unit, startS
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
+    val titles = listOf("פותחים את אפשרויות המפתחים", "מדליקים ניפוי באגים", "מפעילים את הניהול")
+    fun doneNote(n: Int) = when (n) { 1 -> "בוצע"; 2 -> if (adbOn) "ניפוי באגים דלוק" else "בוצע"; else -> "" }
+
+    // התוכן של כל שלב: אותו תוכן בשתי הפריסות
+    val stepContent: @Composable (Int) -> Unit = { n ->
+        when (n) {
+            1 -> Column {
+                Instructions(
+                    "לוחצים על הכפתור הירוק. הקוד מועתק לבד, ומסך אפשרויות המפתחים נפתח.",
+                    "כשהטלפון מבקש קוד: לחיצה ארוכה בתוך השדה, \"הדבק\", ואישור.",
+                    "חוזרים לכאן בלחצן החזרה של הטלפון."
+                )
+                CodeLine("הקוד לשעה זו", devCode, copied == devCode) {
+                    ActivationHelper.copy(ctx, devCode); copied = devCode
+                }
+                PrimaryButton("העתק קוד ופתח אפשרויות מפתחים") { copyAndOpen(devCode, 1) }
+                Hint("הקוד מתחלף בכל שעה עגולה. אם הוא לא מתקבל, חוזרים לכאן ולוחצים שוב.")
+                TextLink("אפשרויות המפתחים כבר פתוחות? לשלב הבא") { step = 2 }
+            }
+            2 -> Column {
+                Instructions(
+                    "לוחצים על הכפתור הירוק. הקוד מועתק לבד, ומסך אפשרויות המפתחים נפתח.",
+                    "מחפשים \"ניפוי באגים ב-USB\" ומדליקים את המתג.",
+                    "כשהטלפון מבקש קוד: לחיצה ארוכה, \"הדבק\", ואישור. אם מופיעה אזהרה, לוחצים אישור.",
+                    "חוזרים לכאן. האפליקציה מזהה לבד שהמתג דלוק."
+                )
+                CodeLine("קוד ניפוי באגים", ActivationHelper.DEBUG_CODE, copied == ActivationHelper.DEBUG_CODE) {
+                    ActivationHelper.copy(ctx, ActivationHelper.DEBUG_CODE); copied = ActivationHelper.DEBUG_CODE
+                }
+                PrimaryButton("העתק קוד ופתח ניפוי באגים") { copyAndOpen(ActivationHelper.DEBUG_CODE, 2) }
+                StateLine("ניפוי באגים ב-USB", if (adbOn) "דלוק" else "כבוי", adbOn)
+                if (stillOff && !adbOn) {
+                    Alert("ניפוי הבאגים עדיין כבוי. לוחצים שוב על הכפתור הירוק ומדליקים את המתג \"ניפוי באגים ב-USB\".")
+                }
+                if (ActivationHelper.canNotify(ctx)) {
+                    Hint("שני הקודים מופיעים גם בהתראה בראש המסך. אפשר להעתיק משם בלי לצאת מההגדרות.")
+                }
+                if (adbOn) TextLink("ניפוי הבאגים דלוק. לשלב הבא") { step = 3 }
+            }
+            else -> Column {
+                Instructions(
+                    "לוחצים \"הפעל ניהול\". זה לוקח כמה שניות.",
+                    "אם מופיע חלון \"לאפשר ניפוי באגים?\", מסמנים \"אפשר תמיד\" ולוחצים אישור.",
+                    "אם יש בטלפון חשבון גוגל או חשבון אחר, מסירים אותו קודם (הגדרות ← חשבונות)."
+                )
+                if (!adbOn) Alert("ניפוי הבאגים כבוי. צריך קודם להשלים את שלב 2.")
+                PrimaryButton(if (busy) "מפעיל…" else "הפעל ניהול", enabled = !busy) { activate() }
+                result?.let { r ->
+                    Text(
+                        r.message, color = if (r.ok) NeonGreen else NeonRed, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                if (lines.isNotEmpty()) TechLog(lines)
+            }
+        }
+    }
+
+    if (wide) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            // צד: מצב, רשימת השלבים, מדריך ודרכים נוספות
+            Column(Modifier.weight(0.38f).padding(end = 16.dp)) {
+                sideTop()
+                Text(
+                    "שלושה שלבים, בלי מחשב ובלי רוט.",
+                    color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
+                )
+                titles.forEachIndexed { i, t ->
+                    val n = i + 1
+                    StepItem(n = n, title = t, current = step == n, done = step > n && n < 3,
+                        doneNote = doneNote(n), onSelect = { step = n }, expand = false) {}
+                }
+                TextLink("מדריך מלא ופתרון בעיות") { onOpenGuide() }
+                sideBottom()
+            }
+            // השלב הפתוח
+            Column(Modifier.weight(0.62f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Box(Modifier.size(34.dp).background(RoadGreen, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                        Text(step.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("שלב $step: ${titles[step - 1]}", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                stepContent(step)
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Text("הפעלה בטלפון עצמו", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
         Text(
             "שלושה שלבים, בלי מחשב ובלי רוט. מתאים למכשירי מולטימדיה.",
             color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
-
-        // ---- שלב 1 ----
-        StepItem(
-            n = 1, title = "פותחים את אפשרויות המפתחים", current = step == 1, done = step > 1,
-            doneNote = "בוצע", onSelect = { step = 1 }
-        ) {
-            Instructions(
-                "לוחצים על הכפתור הירוק. הקוד מועתק לבד, ומסך אפשרויות המפתחים נפתח.",
-                "כשהטלפון מבקש קוד: לחיצה ארוכה בתוך השדה, \"הדבק\", ואישור.",
-                "חוזרים לכאן בלחצן החזרה של הטלפון."
-            )
-            CodeLine("הקוד לשעה זו", devCode, copied == devCode) {
-                ActivationHelper.copy(ctx, devCode); copied = devCode
-            }
-            PrimaryButton("העתק קוד ופתח אפשרויות מפתחים") { copyAndOpen(devCode, 1) }
-            Hint("הקוד מתחלף בכל שעה עגולה. אם הוא לא מתקבל, חוזרים לכאן ולוחצים שוב.")
-            TextLink("אפשרויות המפתחים כבר פתוחות? לשלב הבא") { step = 2 }
+        titles.forEachIndexed { i, t ->
+            val n = i + 1
+            StepItem(n = n, title = t, current = step == n, done = step > n && n < 3,
+                doneNote = doneNote(n), onSelect = { step = n }) { stepContent(n) }
         }
-
-        // ---- שלב 2 ----
-        StepItem(
-            n = 2, title = "מדליקים ניפוי באגים", current = step == 2, done = step > 2,
-            doneNote = if (adbOn) "ניפוי באגים דלוק" else "בוצע", onSelect = { step = 2 }
-        ) {
-            Instructions(
-                "לוחצים על הכפתור הירוק. הקוד מועתק לבד, ומסך אפשרויות המפתחים נפתח.",
-                "מחפשים \"ניפוי באגים ב-USB\" ומדליקים את המתג.",
-                "כשהטלפון מבקש קוד: לחיצה ארוכה, \"הדבק\", ואישור. אם מופיעה אזהרה, לוחצים אישור.",
-                "חוזרים לכאן. האפליקציה מזהה לבד שהמתג דלוק."
-            )
-            CodeLine("קוד ניפוי באגים", ActivationHelper.DEBUG_CODE, copied == ActivationHelper.DEBUG_CODE) {
-                ActivationHelper.copy(ctx, ActivationHelper.DEBUG_CODE); copied = ActivationHelper.DEBUG_CODE
-            }
-            PrimaryButton("העתק קוד ופתח ניפוי באגים") { copyAndOpen(ActivationHelper.DEBUG_CODE, 2) }
-            StateLine("ניפוי באגים ב-USB", if (adbOn) "דלוק" else "כבוי", adbOn)
-            if (stillOff && !adbOn) {
-                Alert("ניפוי הבאגים עדיין כבוי. לוחצים שוב על הכפתור הירוק ומדליקים את המתג \"ניפוי באגים ב-USB\".")
-            }
-            if (ActivationHelper.canNotify(ctx)) {
-                Hint("שני הקודים מופיעים גם בהתראה בראש המסך. אפשר להעתיק משם בלי לצאת מההגדרות.")
-            }
-            if (adbOn) TextLink("ניפוי הבאגים דלוק. לשלב הבא") { step = 3 }
-        }
-
-        // ---- שלב 3 ----
-        StepItem(
-            n = 3, title = "מפעילים את הניהול", current = step == 3, done = false,
-            doneNote = "", onSelect = { step = 3 }
-        ) {
-            Instructions(
-                "לוחצים \"הפעל ניהול\". זה לוקח כמה שניות.",
-                "אם מופיע חלון \"לאפשר ניפוי באגים?\", מסמנים \"אפשר תמיד\" ולוחצים אישור.",
-                "אם יש בטלפון חשבון גוגל או חשבון אחר, מסירים אותו קודם (הגדרות ← חשבונות)."
-            )
-            if (!adbOn) Alert("ניפוי הבאגים כבוי. צריך קודם להשלים את שלב 2.")
-            PrimaryButton(if (busy) "מפעיל…" else "הפעל ניהול", enabled = !busy) { activate() }
-            result?.let { r ->
-                Text(
-                    r.message, color = if (r.ok) NeonGreen else NeonRed, fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-            if (lines.isNotEmpty()) TechLog(lines)
-        }
-
         TextLink("מדריך מלא: כל השלבים בפירוט ופתרון בעיות") { onOpenGuide() }
     }
 }
@@ -435,7 +482,7 @@ internal fun FullGuide(onClose: () -> Unit) {
 @Composable
 private fun StepItem(
     n: Int, title: String, current: Boolean, done: Boolean, doneNote: String,
-    onSelect: () -> Unit, content: @Composable () -> Unit
+    onSelect: () -> Unit, expand: Boolean = true, content: @Composable () -> Unit
 ) {
     val borderColor = if (current) RoadGreen else RoadLine
     Column(
@@ -468,7 +515,7 @@ private fun StepItem(
                 if (done && doneNote.isNotEmpty()) Text(doneNote, color = NeonGreen, fontSize = 13.sp)
             }
         }
-        if (current) Column(Modifier.padding(top = 10.dp)) { content() }
+        if (current && expand) Column(Modifier.padding(top = 10.dp)) { content() }
     }
 }
 
