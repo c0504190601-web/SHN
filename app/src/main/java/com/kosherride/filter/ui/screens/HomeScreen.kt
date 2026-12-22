@@ -537,7 +537,7 @@ private fun FirewallTab() {
     var askOff by remember { mutableStateOf(false) }
     var askMode by remember { mutableStateOf(false) }
     if (askOff) com.kosherride.filter.ui.ConfirmStops(
-        "לכבות את חומת האש?", com.kosherride.filter.firewall.FirewallNeeds.list(ctx).map { it.text },
+        "לכבות את חומת האש?", remember { com.kosherride.filter.firewall.FirewallNeeds.list(ctx, pending = true) }.map { it.text },
         "כיבוי", { askOff = false }) { fw.disable(); refresh++ }
     if (askMode) com.kosherride.filter.ui.ConfirmStops(
         "לעבור לחסימה לפי אפליקציה?", com.kosherride.filter.firewall.FirewallNeeds.list(ctx).filter { it.filter }.map { it.text },
@@ -563,7 +563,7 @@ private fun FirewallTab() {
                 checked = running,
                 onCheckedChange = { on ->
                     if (on) turnOn()
-                    else if (com.kosherride.filter.firewall.FirewallNeeds.any(ctx)) askOff = true
+                    else if (com.kosherride.filter.firewall.FirewallNeeds.list(ctx, pending = true).isNotEmpty()) askOff = true
                     else { fw.disable(); refresh++ }
                 }
             )

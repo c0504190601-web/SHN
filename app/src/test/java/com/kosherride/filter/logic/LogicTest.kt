@@ -282,4 +282,35 @@ class LogicTest {
         assertFalse(f.healIfDown(1_000)); assertFalse(f.healIfDown(99_000)); turnedOn(1)
         verify(dpm).setAlwaysOnVpnPackage(any(), isNull(), eq(false))
     }
+
+    @Test fun oldWholeCut_doesNotReturn_whenSomethingElseIsBlocked() {
+        val f = fw(); f.setWholeDeviceCut(true); fwRunning(true); f.disable(); fwRunning(false)
+        assertFalse(f.blockWholeDevice())
+        prefs().edit().putBoolean("fw_block_all", true).putBoolean("fw_filter_mode", false).commit() // נשאר מגרסה קודמת
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; f.ensure()
+        assertFalse(f.blockWholeDevice()); assertTrue(f.filterMode()); assertTrue(prefs().getBoolean("fw_enabled", false))
+    }
+
+    @Test fun newApp_turnsFirewallOn_unlessAdminTurnedItOff() {
+        val f = fw(); f.onNewAppPending(); turnedOn(1); assertTrue(prefs().getBoolean("fw_enabled", false))
+        f.disable(); f.onNewAppPending(); turnedOn(1); assertFalse(prefs().getBoolean("fw_enabled", true))
+        f.enable(); turnedOn(2); f.onNewAppPending(); turnedOn(2)
+    }
+
+    @Test fun siteSwitchesDefaultToBlock_approvedAppStays_restBlocked() {
+        val a = AppPolicyStore(ctx)
+        apply("""{"firewall":{"enabled":true,"filterMode":true,"defaultAllow":false},"apps":{"ok.app":{"net":true},"other.app":{"hidden":false}}}""")
+        assertFalse(a.defaultAllow); assertTrue(a.isNetAllowed("ok.app")); assertFalse(a.isNetAllowed("other.app"))
+    }
+
+    @Test fun samePolicyTwice_doesNotRebuild() {
+        val p = """{"firewall":{"enabled":true,"filterMode":true,"defaultAllow":true,"blockWholeDevice":false},"adBlock":{"enabled":true}}"""
+        apply(p); fwRunning(true); apply(p); turnedOn(1); verify(ctx, times(1)).startService(any())
+    }
+
+    @Test fun modeChangedOnSite_rebuildsOnce() {
+        prefs().edit().putBoolean("fw_enabled", true).commit(); fwRunning(true)
+        apply("""{"firewall":{"enabled":true,"filterMode":false,"defaultAllow":false},"apps":{"a.b":{"net":true}}}""")
+        turnedOn(0); verify(ctx, times(1)).startService(any())
+    }
 }

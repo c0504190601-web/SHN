@@ -10,8 +10,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -63,17 +64,23 @@ fun rememberWholeDeviceCut(onChanged: () -> Unit = {}): (Boolean) -> Unit {
     return { cut -> run { it.setWholeDeviceCut(cut) } }
 }
 
+/** החסימות שתלויות בחומת האש. מתעדכן לבד, כי משנים אותן גם בכרטיסים אחרים באותו מסך. */
+@Composable
+private fun rememberFirewallNeeds(): List<FirewallNeeds.Item> {
+    val ctx = LocalContext.current
+    var needs by remember { mutableStateOf(FirewallNeeds.list(ctx)) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(500); needs = FirewallNeeds.list(ctx) } }
+    return needs
+}
+
 /** יש חסימות מוגדרות שלא פועלות, כי חומת האש כבויה או במצב הלא נכון: הסבר וכפתור אחד שמתקן. */
 @Composable
 fun FirewallOffNotice(filterOnly: Boolean = false, onChanged: () -> Unit = {}) {
     val ctx = LocalContext.current
     val running = rememberFirewallRunning()
-    var tick by remember { mutableIntStateOf(0) }
-    val fix = rememberEnsureFirewall { tick++; onChanged() }
+    val fix = rememberEnsureFirewall(onChanged)
     val fw = remember { FirewallController(ctx) }
-    // נקרא בכל ציור מחדש: ההגדרות משתנות בכרטיסים אחרים
-    @Suppress("UNUSED_EXPRESSION") tick
-    val needs = FirewallNeeds.list(ctx).filter { !filterOnly || it.filter }
+    val needs = rememberFirewallNeeds().filter { !filterOnly || it.filter }
     if (needs.isEmpty()) return
     val filter = fw.filterMode()
     if (running && (filter || needs.none { it.filter })) return
@@ -94,9 +101,8 @@ fun FirewallOffNotice(filterOnly: Boolean = false, onChanged: () -> Unit = {}) {
 /** כרטיס בראש לוח הבקרה, רק כשיש חסימות מוגדרות וחומת האש כבויה. */
 @Composable
 fun ProtectionOffCard(onChanged: () -> Unit = {}) {
-    val ctx = LocalContext.current
     if (rememberFirewallRunning()) return
-    val needs = FirewallNeeds.list(ctx)
+    val needs = rememberFirewallNeeds()
     if (needs.isEmpty()) return
     KCard("חסימות שלא פועלות") {
         needs.forEach { Text("• ${it.text}", color = com.kosherride.filter.ui.theme.TextPrimary, fontSize = 13.sp) }

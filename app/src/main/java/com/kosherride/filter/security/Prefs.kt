@@ -48,6 +48,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("fw_enabled", false)
         set(v) = sp.edit().putBoolean("fw_enabled", v).apply()
 
+    /** המנהל כיבה את חומת האש במכוון. אירוע במכשיר (התקנת אפליקציה) לא מדליק אותה; רק פעולה של המנהל. */
+    var firewallOffByAdmin: Boolean
+        get() = sp.getBoolean("fw_off_by_admin", false)
+        set(v) = sp.edit().putBoolean("fw_off_by_admin", v).apply()
+
     var blockWholeDevice: Boolean
         get() = sp.getBoolean("fw_block_all", false)
         set(v) = sp.edit().putBoolean("fw_block_all", v).apply()

@@ -529,14 +529,16 @@ function learnBox(p, st) {
     <button class="ghost" style="margin-top:6px" onclick="startLearn('${P}')">${list.length ? 'למידה נוספת (5 דקות)' : 'התחלת למידה (5 דקות)'}</button>
   </div>`;
 }
-function startLearn(p) { const st = appState(p); st.learnRequest = Date.now(); POL.apps[p] = st; changed(); renderAppRows(); }
-function rmLearned(p, i) { const st = appState(p); st.browserAllow = (st.browserAllow || []).slice(); st.browserAllow.splice(i, 1); POL.apps[p] = st; changed(); renderAppRows(); }
+/** אחרי שינוי ברירת המחדל לא ידוע באתר אם אפליקציה אושרה קודם. שינוי אחר בה לא קובע לה אינטרנט, אחרת אישור קודם היה מתבטל. */
+function putApp(p, st, key) { const old = POL.apps[p]; if (key !== 'net' && old && !('net' in old)) delete st.net; POL.apps[p] = st; }
+function startLearn(p) { const st = appState(p); st.learnRequest = Date.now(); putApp(p, st); changed(); renderAppRows(); }
+function rmLearned(p, i) { const st = appState(p); st.browserAllow = (st.browserAllow || []).slice(); st.browserAllow.splice(i, 1); putApp(p, st); changed(); renderAppRows(); }
 
 function appTgl(p, key) {
   const st = appState(p);
   st[key] = !st[key];
   if (key === 'net' && st.net) st.pending = false;
-  POL.apps[p] = st;
+  putApp(p, st, key);
   if ((key === 'net' && !st.net) || (key === 'browser' && st.browser)) fwEnsure();
   changed();
   renderAppRows();
@@ -553,7 +555,7 @@ function setFwMode(filter) {
 function toggleCut() {
   const f = POL.firewall, cut = !wholeCut();
   f.blockWholeDevice = cut;
-  if (cut) { f.filterMode = false; fwEnsure(); }
+  if (cut) { f.filterMode = false; if (!f.enabled) fwLocks(); f.enabled = true; fwEnsure(); }
   else if (fwNeeds().some(n => n.filter)) f.filterMode = true;
   changed(); renderTab();
 }
@@ -714,7 +716,9 @@ function fwNeeds() {
   const apps = Object.entries(POL.apps).filter(([p]) => p !== 'com.kosherride.filter').map(([, a]) => a || {});
   if (!POL.firewall.defaultAllow) add('כל אפליקציה שלא אושרה חסומה לאינטרנט');
   else { const c = apps.filter(a => a.net === false && !a.pending).length; if (c) add(n(c, 'אפליקציה אחת חסומה לאינטרנט', 'אפליקציות חסומות לאינטרנט')); }
-  if (wholeCut()) add('האינטרנט מנותק לכל האפליקציות');
+  const wait = apps.filter(a => a.pending && !a.net).length;
+  if (wait) add(n(wait, 'אפליקציה חדשה אחת חסומה עד אישור', 'אפליקציות חדשות חסומות עד אישור'));
+  if (POL.firewall.enabled && wholeCut()) add('האינטרנט מנותק לכל האפליקציות');
   const b = apps.filter(a => a.browser).length;
   if (b) add(n(b, 'דפדפן פנימי חסום באפליקציה אחת', 'אפליקציות עם דפדפן פנימי חסום'), true);
   if (POL.adBlock.enabled) add('חסימת פרסומות', true);
@@ -725,7 +729,9 @@ function fwNeeds() {
 }
 /** אחרי כל פעולה שתלויה בחומת האש: מעביר למצב הנכון, מדליק ונועל. ניתוק מלא לא נפתח בגלל סינון. */
 function fwEnsure() {
-  const f = POL.firewall, needs = fwNeeds();
+  const f = POL.firewall;
+  if (!f.enabled) f.blockWholeDevice = false; // ניתוק מלא ישן לא חוזר בגלל חסימה אחרת
+  const needs = fwNeeds();
   if (!needs.length) return;
   if (needs.some(n => n.filter) && !wholeCut() && !f.filterMode) { f.filterMode = true; f.blockWholeDevice = false; }
   if (!f.enabled) { f.enabled = true; fwLocks(); }
@@ -767,11 +773,15 @@ function tgl(pathStr) {
   if ((last === 'vpn' || last === 'private_dns') && o[last] && POL.firewall.enabled &&
       !confirm('לבטל את הנעילה? בלי ההגבלה הזו אפשר לנתק או לעקוף את הסינון מהגדרות המכשיר.')) return;
   o[last] = !o[last];
-  if (pathStr === 'firewall.enabled' && o[last]) fwLocks();
+  if (pathStr === 'firewall.enabled') {
+    if (o[last]) { if (fwNeeds().some(x => x.filter)) o.filterMode = true; fwLocks(); }
+    // כיבוי (וגם הדלקה אחריו) מסיים ניתוק מלא, אחרת כל המכשיר היה מתנתק בלי שביקשו
+    if (o.blockWholeDevice) { o.blockWholeDevice = false; o.filterMode = true; }
+  }
   if (pathStr === 'firewall.defaultAllow') {
     // המכשיר מדווח מצב לכל אפליקציה. מי שרק הלכה לפי ברירת המחדל הקודמת עוברת לחדשה; בחירה שונה ממנה נשארת
     const old = !o[last];
-    Object.values(POL.apps).forEach(a => { if (a && a.net === old) delete a.net; });
+    Object.values(POL.apps).forEach(a => { if (a && a.net === old && !a.pending) delete a.net; });
     if (!o[last]) fwEnsure();
     CUR.reload = true; // רק המכשיר יודע אילו אפליקציות אושרו או נחסמו קודם: אחרי שהוא מחיל, טוענים את המצב ממנו
   }
