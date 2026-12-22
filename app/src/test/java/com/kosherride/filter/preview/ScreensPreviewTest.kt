@@ -168,6 +168,13 @@ class ScreensPreviewTest {
         }
     }
 
+    @Test fun l_status() = paparazzi.snapshot {
+        Frame {
+            com.kosherride.filter.security.Prefs(LocalContext.current).apply { deviceId = "103"; deviceToken = "preview" }
+            com.kosherride.filter.ui.screens.StatusScreen {}
+        }
+    }
+
     @Test fun k_home_with_number() = paparazzi.snapshot {
         Frame {
             com.kosherride.filter.security.Prefs(LocalContext.current).apply { deviceId = "103"; deviceToken = "preview" }
