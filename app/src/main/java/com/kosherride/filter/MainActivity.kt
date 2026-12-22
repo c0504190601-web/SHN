@@ -24,7 +24,7 @@ import com.kosherride.filter.ui.theme.KosherRideTheme
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Phase { ONBOARD, SETUP_PIN, STATUS, CHAT, ENTER_PIN, HOME }
+    private enum class Phase { ONBOARD, SETUP_PIN, STATUS, CHAT, UPDATE, ENTER_PIN, HOME }
 
     // המצב נשמר ברמת ה-Activity כדי שאפשר יהיה לנעול מחדש כשהאפליקציה יוצאת לרקע
     private var phase by mutableStateOf(Phase.ONBOARD)
@@ -65,6 +65,9 @@ class MainActivity : ComponentActivity() {
 
         val pm = PinManager(this)
         val owner = DeviceOwnerManager(this)
+
+        // עדכון שנקטע באמצע (נעילה או הגבלות שהורדו לרגע) — מחזירים הכול
+        runCatching { com.kosherride.filter.update.AppUpdater.recoverIfStuck(this) }
 
         // חיבור אוטומטי לשרת (נרשם רק אחרי הפעלת Device Owner)
         com.kosherride.filter.sync.SyncScheduler.now(this)
@@ -109,7 +112,11 @@ class MainActivity : ComponentActivity() {
                                 onSkipLimited = { phase = afterOnboard() }
                             )
                             Phase.SETUP_PIN -> PinSetupScreen(pm) { phase = Phase.HOME }
-                            Phase.STATUS -> StatusScreen(onAdmin = { phase = Phase.ENTER_PIN }, onChat = { phase = Phase.CHAT })
+                            Phase.STATUS -> StatusScreen(
+                                onAdmin = { phase = Phase.ENTER_PIN }, onChat = { phase = Phase.CHAT },
+                                onUpdate = { phase = Phase.UPDATE }
+                            )
+                            Phase.UPDATE -> com.kosherride.filter.ui.screens.UpdateScreen(onCancel = { phase = Phase.STATUS })
                             Phase.CHAT -> com.kosherride.filter.ui.screens.ChatScreen(onBack = { phase = Phase.STATUS })
                             Phase.ENTER_PIN -> {
                                 // חזרה מהקוד למסך הפתיחה (במכשיר מנוהל)
