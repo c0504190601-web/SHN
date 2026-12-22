@@ -7,166 +7,178 @@ import dadb.Dadb
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 
 /**
- * הפעלה עצמית של ניהול המכשיר (Device Owner) בלי מחשב ובלי רוט — מתאים למכשירי מולטימדיה.
+ * הפעלת ניהול המכשיר (Device Owner) מתוך הטלפון עצמו — בלי מחשב ובלי רוט (מכשירי מולטימדיה).
  *
- * האפליקציה מדליקה בעצמה ADB-ברשת מקומי (setprop service.adb.tcp.port + ctl.restart adbd),
- * מתחברת ל-127.0.0.1:5555 ומריצה את פקודת ה-dpm. כך כפתור אחד מחליף את הטרמינל + אפליקציית
- * ה-ADB ואת כל הפקודות.
+ * סדר הפעולות (כמו הטרמינל + אפליקציית ה-ADB, רק בכפתור אחד):
+ *  1. setprop service.adb.tcp.port 5555 + setprop ctl.restart adbd — מדליק ADB פנימי על 127.0.0.1:5555.
+ *  2. מתחבר אליו עם מפתח ADB קבוע של האפליקציה (בפעם הראשונה המכשיר מבקש אישור על המסך).
+ *  3. dpm set-device-owner, אימות מול המערכת, ו-appops לסמל הכשרות.
+ *  4. סוגר שוב את ה-ADB הפנימי (פורט 5555), כדי שלא יישאר פתוח ברשת.
  *
- * תנאי מוקדם (ידני, חוק אבטחה של אנדרואיד): "ניפוי באגים ב-USB" כבר דלוק באפשרויות המפתחים.
- * בפעם הראשונה המכשיר עשוי להציג חלון "לאפשר ניפוי באגים?" — מסמנים "אפשר תמיד" ומאשרים.
- *
- * כל שלב מדווח דרך log() כדי שרואים בזמן אמת היכן זה אוחז, בלי להמתין לשווא.
+ * תנאי מוקדם: "ניפוי באגים ב-USB" דלוק (את זה המשתמש עושה ידנית — אנדרואיד לא מאפשר לאפליקציה).
+ * רץ בחוט רקע. כל שלב מדווח ב-log(), והתוצאה כוללת משפט אחד ברור להצגה למשתמש.
  */
 object SelfEnroll {
 
-    data class Result(val ok: Boolean)
+    data class Result(val ok: Boolean, val message: String)
 
     private const val PKG = "com.kosherride.filter"
     private const val RECEIVER = "$PKG/.admin.AdminReceiver"
-    private val HOSTS = listOf("127.0.0.1", "localhost")
-    private val PORTS = listOf(5555, 5556, 5557, 37000, 4444, 30000)
+    private const val HOST = "127.0.0.1"
+    private const val PORT = 5555
+    /** 5555 הוא שאנחנו מדליקים; 5556–5557 הם פורטים שתפריטי יצרן מדליקים לפעמים. */
+    private val PORTS = listOf(PORT, 5556, 5557)
+    /** זמן לאישור החלון "לאפשר ניפוי באגים?" על המסך. */
+    private const val APPROVE_TIMEOUT_MS = 45_000
+    private const val WAIT_PORT_MS = 8_000L
 
-    /** @param log מקבל שורת יומן בכל שלב (רץ בחוט רקע; הממשק אחראי להציג אותה). */
     fun run(ctx: Context, log: (String) -> Unit): Result {
-        if (DeviceOwnerManager(ctx).isDeviceOwner()) {
-            log("המכשיר כבר מנוהל (Device Owner).")
-            return Result(true)
+        val owner = DeviceOwnerManager(ctx)
+        if (owner.isDeviceOwner()) {
+            log("הטלפון כבר מנוהל.")
+            return Result(true, "הטלפון כבר מנוהל.")
+        }
+        if (!ActivationHelper.isAdbEnabled(ctx)) {
+            log("שים לב: \"ניפוי באגים ב-USB\" נראה כבוי.")
         }
 
-        // מדליקים ADB-ברשת מתוך המכשיר עצמו (כמו setprop בטרמינל), בלי מחשב ובלי רוט.
-        // במכשירי מולטימדיה זה מותר לאפליקציה רגילה; צריך שניפוי באגים ב-USB כבר יהיה דלוק.
-        log("מדליק ADB מקומי במכשיר…")
-        var lastOutput = ""
-        var spDenied = false
-        for (c in listOf(
-            arrayOf("setprop", "service.adb.tcp.port", "5555"),
-            arrayOf("setprop", "ctl.restart", "adbd")
-        )) {
-            val out = runLocal(c)
-            if (out.isNotBlank()) {
-                log("  $out")
-                if (out.contains("denied", true) || out.contains("not allowed", true)) spDenied = true
+        // 1. הדלקת ADB פנימי
+        log("מדליק חיבור ADB פנימי…")
+        val sp1 = runLocal("setprop", "service.adb.tcp.port", PORT.toString())
+        val sp2 = runLocal("setprop", "ctl.restart", "adbd")
+        listOf(sp1, sp2).filter { it.out.isNotBlank() }.forEach { log("  ${it.out}") }
+        val setpropRefused = !sp1.ok || !sp2.ok
+
+        // adbd עולה מחדש תוך שנייה-שתיים; מחכים שהפורט ייפתח
+        log("ממתין לחיבור…")
+        val port = waitForPort()
+        if (port < 0) {
+            EventLog.warn(ctx, "SelfEnroll", "ADB פנימי לא נפתח (setprop נדחה=$setpropRefused)")
+            val msg = when {
+                !ActivationHelper.isAdbEnabled(ctx) ->
+                    "ניפוי הבאגים כבוי. חזור לשלב 2, הדלק את \"ניפוי באגים ב-USB\" ונסה שוב."
+                setpropRefused ->
+                    "הטלפון הזה לא מאפשר לאפליקציה להדליק את חיבור ה-ADB הפנימי. השתמש בהפעלה מהמחשב או ברוט (בדרכים הנוספות למטה)."
+                else ->
+                    "חיבור ה-ADB הפנימי לא נפתח. כבה והדלק את \"ניפוי באגים ב-USB\" ולחץ שוב."
             }
+            log(msg)
+            return Result(false, msg)
         }
 
-        val keyPair = keyPair(ctx)
-        log("מחכה שה-ADB יתעורר…")
-
-        var dadb: Dadb? = null
-        var where = ""
-        // adbd צריך רגע להתחיל להאזין אחרי ההפעלה מחדש — סורקים כמה פעמים לפני שמוותרים.
-        scan@ for (attempt in 1..3) {
-            Thread.sleep(1200)
-            for (h in HOSTS) for (p in PORTS) {
-                if (!portOpen(h, p, 500)) continue
-                log("נמצא ADB על $h:$p — מתחבר. אם יופיע חלון 'לאפשר ניפוי באגים?' סמן 'אפשר תמיד' ואשר.")
-                val d = connect(h, p, keyPair, 40_000) { line -> log("  $line") }
-                if (d != null) { dadb = d; where = "$h:$p"; break@scan }
-            }
-            if (attempt < 3) log("עדיין לא פתוח, מנסה שוב…")
-        }
-
-        if (dadb == null) {
-            EventLog.warn(ctx, "SelfEnroll", "לא נמצא ADB מקומי (denied=$spDenied)")
-            log("")
-            if (spDenied) {
-                log("המכשיר לא איפשר להדליק ADB מקומי מתוך האפליקציה.")
-                log("הדלק ידנית בטרמינל: setprop service.adb.tcp.port 5555 ואז setprop ctl.restart adbd,")
-                log("או השתמש בהפעלה מהמחשב. ואז לחץ שוב.")
-            } else {
-                log("לא נמצא ADB פתוח במכשיר.")
-                log("ודא ש'ניפוי באגים ב-USB' דלוק באפשרויות המפתחים, ואז לחץ שוב.")
-            }
-            return Result(false)
-        }
-
-        log("מחובר ל-$where ✓")
+        // 2–3. חיבור והפעלה
+        log("מתחבר. אם מופיע חלון \"לאפשר ניפוי באגים?\" — סמן \"אפשר תמיד\" ולחץ אישור.")
+        var dpmOut = ""
+        var ok = false
         try {
-            dadb.use { d ->
-                for (cmd in listOf(
-                    "dpm set-device-owner $RECEIVER",
-                    "appops set $PKG SYSTEM_ALERT_WINDOW allow"
-                )) {
-                    log("מריץ: $cmd")
-                    val r = d.shell(cmd)
-                    val out = (r.output + "\n" + r.errorOutput).trim()
-                    if (out.isNotEmpty()) log("  $out")
-                    if (cmd.startsWith("dpm")) lastOutput = out
-                }
+            Dadb.create(HOST, port, keyPair(ctx), connectTimeout = 3_000, socketTimeout = APPROVE_TIMEOUT_MS).use { d ->
+                d.shell("echo ok") // לחיצת היד; כאן מופיע חלון האישור בפעם הראשונה
+                log("מחובר ✓")
+                log("מפעיל את הניהול…")
+                val r = d.shell("dpm set-device-owner $RECEIVER")
+                dpmOut = (r.output + "\n" + r.errorOutput).trim()
+                if (dpmOut.isNotEmpty()) log("  $dpmOut")
+                ok = waitForOwner(owner)
+                if (ok) runCatching { d.shell("appops set $PKG SYSTEM_ALERT_WINDOW allow") }
             }
+        } catch (e: SocketTimeoutException) {
+            closeInternalAdb()
+            val msg = "לא התקבל אישור לחלון \"לאפשר ניפוי באגים?\". לחץ שוב \"הפעל ניהול\" ואשר את החלון."
+            EventLog.warn(ctx, "SelfEnroll", "פג הזמן לאישור ניפוי באגים")
+            log(msg)
+            return Result(false, msg)
         } catch (e: Exception) {
-            log("שגיאה: ${e.message}")
+            closeInternalAdb()
+            log("  ${e.message ?: e.javaClass.simpleName}")
+            val msg = "החיבור נסגר לפני שהושלם. אם הופיע חלון ניפוי באגים — אשר אותו, ולחץ שוב \"הפעל ניהול\"."
+            EventLog.warn(ctx, "SelfEnroll", "חיבור נכשל: ${e.message}")
+            log(msg)
+            return Result(false, msg)
         }
 
-        val ok = DeviceOwnerManager(ctx).isDeviceOwner()
-        if (ok) {
-            EventLog.info(ctx, "SelfEnroll", "Device Owner הופעל דרך ADB מקומי ($where)")
-            log("")
-            log("הצליח! המכשיר מנוהל. ✓")
+        // 4. סגירת ה-ADB הפנימי
+        closeInternalAdb()
+
+        return if (ok) {
+            EventLog.info(ctx, "SelfEnroll", "הניהול הופעל דרך ADB פנימי ($HOST:$port)")
+            log("הניהול הופעל ✓")
+            Result(true, "הניהול הופעל.")
         } else {
-            log("")
-            log(ActivationErrors.explain(lastOutput))
+            val msg = ActivationErrors.explain(dpmOut)
+            EventLog.error(ctx, "SelfEnroll", "dpm נכשל: $dpmOut")
+            log(msg)
+            Result(false, msg)
         }
-        return Result(ok)
     }
 
-    /** מריץ פקודה מקומית (לא דרך ADB) ומחזיר פלט+שגיאות, לזיהוי "permission denied". */
-    private fun runLocal(cmd: Array<String>): String = try {
+    private data class Local(val ok: Boolean, val out: String)
+
+    /** פקודה מקומית (לא דרך ADB). ok=false אם נכשלה או הודיעה על כישלון. */
+    private fun runLocal(vararg cmd: String): Local = try {
         val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText().trim()
-        p.waitFor()
-        out
-    } catch (e: Exception) { e.message ?: "" }
+        val exit = p.waitFor()
+        val failed = exit != 0 || out.contains("fail", true) || out.contains("denied", true) ||
+            out.contains("not allowed", true)
+        Local(!failed, out)
+    } catch (e: Exception) {
+        Local(false, e.message ?: "")
+    }
 
-    /** בדיקה מהירה אם הפורט פתוח, עם זמן קצוב — כדי לא להיתקע על פורט סגור. */
-    private fun portOpen(host: String, port: Int, timeoutMs: Int): Boolean = try {
-        Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs); true }
+    private fun waitForPort(): Int {
+        val deadline = System.currentTimeMillis() + WAIT_PORT_MS
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(700)
+            PORTS.firstOrNull { portOpen(it) }?.let { return it }
+        }
+        return -1
+    }
+
+    private fun portOpen(port: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(HOST, port), 400); true }
     } catch (_: Exception) { false }
 
-    /**
-     * לחיצת יד עם זמן קצוב: ה-handshake ממתין לאישור המשתמש בחלון שעל המסך,
-     * ולכן נותנים לו עד 30 שניות ואז מדלגים (במקום להיתקע).
-     */
-    private fun connect(host: String, port: Int, kp: AdbKeyPair, timeoutMs: Long, log: (String) -> Unit): Dadb? {
-        val holder = arrayOfNulls<Dadb>(1)
-        val err = arrayOfNulls<String>(1)
-        val t = Thread {
-            try {
-                val d = Dadb.create(host, port, kp)
-                d.shell("echo ok") // מאלץ handshake; כאן מופיע חלון האישור
-                holder[0] = d
-            } catch (e: Exception) { err[0] = e.message }
-        }.apply { isDaemon = true; start() }
-        t.join(timeoutMs)
-        if (t.isAlive) { log("ממתין לאישור… דלג"); return null }
-        if (holder[0] == null) log("נכשל: ${err[0] ?: "לא ידוע"}")
-        return holder[0]
+    /** המערכת מעדכנת את מצב הניהול תוך רגע; בודקים כמה פעמים לפני שקובעים שנכשל. */
+    private fun waitForOwner(owner: DeviceOwnerManager): Boolean {
+        repeat(4) {
+            if (owner.isDeviceOwner()) return true
+            Thread.sleep(400)
+        }
+        return owner.isDeviceOwner()
+    }
+
+    /** מחזיר את ה-ADB למצב USB בלבד (סוגר את פורט 5555). לא נוגע במתג "ניפוי באגים". */
+    private fun closeInternalAdb() {
+        runLocal("setprop", "service.adb.tcp.port", "0")
+        runLocal("setprop", "ctl.restart", "adbd")
     }
 
     /**
-     * מפתח חתימה קבוע, כדי שאישור 'אפשר תמיד' יישמר בין ניסיונות.
-     * מגדירים את הזיהוי ל-john@tw-desktop כך שחלון 'לאפשר ניפוי באגים?' יראה שם מוכר.
-     * אם המכשיר לא מקבל את הפורמט — חוזרים למפתח רגיל (ריפוי עצמי).
+     * מפתח ADB קבוע של האפליקציה, כך ש"אפשר תמיד" נשמר בין ניסיונות.
+     * אם הקבצים פגומים — יוצרים חדשים.
      */
     private fun keyPair(ctx: Context): AdbKeyPair {
         val priv = File(ctx.filesDir, "adbkey")
         val pub = File(ctx.filesDir, "adbkey.pub")
-        if (!priv.exists() || !pub.exists()) {
-            AdbKeyPair.generate(priv, pub)
-            runCatching {
-                val base = pub.readText().trim().substringBefore(' ')
-                pub.writeText("$base john@tw-desktop\n")
-            }
-        }
+        if (!priv.exists() || !pub.exists()) generate(priv, pub)
         return try {
             AdbKeyPair.read(priv, pub)
         } catch (_: Exception) {
             priv.delete(); pub.delete()
-            AdbKeyPair.generate(priv, pub)
+            generate(priv, pub)
             AdbKeyPair.read(priv, pub)
+        }
+    }
+
+    private fun generate(priv: File, pub: File) {
+        AdbKeyPair.generate(priv, pub)
+        // שם שמופיע במכשירים שמציגים אותו בחלון האישור
+        runCatching {
+            val base = pub.readText().trim().substringBefore(' ')
+            pub.writeText("$base KosherRide@phone\n")
         }
     }
 }

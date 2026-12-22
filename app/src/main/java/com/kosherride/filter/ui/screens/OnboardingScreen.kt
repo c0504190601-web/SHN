@@ -33,6 +33,7 @@ import com.kosherride.filter.ui.theme.TextMuted
  */
 @Composable
 fun OnboardingScreen(onReady: () -> Unit, onSkipLimited: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().background(RoadBg)) {
         Row(
             Modifier.fillMaxWidth().background(RoadGreen).padding(horizontal = 18.dp, vertical = 14.dp),
@@ -48,15 +49,21 @@ fun OnboardingScreen(onReady: () -> Unit, onSkipLimited: () -> Unit) {
         RoadStripe()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
             Text(
-                "כדי שהחסימות יעבדו ואי אפשר יהיה להסיר אותן, צריך להפעיל פעם אחת את ניהול המכשיר. " +
-                    "אחרי ההפעלה תגדיר קוד מנהל.",
-                color = TextMuted, fontSize = 14.sp
+                "כדי שהחסימות יעבדו ושאי אפשר יהיה להסיר את האפליקציה, מפעילים פעם אחת את ניהול המכשיר. " +
+                    "אחר כך בוחרים קוד מנהל.",
+                color = TextMuted, fontSize = 14.sp, lineHeight = 20.sp
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             ActivationPanel(onActivated = onReady)
             Spacer(Modifier.height(18.dp))
-            TextButton(onClick = onSkipLimited, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("המשך בלי ניהול (במצב מוגבל)", color = TextMuted, fontSize = 13.sp)
+            TextButton(
+                onClick = {
+                    com.kosherride.filter.devadmin.ActivationHelper.cancelCodesNotification(ctx)
+                    onSkipLimited()
+                },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text("המשך בלי ניהול (רוב החסימות לא יפעלו)", color = TextMuted, fontSize = 13.sp)
             }
             Spacer(Modifier.height(24.dp))
         }

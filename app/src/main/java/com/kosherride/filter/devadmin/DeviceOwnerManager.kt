@@ -29,7 +29,7 @@ class DeviceOwnerManager(private val ctx: Context) {
      * מחזיר תוצאה אמיתית — לא מבטיח הצלחה אם ה-API לא אישר.
      */
     fun activateViaRoot(): ActivationResult {
-        if (isDeviceOwner()) return ActivationResult(true, "כבר Device Owner")
+        if (isDeviceOwner()) return ActivationResult(true, "הטלפון כבר מנוהל.")
         // מנסים גם אם su לא נמצא בנתיבים המוכרים (יש פתרונות רוט שמסתירים אותו)
         val suSeen = RootUtil.isSuPresent()
         val sh = RootUtil.run("dpm set-device-owner com.kosherride.filter/.admin.AdminReceiver")
@@ -39,12 +39,12 @@ class DeviceOwnerManager(private val ctx: Context) {
         return if (now) {
             RootUtil.run("appops set com.kosherride.filter SYSTEM_ALERT_WINDOW allow")
             EventLog.info(ctx, "DeviceOwner", "הופעל דרך Root")
-            ActivationResult(true, "הניהול הופעל בהצלחה ✓")
+            ActivationResult(true, "הניהול הופעל.")
         } else {
             val raw = (sh.err + "\n" + sh.out).trim()
             if (sh.exit == -1 && !suSeen) {
                 EventLog.warn(ctx, "DeviceOwner", "אין רוט: $raw")
-                return ActivationResult(false, "לא נמצא רוט במכשיר. השתמש בהפעלה מהמחשב (אפשרות 1).")
+                return ActivationResult(false, "לא נמצא רוט בטלפון הזה. השתמש בהפעלה בטלפון עצמו או מהמחשב.")
             }
             EventLog.error(ctx, "DeviceOwner", "כשל הפעלה דרך Root: $raw")
             ActivationResult(false, ActivationErrors.explain(raw))

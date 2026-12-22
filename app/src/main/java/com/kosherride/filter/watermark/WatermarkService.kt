@@ -94,7 +94,7 @@ class WatermarkService : Service() {
             )
         }
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentTitle("נסיעה כשרה")
             .setContentText("ההגנה פעילה")
             .setOngoing(true)
