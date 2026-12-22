@@ -9,6 +9,8 @@ const GRACE = '24 hours';
  * יירשם לבד מחדש (עם מספר חדש) בפעם הבאה שהוא מתחבר.
  */
 export async function removeUnmanagedDevices() {
+  // מכשיר בלי ניהול שהתנתק לפני שהאתר התחיל לרשום מתי הניהול אבד: בלי שעת התחלה הספירה לא הייתה יורדת והוא לא היה נמחק לעולם
+  await q('UPDATE devices SET owner_lost_at=now() WHERE device_owner = false AND owner_lost_at IS NULL');
   const r = await q(
     // המחיקה והתיעוד בפקודה אחת: או ששניהם קורים או שאף אחד
     `WITH gone AS (

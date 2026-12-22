@@ -88,7 +88,7 @@ async function showDevices() {
   try {
     const d = await api('/devices');
     DEVICES = d.devices;
-    renderDeviceList(); noteUnread(); pollList(); loadRemovals();
+    renderDeviceList(); noteUnread(); pollList(); loadUpdate();
   } catch (e) {
     document.getElementById('deviceList').innerHTML = `<div class="err">${esc(e.message)}</div>`;
     if (TOKEN) pollList(); // השרת אולי רק מתעורר: ממשיכים לנסות
@@ -119,9 +119,33 @@ function openByNumber() {
   }
 }
 
+// ---------- התראות: מכשירים שדורשים טיפול ----------
+let ONLY_ALERTS = false;
+function alertsOf(d) {
+  const a = [];
+  if (d.alert_firewall) a.push(['חומת האש לא פועלת', 2]);
+  if (d.alert_frp) a.push(['הגנת איפוס לא פועלת', 5]);
+  if (d.alert_offline) a.push([`לא התחבר ${Math.floor((Date.now() - new Date(d.last_seen).getTime()) / 86400000)} ימים`, 0]);
+  if (d.pending_apps) a.push([d.pending_apps === 1 ? 'אפליקציה מחכה לאישור' : d.pending_apps + ' אפליקציות מחכות לאישור', 1]);
+  return a;
+}
+function openAlert(id, tab) {
+  if (tab === 1) { APPF = 'PENDING'; APPQ = ''; }
+  goDevice(id, tab);
+}
+function renderAlertsBar() {
+  const n = DEVICES.filter(d => alertsOf(d).length).length, all = n === DEVICES.length;
+  // כשכל המכשירים דורשים טיפול אין מה לסנן: הכפתור היה נלחץ והרשימה נשארת אותו דבר
+  if (!n || all) ONLY_ALERTS = false;
+  const text = all && n > 1 ? `כל ${n} המכשירים דורשים טיפול` : n === 1 ? 'מכשיר אחד דורש טיפול' : n + ' מכשירים דורשים טיפול';
+  document.getElementById('alertsBar').innerHTML = n ? `<div class="alertbar"><b>${text}</b>
+    ${all ? '' : `<button class="ghost" onclick="ONLY_ALERTS=!ONLY_ALERTS;renderDeviceList()">${ONLY_ALERTS ? 'הצגת כל המכשירים' : 'הצגת רק אלה'}</button>`}</div>` : '';
+}
+
 function renderDeviceList() {
+  renderAlertsBar();
   const f = (document.getElementById('devFilter')?.value || '').trim().toLowerCase();
-  const list = DEVICES.filter(dev => !f || String(dev.id).includes(f) || (dev.name || '').toLowerCase().includes(f));
+  const list = DEVICES.filter(dev => (!ONLY_ALERTS || alertsOf(dev).length) && (!f || String(dev.id).includes(f) || (dev.name || '').toLowerCase().includes(f)));
   {
     const el = document.getElementById('deviceList');
     el.innerHTML = list.length ? '' : '<div class="muted">' + (DEVICES.length ? 'לא נמצאו מכשירים.' : 'אין מכשירים עדיין. מכשיר נרשם לבד ברגע שמפעילים בו את ניהול המכשיר.') + '</div>';
@@ -130,7 +154,8 @@ function renderDeviceList() {
       div.className = 'devitem';
       div.onclick = () => goDevice(dev.id);
       div.innerHTML = `<div>${plate(dev.id)} ${dev.name ? '<b>' + esc(dev.name) + '</b>' : ''}
-        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}</div></div>
+        <div class="muted">${esc(dev.model || '')} ${dev.android ? '· Android ' + esc(dev.android) : ''}${dev.app_version ? ' · גרסה ' + esc(dev.app_version) : ''}</div>
+        ${alertsOf(dev).map(([t, tab]) => `<span class="chip alertchip" onclick="event.stopPropagation();openAlert(${dev.id},${tab})">${t}</span>`).join('')}</div>
         <span style="display:flex;gap:6px;align-items:center">${unmanagedChip(dev)}${dev.unread ? `<span class="chip msgchip" onclick="event.stopPropagation();goDevice(${dev.id},7)">${dev.unread === 1 ? 'הודעה חדשה' : dev.unread + ' הודעות חדשות'}</span>` : ''}
         <span class="chip ${dev.online ? 'on' : 'off'}">${dev.online ? 'מחובר' : 'לא מחובר'}</span></span>`;
       el.appendChild(div);
@@ -147,16 +172,43 @@ function unmanagedChip(dev) {
   return `<span class="chip warnchip" title="המכשיר מדווח שאין לו הרשאות ניהול (MDM). אם הניהול לא יחזור, הוא יימחק מהאתר.">בלי ניהול · ${when}</span>`;
 }
 
-async function loadRemovals() {
-  const el = document.getElementById('removals');
-  if (!el) return;
-  try {
-    const r = (await api('/removals')).removals || [];
-    el.innerHTML = r.length ? `<div class="card"><h3>נמחקו אוטומטית</h3>
-      <div class="muted">מכשירים שדיווחו יותר מיממה שאין להם הרשאות ניהול (MDM). מכשיר שהניהול יחזור אליו יירשם מחדש עם מספר חדש.</div>
-      ${r.slice(0, 10).map(x => `<div class="row"><span>${plate(x.device_id)} ${x.name ? esc(x.name) : ''} <span class="muted">${esc(x.model || '')}</span></span>
-        <span class="muted">${new Date(x.removed_at).toLocaleString('he-IL')}</span></div>`).join('')}</div>` : '';
-  } catch { el.innerHTML = ''; }
+// ---------- עדכון האפליקציה: נשלח למכשירים רק בלחיצה כאן ----------
+let UPD = null;
+const verNum = (v) => String(v || '0').split('.').map(Number);
+function newerVer(a, b) {
+  const x = verNum(a), y = verNum(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+  return false;
+}
+async function loadUpdate() {
+  try { UPD = await api('/app-update'); } catch { return; }
+  renderUpdate();
+}
+function renderUpdate(msg) {
+  const el = document.getElementById('appUpdate');
+  if (!el || !UPD) return;
+  const { latest, sent } = UPD, target = sent?.version;
+  let h = '<div class="card"><h3>עדכון האפליקציה</h3>';
+  if (target) {
+    const known = DEVICES.filter(d => d.app_version), done = known.filter(d => !newerVer(target, d.app_version)).length;
+    h += `<div>גרסה <b>${esc(target)}</b> נשלחה למכשירים ב-${new Date(sent.at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}.</div>
+      <div class="muted">עודכנו ${done} מתוך ${DEVICES.length} מכשירים. במכשירים האחרים מופיע כפתור "עדכון" במסך הפתיחה.</div>`;
+  } else h += '<div class="muted">עוד לא נשלח עדכון, ובמכשירים לא מופיע כפתור "עדכון".</div>';
+  if (!latest) h += '<div class="muted" style="margin-top:6px">אי אפשר לבדוק עכשיו אם יש גרסה חדשה.</div>';
+  else if (!target || newerVer(latest, target)) h += `<div style="margin-top:8px">גרסה <b>${esc(latest)}</b> מוכנה, ועוד לא נשלחה.</div>
+      <button style="margin-top:6px" onclick="sendUpdate()">שליחת עדכון ${esc(latest)} לכל המכשירים</button>`;
+  if (target) h += '<button class="ghost" style="margin-top:6px" onclick="cancelUpdate()">ביטול השליחה</button>';
+  el.innerHTML = h + `<div class="muted" style="color:var(--red)" aria-live="polite">${esc(msg || '')}</div></div>`;
+}
+async function sendUpdate() {
+  const v = UPD.latest;
+  if (!confirm(`לשלוח את גרסה ${v} לכל המכשירים? במסך הפתיחה שלהם יופיע כפתור "עדכון".`)) return;
+  try { UPD.sent = (await api('/app-update', { method: 'POST', body: JSON.stringify({ version: v }) })).sent; renderUpdate(); }
+  catch (e) { await loadUpdate(); renderUpdate(e.message); }
+}
+async function cancelUpdate() {
+  if (!confirm('לבטל את השליחה? כפתור "עדכון" ייעלם ממכשירים שעוד לא עדכנו.')) return;
+  try { await api('/app-update', { method: 'DELETE' }); UPD.sent = null; renderUpdate(); } catch (e) { renderUpdate(e.message); }
 }
 
 // ===================== כל ההודעות =====================
@@ -252,6 +304,7 @@ async function openDevice(id, tab) {
   POL = defPolicy(clone(synced ? REP.state : CUR.policy));
   CUR.policy = POL;
   TAB = Number.isInteger(tab) ? tab : 0; OPEN_APP = null;
+  if (tab === undefined) { APPF = 'ALL'; APPQ = ''; }
   renderDevice();
   loadEvents(CUR.id);
 }
@@ -377,6 +430,7 @@ function tabDashboard() {
     <div style="color:${d.device_owner ? 'var(--green)' : 'var(--amber)'};font-weight:600">
       ${d.device_owner ? 'המכשיר מנוהל. ההגבלות והחסימות פעילות.' : 'ניהול המכשיר לא מופעל, ולכן רוב ההגבלות לא יחולו.'}</div>
     <div class="row"><span>חומת אש</span><span class="chip ${d.firewall_on ? 'on' : 'off'}">${d.firewall_on ? 'פעילה' : 'כבויה'}</span></div>
+    ${fwNotice()}
   </div>`;
 
   const info = Array.isArray(REP.info) ? REP.info : [];
@@ -384,6 +438,10 @@ function tabDashboard() {
     ? info.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="muted">${esc(v)}</span></div>`).join('')
     : `<div class="row"><span>דגם</span><span class="muted">${esc(d.model || '—')}</span></div>
        <div class="row"><span>גרסת אנדרואיד</span><span class="muted">${esc(d.android || '—')}</span></div>`}</div>`;
+  h += `<div class="card"><h3>מחיקה מהאתר</h3>
+    <div class="muted">מוחק את המכשיר ואת ההודעות שלו מהאתר. במכשיר עצמו שום דבר לא משתנה.</div>
+    <button class="danger" id="delBtn" style="margin-top:8px" onclick="deleteDevice()">מחיקת המכשיר מהאתר</button>
+    <div id="delErr" class="err" aria-live="polite"></div></div>`;
   return h;
 }
 
@@ -416,7 +474,7 @@ function tabApps() {
   const q = APPQ.trim().toLowerCase();
   const list = filterApps(all, q);
   const chip = (k, label) => `<span class="fchip ${APPF === k ? 'sel' : ''}" onclick="APPF='${k}';renderTab()">${label}</span>`;
-  let h = `<input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
+  let h = `<div id="fwNote">${fwNotice()}</div><input type="text" id="appQ" placeholder="חיפוש לפי שם או חבילה" value="${esc(APPQ)}" oninput="APPQ=this.value;renderAppRows()">
     <div class="fchips">${chip('ALL', 'הכל')}${chip('MANAGED', 'מנוהלות')}${chip('SCREEN', 'במסך הבית')}${chip('PENDING', 'ממתינות לאישור')}</div>`;
   if (!CUR.device_owner) h += '<div class="muted" style="color:var(--amber)">ניהול המכשיר לא מופעל, ולכן הסתרה, השעיה ומניעת הסרה לא יחולו.</div>';
   if (!all.length) h += '<div class="card muted">רשימת האפליקציות תופיע אחרי הסנכרון הראשון של המכשיר עם הגרסה החדשה של האפליקציה.</div>';
@@ -428,6 +486,7 @@ function renderAppRows() {
   const all = appList(), q = APPQ.trim().toLowerCase();
   const list = filterApps(all, q);
   document.getElementById('appRows').innerHTML = list.map(appRow).join('');
+  document.getElementById('fwNote').innerHTML = fwNotice();
   document.getElementById('appCount').textContent = list.length + ' אפליקציות. לוחצים על אפליקציה כדי לשנות אותה.';
 }
 function mini(text, cls) { return `<span class="mini ${cls}">${text}</span>`; }
@@ -478,20 +537,35 @@ function appTgl(p, key) {
   st[key] = !st[key];
   if (key === 'net' && st.net) st.pending = false;
   POL.apps[p] = st;
+  if ((key === 'net' && !st.net) || (key === 'browser' && st.browser)) fwEnsure();
   changed();
   renderAppRows();
 }
 
 // ---------- חומת אש ----------
-function setFwMode(filter) { POL.firewall.filterMode = filter; changed(); renderTab(); }
+function setFwMode(filter) {
+  const stops = fwNeeds().filter(n => n.filter).map(n => n.text);
+  if (!filter && POL.firewall.filterMode && stops.length && !confirm('לעבור לחסימה לפי אפליקציה? יפסיק לפעול:\n\n• ' + stops.join('\n• '))) return;
+  POL.firewall.filterMode = filter; POL.firewall.blockWholeDevice = false;
+  changed(); renderTab();
+}
+/** ניתוק מלא עובד רק במצב "חסימה לפי אפליקציה", ולכן המצב משתנה יחד איתו (כמו באפליקציה). */
+function toggleCut() {
+  const f = POL.firewall, cut = !wholeCut();
+  f.blockWholeDevice = cut;
+  if (cut) { f.filterMode = false; fwEnsure(); }
+  else if (fwNeeds().some(n => n.filter)) f.filterMode = true;
+  changed(); renderTab();
+}
+const wholeCut = () => POL.firewall.blockWholeDevice && !POL.firewall.filterMode;
 function tabFirewall() {
   const f = POL.firewall;
   const allowed = REP.allowedCount ?? Object.values(POL.apps).filter(a => a.net).length;
   const blocked = REP.blockedCount ?? '—';
   const mode = (on, label, val) => `<span class="fchip ${on ? 'sel' : ''}" onclick="setFwMode(${val})">${label}</span>`;
   return `<div class="card"><h3>חומת אש</h3>
-      ${toggleRow('הגנת רשת', f.enabled ? '<span style="color:var(--green)">פעילה. אפליקציות לא מורשות חסומות.</span>' : 'כבויה', f.enabled, "tgl('firewall.enabled')")}
-      <div class="muted">חומת האש פועלת בתוך הטלפון, בלי רוט. אילו אפליקציות גולשות קובעים בלשונית "אפליקציות".</div></div>
+      ${toggleRow('הגנת רשת', !f.enabled ? 'כבויה' : POL.restrictions.vpn ? '<span style="color:var(--green)">פעילה ונעולה. אי אפשר לנתק או להחליף אותה מהגדרות המכשיר.</span>' : '<span style="color:var(--amber)">פעילה, אבל לא נעולה. הנעילה היא "הגדרות VPN" בלשונית "הגבלות".</span>', f.enabled, "tgl('firewall.enabled')")}
+      <div class="muted">נדלקת וננעלת לבד כשחוסמים אפליקציה, אתר, פרסומות או דפדפן פנימי. אין צורך להדליק אותה מראש.</div>${fwNotice()}</div>
     <div class="card"><h3>מצב פעולה</h3>
       <div class="fchips">${mode(f.filterMode, 'סינון אתרים (מומלץ)', true)}${mode(!f.filterMode, 'חסימה לפי אפליקציה', false)}</div>
       <div class="muted">${f.filterMode
@@ -502,44 +576,33 @@ function tabFirewall() {
         f.defaultAllow ? 'חוסמים אפליקציה בלשונית "אפליקציות". אפליקציה חדשה חסומה עד שמאשרים אותה.' : 'גולשות רק אפליקציות שהודלק להן "אינטרנט" בלשונית "אפליקציות".',
         f.defaultAllow, "tgl('firewall.defaultAllow')")}</div>
     <div class="card"><h3>חסימת אינטרנט לכל המכשיר</h3>
-      ${f.filterMode && !f.blockWholeDevice
-        ? `<div class="row"><div><div>ניתוק האינטרנט לכל האפליקציות</div><div class="muted">רק במצב "חסימה לפי אפליקציה". האפליקציה נשארת מחוברת לאתר הניהול.</div></div><span class="sw" style="opacity:.4;cursor:not-allowed"><span class="k"></span></span></div>`
-        : toggleRow('ניתוק האינטרנט לכל האפליקציות', 'רק במצב "חסימה לפי אפליקציה". האפליקציה נשארת מחוברת לאתר הניהול.', f.blockWholeDevice, "tgl('firewall.blockWholeDevice')")}</div>
+      ${toggleRow('ניתוק האינטרנט לכל האפליקציות', 'האפליקציה הזו נשארת מחוברת לאתר הניהול. כשמכבים, החסימות האחרות חוזרות לפעול.', wholeCut(), 'toggleCut()')}</div>
     <div class="card"><h3>סיכום</h3>
       <div class="row"><span>מורשות לאינטרנט</span><span style="color:var(--green)">${esc(allowed)}</span></div>
       <div class="row"><span>חסומות</span><span style="color:var(--red)">${esc(blocked)}</span></div>
-      <div class="muted">אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת תנתק את חומת האש.</div></div>`;
+      <div class="muted">אנדרואיד מריץ VPN אחד בכל רגע, ולכן אפליקציית VPN אחרת לא תפעל כשחומת האש דלוקה.</div></div>`;
 }
 
 // ---------- סינון ----------
-/** כשחומת האש כבויה או לא במצב סינון: הסבר וכפתור שמתקן (כמו באפליקציה). */
-function filterFix() {
-  const f = POL.firewall;
-  if (f.enabled && f.filterMode) return '';
-  return `<div class="muted" style="color:var(--amber);margin-top:6px">${!f.enabled ? 'חומת האש כבויה, ולכן הסינון לא פועל.' : 'חומת האש במצב "חסימה לפי אפליקציה", ולכן הסינון לא פועל.'}</div>
-    <button class="ghost" style="margin-top:6px" onclick="if(!POL.firewall.enabled)fwLocks();POL.firewall.filterMode=true;POL.firewall.enabled=true;changed();renderTab()">הדלקת חומת האש במצב סינון אתרים</button>`;
-}
 function tabFiltering() {
   const pol = POL;
   const mode = (m, label) => `<span class="fchip ${pol.domains.mode === m ? 'sel' : ''}" onclick="setMode('${m}')">${label}</span>`;
   const ready = pol.firewall.enabled && pol.firewall.filterMode;
   let h = `<div class="card"><h3>מצב סינון</h3>
-      <div class="muted">פועל כשחומת האש דלוקה במצב "סינון אתרים".</div>
+      <div class="muted">חומת האש נדלקת וננעלת לבד כשיש מה לסנן.</div>
       <div class="fchips">${mode('BLOCK', 'הכול פתוח חוץ מהחסומים')}${mode('ALLOW', 'הכול חסום חוץ מהמותרים')}</div>
-      ${filterFix()}</div>`;
+      ${fwNotice(true)}</div>`;
   h += `<div class="card"><h3>חסימת פרסומות</h3>
       ${toggleRow('חסימת פרסומות בתוך אפליקציות',
-        !pol.adBlock.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל: שרתי פרסום חסומים בכל האפליקציות</span>' : '<span style="color:var(--amber)">מופעל, אבל חומת האש לא במצב "סינון אתרים"</span>'),
+        !pol.adBlock.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל: שרתי פרסום חסומים בכל האפליקציות</span>' : '<span style="color:var(--amber)">מופעל, אבל עוד לא פועל</span>'),
         pol.adBlock.enabled, "toggleAds()")}
       <div class="muted">חל על כל האפליקציות. מקום הפרסומת יכול להישאר ריק. אם אפליקציה מפסיקה לעבוד, מוסיפים את הכתובת שלה ל"אתרים מותרים". פרסומות בתוך סרטונים לא נחסמות.</div>
-      ${pol.adBlock.enabled ? filterFix() : ''}
     </div>`;
   h += `<div class="card"><h3>סינון גוגל מפות</h3>
       ${toggleRow('חסימת תמונות וסרטונים',
-        !pol.mapsFilter.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל: תמונות, סרטונים ו-Street View חסומים</span>' : '<span style="color:var(--amber)">מופעל, אבל חומת האש לא במצב "סינון אתרים"</span>'),
+        !pol.mapsFilter.enabled ? 'כבוי' : (ready ? '<span style="color:var(--green)">פעיל: תמונות, סרטונים ו-Street View חסומים</span>' : '<span style="color:var(--amber)">מופעל, אבל עוד לא פועל</span>'),
         pol.mapsFilter.enabled, "toggleMaps()")}
       <div class="muted">המפה, החיפוש והניווט ממשיכים לעבוד. באנדרואיד מתחת ל-10 החסימה חלה על כל המכשיר.</div>
-      ${pol.mapsFilter.enabled ? filterFix() : ''}
     </div>`;
   h += domEditor('גוגל מפות: כתובות נוספות לחסימה', 'maps', pol.mapsFilter.extra);
   h += domEditor('אתרים חסומים', 'blocked', pol.domains.blocked);
@@ -561,10 +624,11 @@ function addDom(which) {
   if (!v || !v.includes('.') || !/^[\p{L}\p{N}.-]+$/u.test(v)) { inp.select(); return; }
   const arr = domArr(which);
   if (!arr.includes(v)) arr.push(v);
+  if (which === 'blocked') fwEnsure();
   changed(); renderTab();
 }
 function rmDom(which, i) { domArr(which).splice(i, 1); changed(); renderTab(); }
-function setMode(m) { POL.domains.mode = m; changed(); renderTab(); }
+function setMode(m) { POL.domains.mode = m; if (m === 'ALLOW') fwEnsure(); changed(); renderTab(); }
 
 // ---------- אבחון ----------
 // אותן תוויות כמו באפליקציה (Components.statusLabel)
@@ -641,19 +705,52 @@ function renderEvents() {
  * כשחומת האש נדלקת המכשיר נועל לבד את "הגדרות VPN" ו-"Private DNS". מסמנים את זה גם כאן,
  * אחרת השמירה הבאה מאותו דף הייתה שולחת אותם ככבויים ופותחת דרך לנתק את הסינון.
  */
-function fwLocks() { POL.restrictions.vpn = true; POL.restrictions.private_dns = true; }
-/** חסימת פרסומות עובדת דרך חומת האש במצב סינון — הדלקה שלה מדליקה גם אותה. */
+const FW_LOCKS = ['vpn', 'private_dns', 'safe_boot', 'add_user']; // זהה ל-FirewallController
+function fwLocks() { FW_LOCKS.forEach(k => { POL.restrictions[k] = true; }); }
+
+/** מה מההגדרות תלוי בחומת האש. filter = רק במצב "סינון אתרים". זהה ל-FirewallNeeds באפליקציה. */
+function fwNeeds() {
+  const out = [], n = (c, one, many) => c === 1 ? one : c + ' ' + many, add = (text, filter) => out.push({ text, filter: !!filter });
+  const apps = Object.entries(POL.apps).filter(([p]) => p !== 'com.kosherride.filter').map(([, a]) => a || {});
+  if (!POL.firewall.defaultAllow) add('כל אפליקציה שלא אושרה חסומה לאינטרנט');
+  else { const c = apps.filter(a => a.net === false && !a.pending).length; if (c) add(n(c, 'אפליקציה אחת חסומה לאינטרנט', 'אפליקציות חסומות לאינטרנט')); }
+  if (wholeCut()) add('האינטרנט מנותק לכל האפליקציות');
+  const b = apps.filter(a => a.browser).length;
+  if (b) add(n(b, 'דפדפן פנימי חסום באפליקציה אחת', 'אפליקציות עם דפדפן פנימי חסום'), true);
+  if (POL.adBlock.enabled) add('חסימת פרסומות', true);
+  if (POL.mapsFilter.enabled) add('סינון גוגל מפות', true);
+  if (POL.domains.mode === 'ALLOW') add('רק אתרים מותרים פתוחים', true);
+  else if (POL.domains.blocked.length) add(n(POL.domains.blocked.length, 'אתר אחד חסום', 'אתרים חסומים'), true);
+  return out;
+}
+/** אחרי כל פעולה שתלויה בחומת האש: מעביר למצב הנכון, מדליק ונועל. ניתוק מלא לא נפתח בגלל סינון. */
+function fwEnsure() {
+  const f = POL.firewall, needs = fwNeeds();
+  if (!needs.length) return;
+  if (needs.some(n => n.filter) && !wholeCut() && !f.filterMode) { f.filterMode = true; f.blockWholeDevice = false; }
+  if (!f.enabled) { f.enabled = true; fwLocks(); }
+  else { POL.restrictions.vpn = true; POL.restrictions.private_dns = true; }
+}
+function fwFix() { fwEnsure(); changed(); renderTab(); }
+/** יש חסימות מוגדרות שלא פועלות: הסבר וכפתור אחד שמתקן. */
+function fwNotice(filterOnly) {
+  const f = POL.firewall, needs = fwNeeds().filter(n => !filterOnly || n.filter);
+  if (!needs.length || (f.enabled && (f.filterMode || !needs.some(n => n.filter)))) return '';
+  const line = t => `<div class="muted" style="color:var(--amber);margin-top:6px">${t}</div>`;
+  if (f.enabled && wholeCut()) return line('האינטרנט מנותק עכשיו לכל האפליקציות. הסינון יחזור לפעול כשהניתוק יכובה.');
+  return line(f.enabled ? 'חומת האש במצב "חסימה לפי אפליקציה", ולכן הסינון לא פועל.' : 'חומת האש כבויה, ולכן לא פועל: ' + needs.map(n => n.text).join(', ') + '.') +
+    `<button class="ghost" style="margin:6px 0" onclick="fwFix()">${f.enabled ? 'מעבר למצב סינון אתרים' : 'הדלקה ונעילה'}</button>`;
+}
 function toggleAds() {
   POL.adBlock.enabled = !POL.adBlock.enabled;
-  if (POL.adBlock.enabled) { if (!POL.firewall.enabled) fwLocks(); POL.firewall.enabled = true; POL.firewall.filterMode = true; }
+  if (POL.adBlock.enabled) fwEnsure();
   changed();
   renderTab();
 }
 
-/** סינון מפות עובד רק דרך חומת האש במצב סינון — הדלקה שלו מדליקה גם אותה. */
 function toggleMaps() {
   POL.mapsFilter.enabled = !POL.mapsFilter.enabled;
-  if (POL.mapsFilter.enabled) { if (!POL.firewall.enabled) fwLocks(); POL.firewall.enabled = true; POL.firewall.filterMode = true; }
+  if (POL.mapsFilter.enabled) fwEnsure();
   changed();
   renderTab();
 }
@@ -663,8 +760,21 @@ function tgl(pathStr) {
   let o = POL;
   for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]] = o[parts[i]] || {};
   const last = parts[parts.length - 1];
+  if (pathStr === 'firewall.enabled' && o[last]) {
+    const stops = fwNeeds().map(n => n.text);
+    if (stops.length && !confirm('לכבות את חומת האש? יפסיק לפעול:\n\n• ' + stops.join('\n• '))) return;
+  }
+  if ((last === 'vpn' || last === 'private_dns') && o[last] && POL.firewall.enabled &&
+      !confirm('לבטל את הנעילה? בלי ההגבלה הזו אפשר לנתק או לעקוף את הסינון מהגדרות המכשיר.')) return;
   o[last] = !o[last];
   if (pathStr === 'firewall.enabled' && o[last]) fwLocks();
+  if (pathStr === 'firewall.defaultAllow') {
+    // המכשיר מדווח מצב לכל אפליקציה. מי שרק הלכה לפי ברירת המחדל הקודמת עוברת לחדשה; בחירה שונה ממנה נשארת
+    const old = !o[last];
+    Object.values(POL.apps).forEach(a => { if (a && a.net === old) delete a.net; });
+    if (!o[last]) fwEnsure();
+    CUR.reload = true; // רק המכשיר יודע אילו אפליקציות אושרו או נחסמו קודם: אחרי שהוא מחיל, טוענים את המצב ממנו
+  }
   changed();
   renderTab();
 }
@@ -718,12 +828,33 @@ function watchApplied(version) {
       const d = (await api('/devices/' + id)).device;
       CUR.applied_version = d.applied_version; CUR.last_seen = d.last_seen;
       const m = document.getElementById('saveMsg');
-      if (d.applied_version >= version) { if (m) m.textContent = 'הוחל במכשיר ✓'; return; }
+      if (d.applied_version >= version) {
+        if (m) m.textContent = 'הוחל במכשיר ✓';
+        if (CUR.reload && !SAVE_T && !SAVING) goDevice(id, TAB);
+        return;
+      }
       if (Date.now() - started > 180000) { if (m) m.textContent = 'נשמר. המכשיר לא מחובר כרגע, והשינוי יוחל כשיתחבר לאינטרנט.'; return; }
     } catch {}
     WATCH_T = setTimeout(tick, 10000);
   };
   WATCH_T = setTimeout(tick, 8000);
+}
+
+async function deleteDevice() {
+  const id = CUR.id, name = CUR.name ? ` (${CUR.name})` : '';
+  const more = CUR.device_owner
+    ? 'המכשיר רשום כמנוהל. ההגבלות יישארו בו, אבל לא תהיה שליטה עליו מהאתר. אם הוא יתחבר שוב, הוא אמור להירשם מחדש עם מספר חדש.'
+    : 'המכשיר רשום בלי ניהול.';
+  if (!confirm(`למחוק מהאתר את מכשיר ${id}${name}?\n\n${more}\n\nאי אפשר לבטל את המחיקה.`)) return;
+  const b = document.getElementById('delBtn'); b.disabled = true;
+  try {
+    await flushSave();
+    clearTimeout(WATCH_T); clearTimeout(MSG_T);
+    await api('/devices/' + id, { method: 'DELETE' });
+    if (CUR && CUR.id === id) { CUR = null; await showDevices(); }
+  } catch (e) {
+    if (CUR && CUR.id === id && document.getElementById('delErr')) { b.disabled = false; document.getElementById('delErr').textContent = e.message; }
+  }
 }
 
 async function saveName() {

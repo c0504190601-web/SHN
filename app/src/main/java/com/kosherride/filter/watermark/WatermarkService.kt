@@ -69,6 +69,8 @@ class WatermarkService : Service() {
                 try {
                     if (com.kosherride.filter.update.AppUpdater.needsRecovery(ctx))
                         com.kosherride.filter.update.AppUpdater.recoverIfStuck(ctx, afterBoot = false)
+                    // לפני הפנייה לאתר: היא יכולה להימשך יותר מדקה כשאין רשת
+                    runCatching { com.kosherride.filter.firewall.FirewallController(ctx).healIfDown() }
                     if (!prefs.isEnrolled) {
                         com.kosherride.filter.sync.SyncWorker.ensureEnrolled(ctx)
                     }

@@ -7,13 +7,13 @@ import android.content.Context
  *
  * עובד דרך מנוע ה-DNS (DnsFilter), כמו סינון המפות: שאילתה לשרת פרסומות מקבלת NXDOMAIN,
  * והפרסומת לא נטענת. חל על כל האפליקציות. פעיל רק כשחומת האש במצב "סינון דומיינים" —
- * הפעלת החסימה מדליקה אותה במצב הזה בעצמה.
+ * מי שמפעיל את החסימה קורא אחר כך ל-FirewallController.ensure(), שמדליק אותה במצב הזה.
  *
  * הרשימה כוללת רק שרתי פרסום (ולא שרתי התחברות או תשלום), כדי לא לשבור אפליקציות.
  * כתובת שנמצאת ברשימת "דומיינים מותרים" לא נחסמת כאן — כך משחררים חריג אם אפליקציה נשברת.
  * לא חוסם פרסומות שמוגשות מאותו שרת של התוכן עצמו (למשל בתוך סרטונים).
  */
-class AdBlocker(private val ctx: Context) {
+class AdBlocker(ctx: Context) {
     private val sp = ctx.getSharedPreferences("kosherride_dns", Context.MODE_PRIVATE)
 
     companion object {
@@ -57,10 +57,7 @@ class AdBlocker(private val ctx: Context) {
 
     var enabled: Boolean
         get() = sp.getBoolean("ad_block", false)
-        set(v) {
-            sp.edit().putBoolean("ad_block", v).apply()
-            if (v) MapsFilter(ctx).ensureFilterActive()
-        }
+        set(v) = sp.edit().putBoolean("ad_block", v).apply()
 
     /** האם host הוא שרת פרסומות (בדיקה לפי כל סיומת של השם — מהיר גם עם רשימה ארוכה). */
     fun blocks(host: String): Boolean {
