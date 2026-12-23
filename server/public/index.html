@@ -36,19 +36,11 @@
   <div class="topbar"><button class="ghost" id="inboxBtn" onclick="showInbox()">הודעות</button></div>
   <div id="appUpdate"></div>
   <div class="card">
-    <h3>כניסה למכשיר לפי מספר או שם</h3>
-    <div class="muted">המספר מופיע באפליקציה, בראש המסך. אפשר גם להקליד את השם שנתתם למכשיר.</div>
-    <div class="grid2">
-      <input type="text" id="devNum" placeholder="מספר או שם, למשל 100 או כהן"
-             onkeydown="if(event.key==='Enter')openByNumber()">
-      <button onclick="openByNumber()">כניסה</button>
-    </div>
-    <span class="err" id="numErr"></span>
-  </div>
-  <div class="card">
     <h3>כל המכשירים</h3>
     <div id="alertsBar"></div>
-    <input type="text" id="devFilter" placeholder="חיפוש לפי מספר או שם" oninput="renderDeviceList()">
+    <input type="text" id="devFilter" placeholder="חיפוש לפי מספר או שם, למשל 100 או כהן" oninput="renderDeviceList()"
+           onkeydown="if(event.key==='Enter')openFirst()">
+    <span class="err" id="numErr" aria-live="polite"></span>
     <div id="deviceList"></div>
   </div>
 </div>

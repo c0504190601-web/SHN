@@ -85,3 +85,11 @@ CREATE TABLE IF NOT EXISTS settings (
     value       JSONB,
     updated_at  TIMESTAMPTZ DEFAULT now()
 );
+
+-- קישורי הורדה זמניים לאפליקציה, שהמנהל יוצר מהאתר
+CREATE TABLE IF NOT EXISTS download_links (
+    code        TEXT PRIMARY KEY,
+    version     TEXT NOT NULL,
+    uses        INTEGER NOT NULL DEFAULT 0,
+    expires_at  TIMESTAMPTZ NOT NULL
+);

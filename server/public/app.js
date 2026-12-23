@@ -95,28 +95,17 @@ async function showDevices() {
   }
 }
 
-function openByNumber() {
-  const n = document.getElementById('devNum').value.trim();
-  const err = document.getElementById('numErr');
-  err.textContent = '';
-  if (!n) { err.textContent = 'מקלידים מספר או שם של מכשיר'; return; }
-  if (/^\d+$/.test(n)) {
-    openDevice(n).catch(() => { show('view-devices'); err.textContent = 'מכשיר ' + n + ' לא נמצא'; });
-    return;
-  }
-  // חיפוש לפי שם
-  const q = n.toLowerCase();
-  const hits = DEVICES.filter(d => (d.name || '').toLowerCase().includes(q));
-  if (hits.length === 1) {
-    openDevice(hits[0].id).catch(e => { show('view-devices'); err.textContent = e.message; });
-  } else if (hits.length === 0) {
-    err.textContent = 'לא נמצא מכשיר בשם "' + n + '"';
-  } else {
-    // כמה מכשירים מתאימים — מציגים אותם ברשימה למטה
-    document.getElementById('devFilter').value = n;
-    renderDeviceList();
-    err.textContent = 'נמצאו ' + hits.length + ' מכשירים. בוחרים מהרשימה למטה.';
-  }
+const devQuery = () => (document.getElementById('devFilter')?.value || '').trim().toLowerCase();
+const shownDevices = () => {
+  const f = devQuery();
+  return DEVICES.filter(d => (!ONLY_ALERTS || alertsOf(d).length) && (!f || String(d.id).includes(f) || (d.name || '').toLowerCase().includes(f)));
+};
+/** Enter בחיפוש: נכנסים למכשיר עם המספר המדויק, או למכשיר היחיד שנשאר ברשימה. */
+function openFirst() {
+  const f = devQuery(), list = shownDevices();
+  if (!f) return;
+  const d = DEVICES.find(x => String(x.id) === f) || (list.length === 1 ? list[0] : null);
+  if (d) { document.getElementById('devFilter').value = ''; goDevice(d.id); }
 }
 
 // ---------- התראות: מכשירים שדורשים טיפול ----------
@@ -144,8 +133,7 @@ function renderAlertsBar() {
 
 function renderDeviceList() {
   renderAlertsBar();
-  const f = (document.getElementById('devFilter')?.value || '').trim().toLowerCase();
-  const list = DEVICES.filter(dev => (!ONLY_ALERTS || alertsOf(dev).length) && (!f || String(dev.id).includes(f) || (dev.name || '').toLowerCase().includes(f)));
+  const list = shownDevices();
   {
     const el = document.getElementById('deviceList');
     el.innerHTML = list.length ? '' : '<div class="muted">' + (DEVICES.length ? 'לא נמצאו מכשירים.' : 'אין מכשירים עדיין. מכשיר נרשם לבד ברגע שמפעילים בו את ניהול המכשיר.') + '</div>';
@@ -198,7 +186,24 @@ function renderUpdate(msg) {
   else if (!target || newerVer(latest, target)) h += `<div style="margin-top:8px">גרסה <b>${esc(latest)}</b> מוכנה, ועוד לא נשלחה.</div>
       <button style="margin-top:6px" onclick="sendUpdate()">שליחת עדכון ${esc(latest)} לכל המכשירים</button>`;
   if (target) h += '<button class="ghost" style="margin-top:6px" onclick="cancelUpdate()">ביטול השליחה</button>';
+  h += `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #D9DDD8"><b>התקנה במכשיר חדש</b>
+      <div class="muted">קישור הורדה למי שאישרת. פעיל 24 שעות, עד 5 הורדות.</div>
+      ${DL ? `<div style="margin-top:6px" dir="ltr"><b style="user-select:all;overflow-wrap:anywhere">${esc(DL)}</b></div>` : ''}
+      <button class="ghost" style="margin-top:6px" onclick="makeLink()">${DL ? 'יצירת קישור נוסף' : 'יצירת קישור הורדה'}</button>
+      ${DL ? '<button class="ghost" style="margin-top:6px" onclick="copyLink(this)">העתקה</button>' : ''}
+      <button class="ghost" style="margin-top:6px" onclick="killLinks()">ביטול כל הקישורים</button></div>`;
   el.innerHTML = h + `<div class="muted" style="color:var(--red)" aria-live="polite">${esc(msg || '')}</div></div>`;
+}
+let DL = null; // קישור ההורדה האחרון שנוצר
+async function makeLink() {
+  try { DL = location.origin + (await api('/app-update/link', { method: 'POST' })).path; renderUpdate(); } catch (e) { renderUpdate(e.message); }
+}
+async function copyLink(b) {
+  try { await navigator.clipboard.writeText(DL); b.textContent = 'הועתק'; } catch { b.textContent = 'מסמנים ומעתיקים ידנית'; }
+}
+async function killLinks() {
+  if (!confirm('לבטל את כל קישורי ההורדה? מי שעוד לא הוריד יצטרך קישור חדש.')) return;
+  try { await api('/app-update/link', { method: 'DELETE' }); DL = null; renderUpdate(); } catch (e) { renderUpdate(e.message); }
 }
 async function sendUpdate() {
   const v = UPD.latest;
@@ -280,6 +285,7 @@ async function flushSave() {
 
 /** פתיחת מכשיר מרשימה: אם נכשלה (למשל המכשיר נמחק) חוזרים לרשימה עם הסבר, ולא נתקעים על "טוען…". */
 function goDevice(id, tab) {
+  document.getElementById('numErr').textContent = '';
   openDevice(id, tab).catch(async (e) => {
     if (!TOKEN) return;
     await showDevices();
