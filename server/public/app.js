@@ -95,28 +95,17 @@ async function showDevices() {
   }
 }
 
-function openByNumber() {
-  const n = document.getElementById('devNum').value.trim();
-  const err = document.getElementById('numErr');
-  err.textContent = '';
-  if (!n) { err.textContent = 'מקלידים מספר או שם של מכשיר'; return; }
-  if (/^\d+$/.test(n)) {
-    openDevice(n).catch(() => { show('view-devices'); err.textContent = 'מכשיר ' + n + ' לא נמצא'; });
-    return;
-  }
-  // חיפוש לפי שם
-  const q = n.toLowerCase();
-  const hits = DEVICES.filter(d => (d.name || '').toLowerCase().includes(q));
-  if (hits.length === 1) {
-    openDevice(hits[0].id).catch(e => { show('view-devices'); err.textContent = e.message; });
-  } else if (hits.length === 0) {
-    err.textContent = 'לא נמצא מכשיר בשם "' + n + '"';
-  } else {
-    // כמה מכשירים מתאימים — מציגים אותם ברשימה למטה
-    document.getElementById('devFilter').value = n;
-    renderDeviceList();
-    err.textContent = 'נמצאו ' + hits.length + ' מכשירים. בוחרים מהרשימה למטה.';
-  }
+const devQuery = () => (document.getElementById('devFilter')?.value || '').trim().toLowerCase();
+const shownDevices = () => {
+  const f = devQuery();
+  return DEVICES.filter(d => (!ONLY_ALERTS || alertsOf(d).length) && (!f || String(d.id).includes(f) || (d.name || '').toLowerCase().includes(f)));
+};
+/** Enter בחיפוש: נכנסים למכשיר עם המספר המדויק, או למכשיר היחיד שנשאר ברשימה. */
+function openFirst() {
+  const f = devQuery(), list = shownDevices();
+  if (!f) return;
+  const d = DEVICES.find(x => String(x.id) === f) || (list.length === 1 ? list[0] : null);
+  if (d) { document.getElementById('devFilter').value = ''; goDevice(d.id); }
 }
 
 // ---------- התראות: מכשירים שדורשים טיפול ----------
@@ -144,8 +133,7 @@ function renderAlertsBar() {
 
 function renderDeviceList() {
   renderAlertsBar();
-  const f = (document.getElementById('devFilter')?.value || '').trim().toLowerCase();
-  const list = DEVICES.filter(dev => (!ONLY_ALERTS || alertsOf(dev).length) && (!f || String(dev.id).includes(f) || (dev.name || '').toLowerCase().includes(f)));
+  const list = shownDevices();
   {
     const el = document.getElementById('deviceList');
     el.innerHTML = list.length ? '' : '<div class="muted">' + (DEVICES.length ? 'לא נמצאו מכשירים.' : 'אין מכשירים עדיין. מכשיר נרשם לבד ברגע שמפעילים בו את ניהול המכשיר.') + '</div>';
@@ -297,6 +285,7 @@ async function flushSave() {
 
 /** פתיחת מכשיר מרשימה: אם נכשלה (למשל המכשיר נמחק) חוזרים לרשימה עם הסבר, ולא נתקעים על "טוען…". */
 function goDevice(id, tab) {
+  document.getElementById('numErr').textContent = '';
   openDevice(id, tab).catch(async (e) => {
     if (!TOKEN) return;
     await showDevices();
