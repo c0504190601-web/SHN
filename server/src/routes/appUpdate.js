@@ -1,7 +1,5 @@
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import crypto from 'crypto';
-import rateLimit from 'express-rate-limit';
 import { asyncRouter } from '../asyncRouter.js';
 import { requireAdmin, requireDevice } from '../auth.js';
 import { q } from '../db.js';
@@ -108,48 +106,6 @@ appUpdateRouter.get('/apk', requireDevice, async (_req, res) => {
   await pipeApk(r, s.version, res);
 });
 
-// ---------- הורדה ראשונה: רק עם קישור שהמנהל יצר ----------
-export const downloadRouter = asyncRouter();
-const LINK_HOURS = 24, LINK_USES = 5;
-const codeLimiter = rateLimit({ windowMs: 60 * 1000, max: 20 });
-
-const page = (title, body) => `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>נסיעה כשרה</title>
-<link rel="stylesheet" href="/style.css"></head><body><div style="max-width:460px;margin:12vh auto;padding:0 16px">
-<div class="card"><h3>${title}</h3>${body}</div></div></body></html>`;
-
-const findLink = async (code) => (/^\d{8}$/.test(code)
-  ? (await q('SELECT version FROM download_links WHERE code=$1 AND expires_at > now() AND uses < $2', [code, LINK_USES])).rows[0]
-  : null);
-const badLink = (res) => res.status(404).send(page('הקישור לא פעיל', '<p>הקישור פג או שגוי. מבקשים קישור חדש מהמנהל.</p>'));
-
-downloadRouter.get('/:code', codeLimiter, async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const l = await findLink(req.params.code);
-  if (!l) return badLink(res);
-  // הקוד עובר בעוגייה ולא בכתובת הקובץ: כתובת קבועה לכל גרסה, שנטפרי יכולים לבדוק ולאשר פעם אחת
-  res.cookie('dl', req.params.code, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/download', maxAge: LINK_HOURS * 3600 * 1000 });
-  res.send(page('הורדת נסיעה כשרה', `<p>גרסה ${l.version}. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה.</p>
-    <a href="/download/KosherRide-${l.version}.apk" style="display:block;text-align:center;background:#00573F;color:#fff;border-radius:8px;padding:12px;font-weight:700;text-decoration:none">הורדה</a>`));
-});
-
-/** הקובץ עצמו. נפתח רק למי שנכנס קודם לקישור שהמנהל יצר, ורק לגרסה של הקישור. */
-export const downloadFileRouter = asyncRouter();
-downloadFileRouter.get('/:file', codeLimiter, async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const code = (String(req.headers.cookie || '').match(/(?:^|;\s*)dl=(\d{8})(?:;|$)/) || [])[1] || '';
-  const l = await findLink(code);
-  if (!l || req.params.file !== `KosherRide-${l.version}.apk`) return badLink(res);
-  if (req.method === 'HEAD') return res.type('application/vnd.android.package-archive').end();
-  const r = await openApk(l.version);
-  if (!r) return res.status(502).send(page('ההורדה נכשלה', '<p>מנסים שוב בעוד דקה.</p>'));
-  // הספירה והבדיקה בפקודה אחת, כדי ששתי הורדות יחד לא יעברו את המכסה
-  const u = await q('UPDATE download_links SET uses=uses+1 WHERE code=$1 AND expires_at > now() AND uses < $2', [code, LINK_USES]);
-  if (!u.rowCount) { await r.body.cancel().catch(() => {}); return badLink(res); }
-  res.setHeader('Content-Disposition', `attachment; filename="${req.params.file}"`);
-  await pipeApk(r, l.version, res);
-});
-
 // ---------- האתר ----------
 export const appUpdateAdminRouter = asyncRouter();
 
@@ -173,21 +129,5 @@ appUpdateAdminRouter.post('/', requireAdmin, async (req, res) => {
 /** ביטול: הפס נעלם ממכשירים שעוד לא עדכנו. */
 appUpdateAdminRouter.delete('/', requireAdmin, async (_req, res) => {
   await q(`DELETE FROM settings WHERE key='appUpdate'`);
-  res.json({ ok: true });
-});
-
-/** קישור הורדה זמני לגרסה האחרונה, לשליחה למי שהמנהל אישר. */
-appUpdateAdminRouter.post('/link', requireAdmin, async (_req, res) => {
-  const l = await latest(60 * 1000).catch(() => null);
-  if (!l) return res.status(503).json({ error: 'אי אפשר לבדוק עכשיו איזו גרסה פורסמה. מנסים שוב בעוד דקה.' });
-  await q('DELETE FROM download_links WHERE expires_at < now()');
-  const code = String(crypto.randomInt(10_000_000, 100_000_000));
-  await q(`INSERT INTO download_links (code, version, expires_at) VALUES ($1, $2, now() + interval '${LINK_HOURS} hours')`, [code, l.versionName]);
-  res.json({ path: '/d/' + code, version: l.versionName, hours: LINK_HOURS, uses: LINK_USES });
-});
-
-/** ביטול כל הקישורים שעוד פעילים. */
-appUpdateAdminRouter.delete('/link', requireAdmin, async (_req, res) => {
-  await q('DELETE FROM download_links');
   res.json({ ok: true });
 });
