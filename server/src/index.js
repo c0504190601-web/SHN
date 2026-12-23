@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { adminRouter } from './routes/admin.js';
 import { deviceRouter } from './routes/device.js';
-import { appUpdateRouter, appUpdateAdminRouter } from './routes/appUpdate.js';
+import { appUpdateRouter, appUpdateAdminRouter, downloadRouter } from './routes/appUpdate.js';
 import { ensureSchema } from './initSchema.js';
 import { pool } from './db.js';
 import { scheduleCleanup } from './cleanup.js';
@@ -31,6 +31,7 @@ app.use('/api/app-update', appUpdateAdminRouter);
 app.use('/api', adminRouter);
 app.use('/api/device', deviceRouter);
 app.use('/api/device/app', appUpdateRouter);
+app.use('/d', downloadRouter);
 
 // אתר הניהול (סטטי)
 // אייקון הלשונית בדפדפן (מגן נסיעה כשרה)
