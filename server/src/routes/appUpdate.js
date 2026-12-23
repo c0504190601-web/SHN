@@ -127,21 +127,26 @@ downloadRouter.get('/:code', codeLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const l = await findLink(req.params.code);
   if (!l) return badLink(res);
+  // הקוד עובר בעוגייה ולא בכתובת הקובץ: כתובת קבועה לכל גרסה, שנטפרי יכולים לבדוק ולאשר פעם אחת
+  res.cookie('dl', req.params.code, { httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/download', maxAge: LINK_HOURS * 3600 * 1000 });
   res.send(page('הורדת נסיעה כשרה', `<p>גרסה ${l.version}. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה.</p>
-    <a href="/d/${req.params.code}/KosherRide.apk" style="display:block;text-align:center;background:#00573F;color:#fff;border-radius:8px;padding:12px;font-weight:700;text-decoration:none">הורדה</a>`));
+    <a href="/download/KosherRide-${l.version}.apk" style="display:block;text-align:center;background:#00573F;color:#fff;border-radius:8px;padding:12px;font-weight:700;text-decoration:none">הורדה</a>`));
 });
 
-downloadRouter.get('/:code/KosherRide.apk', codeLimiter, async (req, res) => {
+/** הקובץ עצמו. נפתח רק למי שנכנס קודם לקישור שהמנהל יצר, ורק לגרסה של הקישור. */
+export const downloadFileRouter = asyncRouter();
+downloadFileRouter.get('/:file', codeLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method === 'HEAD') return (await findLink(req.params.code)) ? res.end() : res.status(404).end();
-  const l = await findLink(req.params.code);
-  if (!l) return badLink(res);
+  const code = (String(req.headers.cookie || '').match(/(?:^|;\s*)dl=(\d{8})(?:;|$)/) || [])[1] || '';
+  const l = await findLink(code);
+  if (!l || req.params.file !== `KosherRide-${l.version}.apk`) return badLink(res);
+  if (req.method === 'HEAD') return res.type('application/vnd.android.package-archive').end();
   const r = await openApk(l.version);
   if (!r) return res.status(502).send(page('ההורדה נכשלה', '<p>מנסים שוב בעוד דקה.</p>'));
   // הספירה והבדיקה בפקודה אחת, כדי ששתי הורדות יחד לא יעברו את המכסה
-  const u = await q('UPDATE download_links SET uses=uses+1 WHERE code=$1 AND expires_at > now() AND uses < $2', [req.params.code, LINK_USES]);
+  const u = await q('UPDATE download_links SET uses=uses+1 WHERE code=$1 AND expires_at > now() AND uses < $2', [code, LINK_USES]);
   if (!u.rowCount) { await r.body.cancel().catch(() => {}); return badLink(res); }
-  res.setHeader('Content-Disposition', 'attachment; filename="KosherRide.apk"');
+  res.setHeader('Content-Disposition', `attachment; filename="${req.params.file}"`);
   await pipeApk(r, l.version, res);
 });
 
