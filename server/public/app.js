@@ -186,24 +186,7 @@ function renderUpdate(msg) {
   else if (!target || newerVer(latest, target)) h += `<div style="margin-top:8px">גרסה <b>${esc(latest)}</b> מוכנה, ועוד לא נשלחה.</div>
       <button style="margin-top:6px" onclick="sendUpdate()">שליחת עדכון ${esc(latest)} לכל המכשירים</button>`;
   if (target) h += '<button class="ghost" style="margin-top:6px" onclick="cancelUpdate()">ביטול השליחה</button>';
-  h += `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #D9DDD8"><b>התקנה במכשיר חדש</b>
-      <div class="muted">קישור הורדה למי שאישרת. פעיל 24 שעות, עד 5 הורדות.</div>
-      ${DL ? `<div style="margin-top:6px" dir="ltr"><b style="user-select:all;overflow-wrap:anywhere">${esc(DL)}</b></div>` : ''}
-      <button class="ghost" style="margin-top:6px" onclick="makeLink()">${DL ? 'יצירת קישור נוסף' : 'יצירת קישור הורדה'}</button>
-      ${DL ? '<button class="ghost" style="margin-top:6px" onclick="copyLink(this)">העתקה</button>' : ''}
-      <button class="ghost" style="margin-top:6px" onclick="killLinks()">ביטול כל הקישורים</button></div>`;
   el.innerHTML = h + `<div class="muted" style="color:var(--red)" aria-live="polite">${esc(msg || '')}</div></div>`;
-}
-let DL = null; // קישור ההורדה האחרון שנוצר
-async function makeLink() {
-  try { DL = location.origin + (await api('/app-update/link', { method: 'POST' })).path; renderUpdate(); } catch (e) { renderUpdate(e.message); }
-}
-async function copyLink(b) {
-  try { await navigator.clipboard.writeText(DL); b.textContent = 'הועתק'; } catch { b.textContent = 'מסמנים ומעתיקים ידנית'; }
-}
-async function killLinks() {
-  if (!confirm('לבטל את כל קישורי ההורדה? מי שעוד לא הוריד יצטרך קישור חדש.')) return;
-  try { await api('/app-update/link', { method: 'DELETE' }); DL = null; renderUpdate(); } catch (e) { renderUpdate(e.message); }
 }
 async function sendUpdate() {
   const v = UPD.latest;
