@@ -38,10 +38,13 @@ class PackageChangeReceiver : BroadcastReceiver() {
                 "noUninstall" -> mgr.setUninstallBlocked(pkg, true)
             }
         }
-        // במצב "חסימה לפי אפליקציה" המנהרה נבנית לפי ה-UID; אפליקציה שהותקנה מחדש מקבלת UID חדש
+        // במצב "חסימה לפי אפליקציה" המנהרה מנותבת לפי ה-UID של האפליקציות, שנקבע ברגע שהיא עלתה.
+        // אפליקציה שמותקנת אחר כך (או מותקנת מחדש עם UID חדש) לא נכנסת למנהרה עד שבונים אותה מחדש.
+        // לפני כן בנו מחדש רק לאפליקציה חדשה *מותרת* — וכך אפליקציה חדשה שאמורה להיחסם המשיכה לגלוש.
+        // עכשיו בונים מחדש בכל התקנה במצב חסימה, בין שהאפליקציה מותרת ובין שהיא חסומה, כדי שהחסימה תתפוס מיד.
         if (intent.action == Intent.ACTION_PACKAGE_ADDED) runCatching {
             val fw = com.kosherride.filter.firewall.FirewallController(context)
-            if (!fw.filterMode() && AppPolicyStore(context).isNetAllowed(pkg)) fw.rebuild()
+            if (fw.isRunning() && !fw.filterMode()) fw.rebuild()
             if (AppPolicyStore(context).isPending(pkg)) fw.onNewAppPending()
         }
         runCatching { com.kosherride.filter.sync.SyncScheduler.now(context) }
