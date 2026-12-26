@@ -52,7 +52,12 @@ class FirewallController(ctx: Context) {
         if (needs.isEmpty()) return null
         // כשהאינטרנט מנותק לכל המכשיר אין מה לסנן, ומעבר למצב סינון היה פותח אותו מחדש
         val allCut = prefs.blockWholeDevice && !prefs.filterMode
-        if (needs.any { it.filter } && !allCut) setFilterMode(true)
+        val hasFilter = needs.any { it.filter }
+        // יש מה לסנן (פרסומות/מפות/אתרים/דפדפן פנימי) → מצב "סינון אתרים".
+        // כשכל מה שצריך זה חסימת אפליקציות → מצב "חסימה לפי אפליקציה": שם החסימה הרמטית, בעוד
+        // שבמצב סינון היא לא אמינה באנדרואיד 10+ (המערכת מרכזת את ה-DNS ומסתירה איזו אפליקציה ביקשה).
+        if (hasFilter && !allCut) setFilterMode(true)
+        else if (!hasFilter && !prefs.blockWholeDevice && prefs.filterMode) setFilterMode(false)
         return startOrLock()
     }
 
