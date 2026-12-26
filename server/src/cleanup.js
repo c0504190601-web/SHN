@@ -1,4 +1,5 @@
 import { q } from './db.js';
+import { isResting } from './rest.js';
 
 /** מכשיר שמדווח בלי ניהול (Device Owner) במשך יממה שלמה נמחק מהאתר. */
 const GRACE = '24 hours';
@@ -26,7 +27,8 @@ export async function removeUnmanagedDevices() {
 
 /** מריץ את הבדיקה בעליית השרת ואחר כך כל שעה (המחיקה עצמה רק אחרי יממה בלי ניהול). */
 export function scheduleCleanup() {
-  const run = () => removeUnmanagedDevices().catch(e => console.error('בדיקת מכשירים נכשלה:', e.message));
+  // בזמן מנוחה מדלגים, כדי לא להעיר את מסד הנתונים. הבדיקה תרוץ בשעה הבאה.
+  const run = () => { if (isResting()) return; removeUnmanagedDevices().catch(e => console.error('בדיקת מכשירים נכשלה:', e.message)); };
   setTimeout(run, 30_000);
   setInterval(run, 60 * 60 * 1000).unref();
 }
