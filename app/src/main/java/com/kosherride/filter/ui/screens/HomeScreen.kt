@@ -416,7 +416,7 @@ private fun WatermarkCard() {
             Spacer(Modifier.width(8.dp))
             com.kosherride.filter.ui.RoadChip("במרכז, גדול", pos == "center") { wc.setPosition(ctx, "center"); pos = "center" }
             Spacer(Modifier.width(6.dp))
-            com.kosherride.filter.ui.RoadChip("בצד שמאל, קטן", pos == "left") { wc.setPosition(ctx, "left"); pos = "left" }
+            com.kosherride.filter.ui.RoadChip("בפינה למטה, קטן", pos == "left") { wc.setPosition(ctx, "left"); pos = "left" }
         }
         if (on && !perm) {
             Text(

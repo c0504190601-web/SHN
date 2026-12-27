@@ -412,7 +412,7 @@ function tabDashboard() {
     <div class="muted">סמל מגן שקוף למחצה עם הכיתוב "נסיעה כשרה". הוא לא חוסם לחיצות ולא מפריע לשימוש.</div>
     <div class="fchips" style="align-items:center"><span>מיקום:</span>
       <span class="fchip ${pol.watermark.position !== 'left' ? 'sel' : ''}" onclick="POL.watermark.position='center';changed();renderTab()">במרכז, גדול</span>
-      <span class="fchip ${pol.watermark.position === 'left' ? 'sel' : ''}" onclick="POL.watermark.position='left';changed();renderTab()">בצד שמאל, קטן</span></div>
+      <span class="fchip ${pol.watermark.position === 'left' ? 'sel' : ''}" onclick="POL.watermark.position='left';changed();renderTab()">בפינה למטה, קטן</span></div>
     ${pol.watermark.enabled && perm === false ? '<div class="muted" style="color:var(--amber)">צריך לאשר במכשיר פעם אחת את ההרשאה "הצגה מעל אפליקציות אחרות".</div>' : ''}
   </div>`;
 

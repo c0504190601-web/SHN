@@ -139,9 +139,10 @@ class WatermarkService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            // Gravity.LEFT (ולא START) — צד שמאל של המסך גם בממשק בעברית
-            gravity = if (left) Gravity.LEFT or Gravity.CENTER_VERTICAL else Gravity.CENTER
+            // הסמל הקטן בפינה התחתונה-שמאלית, כמו הסמל של נטפרי. Gravity.LEFT (ולא START) — שמאל גם בעברית.
+            gravity = if (left) Gravity.LEFT or Gravity.BOTTOM else Gravity.CENTER
             x = if (left) (12 * dm.density).toInt() else 0
+            y = if (left) (12 * dm.density).toInt() else 0
             alpha = 0.8f // מגבלת המערכת לחלונות שקופים ללחיצות; השקיפות העיקרית בתוך הציור
         }
     }
