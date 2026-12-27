@@ -232,7 +232,8 @@ const jsArg = (x) => esc(String(x ?? '').replace(/['"\\\r\n]/g, ''));
 const clone = (o) => JSON.parse(JSON.stringify(o || {}));
 
 /** מספר מכשיר בעיצוב לוחית רישוי ישראלית (size: '' / 'md' / 'lg'). */
-const IL_FLAG = '<svg viewBox="0 0 22 16" aria-hidden="true"><rect width="22" height="16" fill="#fff"/><rect y="1.6" width="22" height="2.2" fill="#0038B8"/><rect y="12.2" width="22" height="2.2" fill="#0038B8"/><path d="M11 4.6l2.4 4.2h-4.8z M11 11.4l-2.4-4.2h4.8z" fill="none" stroke="#0038B8" stroke-width=".9"/></svg>';
+// מגן נסיעה כשרה קטן, במקום דגל ישראל שהיה כאן
+const IL_FLAG = '<svg viewBox="21 11 78 98" aria-hidden="true"><path d="M60 12 L98 25 V58 C98 83 81 100 60 108 C39 100 22 83 22 58 V25 Z" fill="#fff"/><path d="M50 98 L57 38 M70 98 L63 38" stroke="#00573F" stroke-width="5" fill="none"/><path d="M60 95 V40" stroke="#FFC72C" stroke-width="4.5" stroke-dasharray="7 7"/></svg>';
 function plate(n, size) {
   return `<span class="plate ${size || ''}" title="מכשיר ${esc(n)}"><span class="il">${IL_FLAG}<span>IL</span></span><span class="num">${esc(n)}</span></span>`;
 }

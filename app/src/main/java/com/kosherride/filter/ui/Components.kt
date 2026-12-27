@@ -297,11 +297,11 @@ fun MasonryColumns(
     }
 }
 
-/** מספר מכשיר בעיצוב לוחית רישוי ישראלית, כמו באתר: צהוב, ספרות שחורות, פס כחול עם דגל ו-IL משמאל. */
+/** מספר מכשיר בעיצוב לוחית רישוי: צהוב, ספרות שחורות, ופס ירוק של נסיעה כשרה עם מגן ו-IL משמאל. */
 @Composable
 fun LicensePlate(number: String, modifier: Modifier = Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 22.sp) {
     val plateYellow = Color(0xFFF7D117)
-    val ilBlue = Color(0xFF0038B8)
+    val bandGreen = Color(0xFF00573F) // הפס של המותג, במקום הפס הכחול עם דגל ישראל
     // הלוחית תמיד משמאל לימין, גם בממשק עברי
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
@@ -314,13 +314,13 @@ fun LicensePlate(number: String, modifier: Modifier = Modifier, fontSize: androi
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
-                Modifier.background(ilBlue, RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp))
+                Modifier.background(bandGreen, RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp))
                     .fillMaxHeight()
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {
-                IsraelFlag(Modifier.width(14.dp).height(10.dp))
+                MiniShield(Modifier.width(13.dp).height(14.dp))
                 Text("IL", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, lineHeight = 9.sp)
             }
             Text(
@@ -333,28 +333,35 @@ fun LicensePlate(number: String, modifier: Modifier = Modifier, fontSize: androi
 }
 
 
-/** דגל ישראל קטן: לבן, שני פסים כחולים ומגן דוד. */
+/** מגן נסיעה כשרה קטן: מגן לבן עם כביש ירוק וקו הפרדה צהוב. מחליף את דגל ישראל בלוחית. */
 @Composable
-private fun IsraelFlag(modifier: Modifier) {
+private fun MiniShield(modifier: Modifier) {
     androidx.compose.foundation.Canvas(modifier) {
-        val blue = Color(0xFF0038B8)
         val w = size.width; val h = size.height
-        drawRect(Color.White)
-        drawRect(blue, topLeft = androidx.compose.ui.geometry.Offset(0f, h * 0.1f), size = androidx.compose.ui.geometry.Size(w, h * 0.15f))
-        drawRect(blue, topLeft = androidx.compose.ui.geometry.Offset(0f, h * 0.75f), size = androidx.compose.ui.geometry.Size(w, h * 0.15f))
-        val cx = w / 2; val cy = h / 2; val r = h * 0.2f
-        val sw = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.05f)
-        for (up in listOf(true, false)) {
-            val path = androidx.compose.ui.graphics.Path().apply {
-                for (k in 0..2) {
-                    val a = Math.toRadians((if (up) -90.0 else 90.0) + k * 120.0)
-                    val x = cx + r * Math.cos(a).toFloat(); val y = cy + r * Math.sin(a).toFloat()
-                    if (k == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-            drawPath(path, blue, style = sw)
+        val green = Color(0xFF00573F); val yellow = Color(0xFFFFC72C)
+        // צורת המגן (לבן)
+        val sh = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, h * 0.02f)
+            lineTo(w * 0.97f, h * 0.20f)
+            lineTo(w * 0.97f, h * 0.55f)
+            cubicTo(w * 0.97f, h * 0.80f, w * 0.78f, h * 0.96f, w * 0.5f, h * 1.0f)
+            cubicTo(w * 0.22f, h * 0.96f, w * 0.03f, h * 0.80f, w * 0.03f, h * 0.55f)
+            lineTo(w * 0.03f, h * 0.20f)
+            close()
         }
+        drawPath(sh, Color.White)
+        // כביש: שני קווים ירוקים מתכנסים
+        val road = androidx.compose.ui.graphics.drawscope.Stroke(width = h * 0.05f)
+        drawPath(androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.40f, h * 0.88f); lineTo(w * 0.47f, h * 0.34f)
+            moveTo(w * 0.60f, h * 0.88f); lineTo(w * 0.53f, h * 0.34f)
+        }, green, style = road)
+        // קו הפרדה צהוב מקווקו
+        val dash = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = h * 0.05f,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(h * 0.07f, h * 0.06f), 0f)
+        )
+        drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.5f, h * 0.84f); lineTo(w * 0.5f, h * 0.36f) }, yellow, style = dash)
     }
 }
 
