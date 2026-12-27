@@ -458,7 +458,7 @@ function tabDashboard() {
     : `<div class="row"><span>דגם</span><span class="muted">${esc(d.model || '—')}</span></div>
        <div class="row"><span>גרסת אנדרואיד</span><span class="muted">${esc(d.android || '—')}</span></div>`}</div>`;
   h += `<div class="card"><h3>קוד מנהל במכשיר</h3>
-    <div class="muted">מחליף את הקוד שמקלידים במכשיר ב"כניסה כמנהל", למשל אם הוא נשכח. חל בסנכרון הבא.</div>
+    <div class="muted">מחליף את הקוד שמקלידים במכשיר ב"כניסה כמנהל", למשל אם הוא נשכח. חל בסנכרון הבא, במכשיר עם גרסה 3.68 ומעלה.</div>
     <div class="grid2" style="margin-top:6px"><input type="password" id="newPin" inputmode="numeric" maxlength="16" autocomplete="new-password" placeholder="קוד חדש, 4 ספרות לפחות" onkeydown="if(event.key==='Enter')setDevicePin()">
       <button class="ghost" onclick="setDevicePin()">החלפת הקוד</button></div>
     <div id="pinMsg" class="muted" aria-live="polite">${POL.pin && (CUR.policy_version || 0) > (CUR.applied_version || 0) ? 'קוד חדש ממתין למכשיר.' : ''}</div></div>`;

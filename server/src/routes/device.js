@@ -31,6 +31,8 @@ deviceRouter.post('/enroll', enrollLimiter, async (req, res) => {
      VALUES ($1, (SELECT id FROM admins ORDER BY id LIMIT 1), $2, $3, $4, $5, false, now(), CASE WHEN $4 THEN NULL ELSE now() END)
      ON CONFLICT (install_id) DO UPDATE SET token=EXCLUDED.token, model=COALESCE(EXCLUDED.model, devices.model),
        android=COALESCE(EXCLUDED.android, devices.android), device_owner=EXCLUDED.device_owner, last_seen=now(), applied_version=0,
+       -- המכשיר יחיל את המדיניות מחדש, ולכן שומרים בה את המצב האחרון שדיווח
+       policy=CASE WHEN devices.applied_version >= devices.policy_version AND devices.reported ? 'state' THEN devices.reported->'state' ELSE devices.policy END,
        owner_lost_at=CASE WHEN EXCLUDED.device_owner THEN NULL ELSE COALESCE(devices.owner_lost_at, now()) END
      RETURNING id`,
     [token, model, android, deviceOwner, installId]

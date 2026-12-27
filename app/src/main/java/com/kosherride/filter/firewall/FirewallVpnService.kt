@@ -87,11 +87,17 @@ class FirewallVpnService : VpnService() {
     private fun establish() {
         val prefs = Prefs(this)
         val filter = prefs.filterMode
-        val fd = if (filter) establishFilter() else establishBlock(prefs)
         val old = loop
+        var fd = if (filter) establishFilter() else establishBlock(prefs)
+        if (fd == null && old != null && old.isAlive) {
+            // יש מכשירים שלא מקימים מנהרה חדשה לצד הקודמת. סוגרים את הקודמת ומנסים שוב, אחרת היא הייתה נשארת עם הכללים הישנים
+            old.finish()
+            runCatching { old.join(1500) }
+            fd = if (filter) establishFilter() else establishBlock(prefs)
+        }
         if (fd == null) {
-            // ההקמה נכשלה: משאירים את המנהרה הקודמת, אם יש, במקום להישאר בלי כלום
-            if (old == null || !old.isAlive) { running = false; loop = null; stopSelf() }
+            // לא עלתה: healIfDown ינסה שוב
+            running = false; loop = null; stopSelf()
             return
         }
         val next = TunLoop(fd, if (filter) DnsFilter(this, this) else null)

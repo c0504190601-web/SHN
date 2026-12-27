@@ -310,12 +310,13 @@ object AppUpdater {
             runCatching { dpmOf(ctx).setAlwaysOnVpnPackage(adminOf(ctx), ctx.packageName, false) }
             sp(ctx).edit().remove("lockdown").apply()
         }
-        runCatching { com.kosherride.filter.firewall.FirewallController(ctx).fixLockdown() }
         if (sp(ctx).getBoolean("play_suspended", false)) {
             runCatching { dpmOf(ctx).setPackagesSuspended(adminOf(ctx), arrayOf(PLAY), false) }
             sp(ctx).edit().remove("play_suspended").apply()
         }
         restoreLifted(ctx)
+        // אחרון: רק כשהעדכון כבר לא מסומן כפעיל אפשר להחזיר את "ניתוק מלא של אפליקציות חסומות"
+        runCatching { com.kosherride.filter.firewall.FirewallController(ctx).fixLockdown() }
     }
 
     private fun restoreLifted(ctx: Context) {
