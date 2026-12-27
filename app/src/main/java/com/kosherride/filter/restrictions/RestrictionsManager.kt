@@ -45,8 +45,8 @@ class RestrictionsManager(private val ctx: Context) {
                     else dpm.clearUserRestriction(admin, def.key)
                 Type.CAMERA -> dpm.setCameraDisabled(admin, enable)
                 Type.SCREEN_CAPTURE -> dpm.setScreenCaptureDisabled(admin, enable)
-                Type.STATUS_BAR -> { dpm.setStatusBarDisabled(admin, enable); sp.edit().putBoolean(def.key, enable).apply() }
-                Type.KEYGUARD -> { dpm.setKeyguardDisabled(admin, enable); sp.edit().putBoolean(def.key, enable).apply() }
+                Type.STATUS_BAR -> { if (!dpm.setStatusBarDisabled(admin, enable)) return Result(false, "המערכת לא החילה (ייתכן שלא נתמך בדגם/גרסה)"); sp.edit().putBoolean(def.key, enable).apply() }
+                Type.KEYGUARD -> { if (!dpm.setKeyguardDisabled(admin, enable)) return Result(false, "המערכת לא החילה (ייתכן שלא נתמך בדגם/גרסה)"); sp.edit().putBoolean(def.key, enable).apply() }
                 // דחיית עדכון OTA עד 30 יום לכל עדכון (המקסימום שאנדרואיד מאפשר), כדי שעדכון לא ישבור את הסינון
                 Type.SYSTEM_UPDATE -> dpm.setSystemUpdatePolicy(admin,
                     if (enable) SystemUpdatePolicy.createPostponeInstallPolicy() else null)

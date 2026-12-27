@@ -32,7 +32,7 @@ export async function requireAdmin(req, res, next) {
   // החלפת סיסמת המנהל מנתקת כניסות קיימות: בודקים שטביעת האצבע באסימון תואמת לסיסמה הנוכחית
   try {
     const r = await q('SELECT password FROM admins WHERE id=$1', [payload.id]);
-    if (r.rowCount === 0 || (payload.pf && pwFingerprint(r.rows[0].password) !== payload.pf)) {
+    if (r.rowCount === 0 || payload.pf !== pwFingerprint(r.rows[0].password)) {
       return res.status(401).json({ error: 'אסימון לא תקף' });
     }
   } catch {

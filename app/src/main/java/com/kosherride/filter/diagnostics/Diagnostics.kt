@@ -67,6 +67,27 @@ class Diagnostics(private val ctx: Context) {
             if (running) CapabilityStatus.SUPPORTED else if (prefs.firewallEnabled) CapabilityStatus.FAILED else CapabilityStatus.DISABLED,
             (if (running) "פעילה · " else if (prefs.firewallEnabled) "אמורה לפעול אבל לא רצה · " else "כבויה · ") + parts.joinToString(" · ")
         )
+        // האם אנדרואיד באמת מפעיל את המנהרה, ולא רק האפליקציה חושבת כך
+        if (running) runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val up = cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true }
+            out += CapabilityReport("fw_tun", "מנהרת החסימה במערכת", if (up) CapabilityStatus.SUPPORTED else CapabilityStatus.FAILED,
+                if (up) "אנדרואיד מדווח שהמנהרה מחוברת" else "אנדרואיד לא מדווח על מנהרה מחוברת, ולכן החסימה כנראה לא פועלת במכשיר הזה")
+        }
+        // אפליקציה חסומה שרצה בזהות של המערכת לא נכנסת למנהרה
+        if (running) runCatching {
+            val sys = store.blockedPackages().filter { p ->
+                runCatching { ctx.packageManager.getApplicationInfo(p, 0).uid < android.os.Process.FIRST_APPLICATION_UID }.getOrDefault(false)
+            }
+            if (sys.isNotEmpty()) out += CapabilityReport("fw_sys", "אפליקציות שאי אפשר לחסום", CapabilityStatus.FAILED,
+                "רצות בזהות של המערכת, ולכן ממשיכות לגלוש: ${sys.joinToString(", ")}. אפשר להסתיר או להשעות אותן.")
+        }
+        if (running && prefs.filterMode) {
+            val yes = com.kosherride.filter.filter.DnsFilter.identified.get(); val no = com.kosherride.filter.filter.DnsFilter.unidentified.get()
+            out += CapabilityReport("fw_ident", "זיהוי אפליקציות בסינון",
+                when { yes > 0 -> CapabilityStatus.SUPPORTED; no > 50 -> CapabilityStatus.FAILED; else -> CapabilityStatus.UNKNOWN },
+                "$yes שאילתות מאפליקציות מזוהות, $no מרכיבי מערכת או בלי זיהוי" + if (yes == 0L && no > 50) ". חסימה לפי אפליקציה לא פועלת בזמן סינון במכשיר הזה." else "")
+        }
         // מצב שמנתק את כל המכשיר בכוונה — מסומן כדי שלא יתבלבל עם תקלה
         if (running && !prefs.filterMode && prefs.blockWholeDevice) {
             out += CapabilityReport("fw_all", "ניתוק אינטרנט מלא", CapabilityStatus.FAILED,
@@ -79,9 +100,10 @@ class Diagnostics(private val ctx: Context) {
             val pkg = dpm.getAlwaysOnVpnPackage(admin)
             val lockdown = dpm.isAlwaysOnVpnLockdownEnabled(admin)
             out += CapabilityReport("always_on", "Always-on VPN",
-                if (lockdown) CapabilityStatus.FAILED else CapabilityStatus.SUPPORTED,
+                if (lockdown && !prefs.strictApps) CapabilityStatus.FAILED else CapabilityStatus.SUPPORTED,
                 when {
                     pkg == null -> "לא מוגדר"
+                    lockdown && prefs.strictApps -> "מוגדר, עם ניתוק מלא של אפליקציות חסומות"
                     lockdown -> "Lockdown פעיל ומנתק גם אפליקציות מורשות ($pkg)"
                     else -> "מוגדר, בלי Lockdown"
                 })

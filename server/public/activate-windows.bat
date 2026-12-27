@@ -21,6 +21,9 @@ if not exist %ADB% (
   )
 )
 
+rem Run adb from its own folder without quotes: a quoted path inside for /f with a pipe breaks in cmd
+pushd "%PT%"
+set ADB=.\adb.exe
 %ADB% start-server >nul 2>&1
 echo  Connect the phone with a USB cable, with "USB debugging" turned ON.
 echo  On the phone: tap "Always allow" and "OK" when asked to allow USB debugging.
@@ -37,8 +40,12 @@ if errorlevel 1 (
 )
 echo  [OK] App installed
 
-set ACC=0
+set ACC=
 for /f %%c in ('%ADB% shell dumpsys account ^| find /c "Account {name="') do set ACC=%%c
+if "%ACC%"=="" (
+  echo  [X] Could not check the accounts on the phone. Reconnect the cable and try again.
+  goto :end
+)
 if not "%ACC%"=="0" (
   echo  [X] The phone has %ACC% account^(s^). Remove ALL accounts:
   echo      Settings ^> Accounts ^> remove each one. You can add them back afterwards.
@@ -46,8 +53,9 @@ if not "%ACC%"=="0" (
 )
 echo  [OK] No accounts
 
-set USERS=0
+set USERS=
 for /f %%c in ('%ADB% shell pm list users ^| find /c "UserInfo{"') do set USERS=%%c
+if "%USERS%"=="" set USERS=1
 if %USERS% GTR 1 (
   echo  [X] The phone has %USERS% users/profiles ^(Secure Folder, work profile, Dual Apps, guest^).
   echo      Remove them in Settings and try again.

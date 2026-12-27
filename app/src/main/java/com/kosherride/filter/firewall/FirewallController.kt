@@ -53,21 +53,20 @@ class FirewallController(ctx: Context) {
     }
 
     /**
-     * בוחר את המצב הנכון בלי להדליק/לנעול (כדי שאפשר יהיה לקרוא לזה גם במסלול הסנכרון מהאתר):
-     * יש מה לסנן (פרסומות/מפות/אתרים/דפדפן פנימי) → "סינון אתרים".
-     * כשכל מה שצריך זה חסימת אפליקציות → "חסימה לפי אפליקציה": שם החסימה הרמטית, בעוד שבמצב סינון
-     * היא לא אמינה באנדרואיד 10+ (המערכת מרכזת את ה-DNS ומסתירה איזו אפליקציה ביקשה).
+     * המצב שמתאים למה שמוגדר: יש מה לסנן (פרסומות/מפות/אתרים/דפדפן פנימי) → "סינון אתרים" (true).
+     * רק חסימת אפליקציות → "חסימה לפי אפליקציה" (false), שם האפליקציה מנותקת לגמרי. אין כלום → current.
      */
+    fun modeFor(current: Boolean): Boolean {
+        val needs = FirewallNeeds.list(ctx).ifEmpty { FirewallNeeds.list(ctx, pending = true) }
+        return if (needs.isEmpty()) current else needs.any { it.filter }
+    }
+
+    /** מתאים את המצב למה שמוגדר עכשיו, בלי להדליק. נקרא גם אחרי ביטול של חסימה. ניתוק מלא לא נפתח. */
     fun ensureMode() {
         // ניתוק מלא שנשאר שמור מלפני שחומת האש כובתה: לא מחזירים אותו בגלל חסימה אחרת
         if (!prefs.firewallEnabled) prefs.blockWholeDevice = false
-        val needs = FirewallNeeds.list(ctx)
-        if (needs.isEmpty()) return
-        // כשהאינטרנט מנותק לכל המכשיר אין מה לסנן, ומעבר למצב סינון היה פותח אותו מחדש
-        val allCut = prefs.blockWholeDevice && !prefs.filterMode
-        val hasFilter = needs.any { it.filter }
-        if (hasFilter && !allCut) setFilterMode(true)
-        else if (!hasFilter && !prefs.blockWholeDevice && prefs.filterMode) setFilterMode(false)
+        if (prefs.blockWholeDevice && !prefs.filterMode) return
+        setFilterMode(modeFor(prefs.filterMode))
     }
 
     private fun startOrLock(): Intent? {
@@ -79,7 +78,7 @@ class FirewallController(ctx: Context) {
     /** הותקנה אפליקציה חדשה. היא חסומה עד אישור, וזה נכון רק כשחומת האש פועלת. */
     fun onNewAppPending() {
         if (!isDeviceOwner() || prefs.firewallEnabled || prefs.firewallOffByAdmin || com.kosherride.filter.update.AppUpdater.busy(ctx)) return
-        prefs.blockWholeDevice = false
+        ensureMode()
         enable()
         EventLog.info(ctx, "Firewall", "חומת האש הודלקה: אפליקציה חדשה מחכה לאישור")
     }
@@ -112,14 +111,44 @@ class FirewallController(ctx: Context) {
      * וכל מה שאינו DNS במצב סינון. זה ניתק את כל המכשיר.
      */
     private fun setAlwaysOn(): Boolean = try {
-        dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, false)
+        val exempt = strictExempt()
+        if (exempt != null && android.os.Build.VERSION.SDK_INT >= 29) dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, true, exempt)
+        else dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, false)
         true
     } catch (e: Exception) {
         EventLog.warn(ctx, "Firewall", "setAlwaysOnVpnPackage נכשל: ${e.message}")
         false
     }
 
+    /**
+     * "ניתוק מלא של אפליקציות חסומות" בזמן סינון אתרים (ניסיוני, כבוי כברירת מחדל): Lockdown שחל רק על החסומות.
+     * מחזיר את האפליקציות שפטורות ממנו (המורשות ורכיבי הליבה), או null כשהאפשרות לא בשימוש.
+     */
+    private fun strictExempt(): Set<String>? {
+        if (!prefs.strictApps || !prefs.filterMode || android.os.Build.VERSION.SDK_INT < 29) return null
+        val store = AppPolicyStore(ctx)
+        val apps = runCatching { ctx.packageManager.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES) }
+            .getOrDefault(emptyList())
+        val (cut, free) = apps.filter { it.packageName != ctx.packageName }
+            .partition { it.uid >= android.os.Process.FIRST_APPLICATION_UID && !store.isNetAllowed(it.packageName) }
+        return if (cut.isEmpty() || free.isEmpty()) null else free.map { it.packageName }.toSet()
+    }
+
+    fun setStrictApps(on: Boolean) {
+        if (prefs.strictApps == on) return
+        prefs.strictApps = on
+        refreshAlwaysOn()
+    }
+
+    /** הרשימה של Lockdown נקבעת מראש, ולכן מעדכנים אותה אחרי כל שינוי באפליקציות. */
+    fun refreshAlwaysOn() {
+        if (!isDeviceOwner() || !prefs.firewallEnabled || com.kosherride.filter.update.AppUpdater.busy(ctx)) return
+        setAlwaysOn()
+    }
+
     private fun lock(ids: List<String>) {
+        // אנדרואיד 9: אין הגבלה שנועלת DNS פרטי, אבל אפשר להחזיר אותו לאוטומטי. נבדק שוב בכל חצי דקה
+        fixPrivateDnsOnPie()
         // DNS פרטי במצב "שם מארח" עוקף את הסינון: מחזירים לאוטומטי ונועלים את ההגדרה
         if (android.os.Build.VERSION.SDK_INT >= 29) runCatching {
             if (dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME)
@@ -130,6 +159,16 @@ class FirewallController(ctx: Context) {
             if (id == "private_dns" && android.os.Build.VERSION.SDK_INT < 29) return@forEach
             runCatching { rm.byId(id)?.let { if (!rm.isApplied(it)) rm.apply(it, true) } }
         }
+    }
+
+    fun fixPrivateDnsOnPie() {
+        if (android.os.Build.VERSION.SDK_INT != 28 || !isDeviceOwner() || !prefs.firewallEnabled) return
+        runCatching {
+            if (android.provider.Settings.Global.getString(ctx.contentResolver, "private_dns_mode") == "hostname") {
+                dpm.setGlobalSetting(admin, "private_dns_mode", "opportunistic")
+                EventLog.info(ctx, "Firewall", "DNS פרטי הוחזר לאוטומטי, כדי שלא יעקוף את הסינון")
+            }
+        }.onFailure { EventLog.warn(ctx, "Firewall", "DNS פרטי מוגדר במכשיר ועלול לעקוף את הסינון: ${it.message}") }
     }
 
     /** דלוקה, ואי אפשר לנתק או להחליף אותה מההגדרות של המכשיר. */
@@ -177,7 +216,7 @@ class FirewallController(ctx: Context) {
             return startOrLock()
         }
         prefs.blockWholeDevice = false
-        if (FirewallNeeds.needsFilter(ctx)) prefs.filterMode = true
+        prefs.filterMode = modeFor(true)
         rebuild()
         return null
     }
@@ -192,12 +231,14 @@ class FirewallController(ctx: Context) {
         if (prefs.filterMode == filter) return
         prefs.filterMode = filter
         prefs.blockWholeDevice = false // בחירת מצב מסיימת ניתוק מלא, ולא משאירה אותו שמור ברקע
+        if (prefs.strictApps) refreshAlwaysOn()
         if (isRunning()) startService(FirewallVpnService.ACTION_START) // בנייה מחדש במצב החדש
     }
 
     /** מסיר Lockdown שהוגדר בגרסה קודמת (הוא ניתק את כל המכשיר). */
     fun fixLockdown() {
         if (android.os.Build.VERSION.SDK_INT < 29 || !dpm.isDeviceOwnerApp(ctx.packageName)) return
+        if (strictExempt() != null) { refreshAlwaysOn(); return }
         runCatching {
             if (dpm.getAlwaysOnVpnPackage(admin) == ctx.packageName && dpm.isAlwaysOnVpnLockdownEnabled(admin)) {
                 dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, false)
@@ -207,7 +248,10 @@ class FirewallController(ctx: Context) {
     }
 
     /** בנייה מחדש של המנהרה (למשל אחרי שינוי באפליקציות המורשות). */
-    fun rebuild() { if (isRunning()) startService(FirewallVpnService.ACTION_START) }
+    fun rebuild() {
+        if (prefs.strictApps) refreshAlwaysOn()
+        if (isRunning()) startService(FirewallVpnService.ACTION_START)
+    }
 
     data class Counts(val allowed: Int, val blocked: Int)
 

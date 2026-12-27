@@ -67,6 +67,9 @@ object ReleaseManager {
                 ctx.startService(android.content.Intent(ctx, com.kosherride.filter.watermark.WatermarkService::class.java)
                     .setAction(com.kosherride.filter.watermark.WatermarkService.ACTION_STOP))
             }
+            // הפעלה מחדש של הניהול מתחילה נקי: אפליקציות שהותקנו בינתיים לא ייחשבו חדשות, וחומת האש תידלק כשצריך
+            com.kosherride.filter.apps.AppPolicyStore(ctx).resetKnown()
+            com.kosherride.filter.security.Prefs(ctx).firewallOffByAdmin = false
             EventLog.info(ctx, "Release", "הניהול הוסר. המכשיר חזר למצב רגיל")
             Result(true, "הניהול הוסר. המכשיר חזר למצב רגיל, ועכשיו אפשר להסיר את האפליקציה.")
         } catch (e: Exception) {

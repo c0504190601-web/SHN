@@ -75,6 +75,16 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putBoolean("fw_filter_mode", v).apply()
 
 
+    /** ניסיוני: במצב "סינון אתרים" לנתק לגמרי אפליקציות חסומות (Lockdown שחל רק עליהן). אנדרואיד 10+. */
+    var strictApps: Boolean
+        get() = sp.getBoolean("fw_strict_apps", false)
+        set(v) = sp.edit().putBoolean("fw_strict_apps", v).apply()
+
+    /** מספר הבקשה האחרונה להחלפת קוד המנהל מהאתר, כדי לא להחיל אותה פעמיים. */
+    var lastPinRev: Long
+        get() = sp.getLong("pin_rev", 0L)
+        set(v) = sp.edit().putLong("pin_rev", v).apply()
+
     // --- שרת וסנכרון ---
     /** כתובת השרת. ברירת מחדל: שרת הניהול של נסיעה כשרה, כך שאין צורך להזין כתובת ידנית. */
     var serverUrl: String?

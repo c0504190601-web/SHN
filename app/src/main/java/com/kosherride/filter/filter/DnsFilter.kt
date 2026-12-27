@@ -25,6 +25,17 @@ class DnsFilter(
     private val ctx: Context
 ) {
     companion object {
+        /** כמה שאילתות הגיעו עם זיהוי של האפליקציה ששאלה, וכמה בלי. מוצג באבחון: בלי זיהוי אי אפשר לחסום לפי אפליקציה במצב סינון. */
+        val identified = java.util.concurrent.atomic.AtomicLong()
+        val unidentified = java.util.concurrent.atomic.AtomicLong()
+
+        /** כתובות שאנדרואיד צריך כדי לדעת שיש אינטרנט ומה השעה. פתוחות גם במצב "הכול חסום חוץ מהמותרים". */
+        private val ESSENTIAL = setOf(
+            "connectivitycheck.gstatic.com", "connectivitycheck.android.com",
+            "time.android.com", "time1.android.com", "time2.android.com", "time3.android.com", "time4.android.com",
+            "time.google.com", "pool.ntp.org"
+        )
+
         val ENCRYPTED_DNS = setOf(
             "use-application-dns.net",               // Firefox: NXDOMAIN כאן = כיבוי DoH אוטומטי
             "dns.google", "dns.google.com", "8888.google",
@@ -61,6 +72,7 @@ class DnsFilter(
 
             val qname = parseQName(packet, dnsStart, len) ?: return null
             val uid = ownerUid(packet, ihl, srcPort, dstPort)
+            (if (uid >= android.os.Process.FIRST_APPLICATION_UID) identified else unidentified).incrementAndGet()
             val decision = decide(qname, uid)
 
             return if (decision) {
@@ -120,7 +132,7 @@ class DnsFilter(
         }
         return when (store.listMode) {
             DomainStore.ListMode.BLOCK -> !store.matches(host, store.blocked())
-            DomainStore.ListMode.ALLOW -> store.matches(host, store.allowed())
+            DomainStore.ListMode.ALLOW -> store.matches(host, store.allowed()) || store.matches(host, ESSENTIAL)
         }
     }
 
@@ -181,7 +193,7 @@ class DnsFilter(
 
     /**
      * שרתי DNS לשליחת השאילתה: ברירת מחדל — שרתי ה-DNS של הרשת עצמה (כך נשמר גם סינון
-     * שקיים ברשת, כמו נטפרי, ואין תלות בשרת חיצוני שעלול להיחסם), ואחריהם גיבוי.
+     * שקיים ברשת, כמו נטפרי). שרת ציבורי רק כשלרשת אין שרת DNS משלה.
      */
     @Volatile private var upCache: List<InetAddress> = emptyList()
     @Volatile private var upCacheAt = 0L
@@ -208,7 +220,8 @@ class DnsFilter(
                 if (dns.isNotEmpty()) { out.addAll(dns); break }
             }
         }
-        for (f in listOf("1.1.1.1", "8.8.8.8")) runCatching { out.add(InetAddress.getByName(f)) }
+        // שרת ציבורי רק כשהרשת לא נתנה שום שרת. אחרת איטיות רגעית הייתה עוקפת סינון של הרשת עצמה (כמו נטפרי)
+        if (out.isEmpty()) for (f in listOf("1.1.1.1", "8.8.8.8")) runCatching { out.add(InetAddress.getByName(f)) }
         return out.distinct()
     }
 

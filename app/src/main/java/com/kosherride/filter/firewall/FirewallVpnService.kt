@@ -8,8 +8,9 @@ import com.kosherride.filter.apps.AppRepository
 import com.kosherride.filter.filter.DnsFilter
 import com.kosherride.filter.log.EventLog
 import com.kosherride.filter.security.Prefs
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 
 /**
  * חומת אש לפי אפליקציה, ללא Root, מבוססת VPNService.
@@ -26,8 +27,7 @@ import java.io.FileOutputStream
  */
 class FirewallVpnService : VpnService() {
 
-    private var tun: ParcelFileDescriptor? = null
-    private var reader: Thread? = null
+    private var loop: TunLoop? = null
 
     companion object {
         const val ACTION_START = "com.kosherride.filter.FW_START"
@@ -52,6 +52,17 @@ class FirewallVpnService : VpnService() {
             "76.76.2.0", "76.76.10.0",                              // Control D
             "4.2.2.1", "4.2.2.2", "4.2.2.3", "4.2.2.4"              // Level3
         )
+        /** אותם שירותים ב-IPv6. מנותבים למנהרה ונזרקים, ואז האפליקציה חוזרת ל-DNS של המערכת, שעובר סינון. */
+        val PUBLIC_DNS_V6 = listOf(
+            "2001:4860:4860::8888", "2001:4860:4860::8844",
+            "2606:4700:4700::1111", "2606:4700:4700::1001", "2606:4700:4700::1112", "2606:4700:4700::1002",
+            "2606:4700:4700::1113", "2606:4700:4700::1003",
+            "2620:fe::fe", "2620:fe::9", "2620:fe::10", "2620:fe::fe:10", "2620:fe::11", "2620:fe::fe:11",
+            "2620:119:35::35", "2620:119:53::53", "2620:119:35::123", "2620:119:53::123",
+            "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff", "2a10:50c0::bad1:ff", "2a10:50c0::bad2:ff", "2a10:50c0::1:ff", "2a10:50c0::2:ff",
+            "2a07:a8c0::", "2a07:a8c1::", "2606:1a40::", "2606:1a40:1::",
+            "2a02:6b8::feed:ff", "2a02:6b8:0:1::feed:ff"
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -72,14 +83,27 @@ class FirewallVpnService : VpnService() {
         return START_STICKY
     }
 
+    /** מקים את המנהרה החדשה, ורק אחרי שהיא עומדת סוגר את הקודמת. כך אין רגע שבו הגלישה פתוחה. */
     private fun establish() {
-        teardown()
         val prefs = Prefs(this)
-        if (prefs.filterMode) establishFilter(prefs) else establishBlock(prefs)
+        val filter = prefs.filterMode
+        val fd = if (filter) establishFilter() else establishBlock(prefs)
+        val old = loop
+        if (fd == null) {
+            // ההקמה נכשלה: משאירים את המנהרה הקודמת, אם יש, במקום להישאר בלי כלום
+            if (old == null || !old.isAlive) { running = false; loop = null; stopSelf() }
+            return
+        }
+        val next = TunLoop(fd, if (filter) DnsFilter(this, this) else null)
+        loop = next; running = true
+        next.start()
+        old?.finish()
+        EventLog.info(this, "Firewall", "חומת אש פעילה · מצב: " +
+            if (filter) "סינון דומיינים" else "חסימה (חסימת כל המכשיר=${prefs.blockWholeDevice})")
     }
 
     /** חסימה לפי אפליקציה: המנהרה קולטת הכול ולא מעבירה (drop). */
-    private fun establishBlock(prefs: Prefs) {
+    private fun establishBlock(prefs: Prefs): ParcelFileDescriptor? {
         val store = AppPolicyStore(this)
         val builder = Builder()
             .setSession("נסיעה כשרה")
@@ -105,12 +129,15 @@ class FirewallVpnService : VpnService() {
         // בלי זה אנדרואיד מסמן את ה-VPN כרשת בתשלום, ואפליקציות שממתינות ל"רשת חופשית" (עדכונים/גיבויים) לא פועלות ב-Wi-Fi
         if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { builder.setMetered(false) }
 
-        val fd = establishOrStop(builder, "חסימה (חסימת כל המכשיר=${prefs.blockWholeDevice})") ?: return
-        startDropReader(fd)
+        return tryEstablish(builder)
     }
 
     /** סינון אתרים: מנתבים רק DNS למנהרה; שאר התעבורה עוברת רגיל. */
-    private fun establishFilter(prefs: Prefs) {
+    private fun establishFilter(): ParcelFileDescriptor? =
+        // מכשיר שלא מאפשר IPv6 במנהרה: מקימים בלי הניתוב הזה, כדי שהסינון עצמו יפעל
+        filterBuilder(v6 = true)?.let { tryEstablish(it) } ?: filterBuilder(v6 = false)?.let { tryEstablish(it) }
+
+    private fun filterBuilder(v6: Boolean): Builder? = runCatching {
         val builder = Builder()
             .setSession("נסיעה כשרה DNS")
             .setMtu(1500)
@@ -120,86 +147,81 @@ class FirewallVpnService : VpnService() {
         // שרתי DNS ציבוריים מנותבים גם הם למנהרה: שאילתות ישירות אליהם (בלי ה-DNS של המערכת)
         // עוברות סינון, ו-DNS מוצפן אליהם (DoH) נחסם — כך אפליקציות לא עוקפות את הסינון.
         for (ip in PUBLIC_DNS) runCatching { builder.addRoute(ip, 32) }
-        // בלי זה אנדרואיד חוסם את כל תעבורת IPv6 של האפליקציות (ל-VPN אין כתובת IPv6),
-        // מה שמאט או שובר גלישה ברשתות שמעדיפות IPv6. ה-DNS עצמו ממשיך לעבור דרכנו.
-        runCatching { builder.allowFamily(android.system.OsConstants.AF_INET6) }
+        if (v6) {
+            builder.addAddress("fd00:111::2", 128)
+            for (ip in PUBLIC_DNS_V6) runCatching { builder.addRoute(ip, 128) }
+        }
+        // בלי זה אנדרואיד חוסם את כל תעבורת IPv6 של האפליקציות כשל-VPN אין כתובת IPv6
+        runCatching { builder.allowFamily(OsConstants.AF_INET6) }
         if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { builder.setMetered(false) }
         safeDisallow(builder, packageName)
+        builder
+    }.getOrNull()
 
-        val fd = establishOrStop(builder, "סינון דומיינים") ?: return
-        startFilterReader(fd)
+    private fun tryEstablish(builder: Builder): ParcelFileDescriptor? = try {
+        builder.establish().also { if (it == null) EventLog.error(this, "Firewall", "המנהרה לא נוצרה. ייתכן שחסר אישור VPN") }
+    } catch (e: Exception) {
+        EventLog.error(this, "Firewall", "כשל הפעלת מנהרה: ${e.message}"); null
     }
 
-    private fun establishOrStop(builder: Builder, label: String): ParcelFileDescriptor? {
-        return try {
-            val fd = builder.establish()
-            if (fd == null) {
-                EventLog.error(this, "Firewall", "המנהרה לא נוצרה. ייתכן שחסר אישור VPN")
-                running = false; stopSelf(); null
-            } else {
-                tun = fd; running = true
-                EventLog.info(this, "Firewall", "חומת אש פעילה · מצב: $label")
-                fd
-            }
-        } catch (e: Exception) {
-            EventLog.error(this, "Firewall", "כשל הפעלת מנהרה: ${e.message}")
-            running = false; stopSelf(); null
+    /**
+     * קורא מהמנהרה. בלי dns: זורק כל מנה (חסימה). עם dns: עונה על שאילתות (סינון).
+     * המנהרה מאנדרואיד לא ממתינה לנתונים, ולכן ממתינים ב-poll; בלי זה הלולאה תפסה ליבת מעבד שלמה.
+     * הצינור (wake) מעיר את ההמתנה כשסוגרים. רק החוט הזה סוגר את המנהרה, אחרי שהפסיק לקרוא ממנה.
+     */
+    private inner class TunLoop(private val fd: ParcelFileDescriptor, private val dns: DnsFilter?) : Thread("kosherride-tun") {
+        private val wake = Os.pipe()
+        @Volatile private var finished = false
+        init { isDaemon = true }
+
+        fun finish() {
+            finished = true
+            runCatching { Os.write(wake[1], byteArrayOf(1), 0, 1) }
         }
-    }
 
-    /** drop: קריאה והשלכה. */
-    private fun startDropReader(fd: ParcelFileDescriptor) {
-        reader = Thread {
+        override fun run() {
+            // 16 שאילתות במקביל, כדי ששרת DNS איטי לא יתקע את כל המכשיר. התור מוגבל: אחרי ניתוק
+            // רשת שאילתות ישנות נזרקות במקום להצטבר, והאפליקציה שואלת שוב
+            val pool = dns?.let {
+                java.util.concurrent.ThreadPoolExecutor(
+                    16, 16, 30, java.util.concurrent.TimeUnit.SECONDS,
+                    java.util.concurrent.LinkedBlockingQueue(256), java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()
+                ).apply { allowCoreThreadTimeOut(true) }
+            }
+            val tun = fd.fileDescriptor
             val buf = ByteArray(32767)
             try {
-                FileInputStream(fd.fileDescriptor).use { input ->
-                    while (!Thread.currentThread().isInterrupted) {
-                        if (input.read(buf) < 0) break
+                val polls = arrayOf(
+                    StructPollfd().apply { this.fd = tun; events = OsConstants.POLLIN.toShort() },
+                    StructPollfd().apply { this.fd = wake[0]; events = OsConstants.POLLIN.toShort() })
+                while (!finished) {
+                    polls.forEach { it.revents = 0 }
+                    try { Os.poll(polls, -1) } catch (e: android.system.ErrnoException) { if (e.errno == OsConstants.EINTR) continue; throw e }
+                    if (finished) break
+                    val ev = polls[0].revents.toInt()
+                    if (ev and OsConstants.POLLIN == 0) { if (ev != 0) break; continue } // המערכת סגרה את המנהרה
+                    val n = try { Os.read(tun, buf, 0, buf.size) } catch (e: android.system.ErrnoException) {
+                        if (e.errno == OsConstants.EAGAIN || e.errno == OsConstants.EINTR) continue; throw e
+                    }
+                    if (n <= 0 || dns == null || pool == null) continue
+                    val pkt = buf.copyOf(n)
+                    pool.execute {
+                        val reply = dns.handle(pkt, pkt.size)
+                        if (reply != null) synchronized(this) { if (!finished) runCatching { Os.write(tun, reply, 0, reply.size) } }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (!finished) EventLog.warn(this@FirewallVpnService, "Firewall", "קריאה מהמנהרה נעצרה: ${e.message}")
             } finally {
-                // החוט הסתיים שלא בעקבות כיבוי מכוון (interrupt) → מסמנים שהחומה נפלה, כדי שההחייאה האוטומטית תדליק מחדש
-                if (!Thread.currentThread().isInterrupted) running = false
+                val unexpected = !finished
+                synchronized(this) { finished = true } // מכאן אף תשובה לא נכתבת למנהרה שנסגרת
+                pool?.shutdownNow()
+                runCatching { fd.close() }
+                wake.forEach { runCatching { Os.close(it) } }
+                // נפלה לבד: ההחייאה האוטומטית (healIfDown) מדליקה אותה שוב
+                if (unexpected && loop === this) running = false
             }
-        }.also { it.isDaemon = true; it.start() }
-    }
-
-    /** סינון: קריאת שאילתת DNS, החלטה, וכתיבת תשובה חזרה. */
-    private fun startFilterReader(fd: ParcelFileDescriptor) {
-        val dns = DnsFilter(this, this)
-        // כל שאילתה מטופלת במקביל: שאילתה איטית לא תוקעת את כל האינטרנט של המכשיר.
-        // תור חסום (256) עם השלכת הישנות: אחרי ניתוק רשת לא מצטבר תור אינסופי של שאילתות ישנות — הלקוח ינסה שוב.
-        val pool = java.util.concurrent.ThreadPoolExecutor(
-            4, 16, 30, java.util.concurrent.TimeUnit.SECONDS,
-            java.util.concurrent.LinkedBlockingQueue(256),
-            java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()
-        )
-        reader = Thread {
-            val buf = ByteArray(32767)
-            try {
-                FileInputStream(fd.fileDescriptor).use { input ->
-                    FileOutputStream(fd.fileDescriptor).use { output ->
-                        while (!Thread.currentThread().isInterrupted) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            if (n == 0) continue
-                            val pkt = buf.copyOf(n)
-                            try {
-                                pool.execute {
-                                    val reply = dns.handle(pkt, pkt.size)
-                                    if (reply != null) synchronized(output) { runCatching { output.write(reply) } }
-                                }
-                            } catch (_: Exception) {}
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            } finally {
-                pool.shutdownNow()
-                if (!Thread.currentThread().isInterrupted) running = false
-            }
-        }.also { it.isDaemon = true; it.start() }
+        }
     }
 
     /** חבילות שה-UID שלהן הוא UID מערכת (מתחת ל-FIRST_APPLICATION_UID = 10000). */
@@ -215,9 +237,7 @@ class FirewallVpnService : VpnService() {
 
     private fun teardown() {
         running = false
-        reader?.interrupt(); reader = null
-        try { tun?.close() } catch (_: Exception) {}
-        tun = null
+        loop?.finish(); loop = null
     }
 
     override fun onRevoke() {

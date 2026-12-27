@@ -430,4 +430,155 @@ class LogicTest {
         for (o in listOf(first, second)) o.getJSONObject("apps").let { m -> m.keySet().forEach { m.getJSONObject(it).remove("learnUntil") } }
         assertTrue("$first\n$second", first.similar(second))
     }
+
+    // ---- תיקוני 3.68 ----
+    private fun js(t: String) = org.json.JSONObject(t)
+    private fun merged(b: String, m: String, t: String) = com.kosherride.filter.sync.PolicyMerge.merge(js(b), js(m), js(t))
+    private fun prefsOf(n: String) = ctx.getSharedPreferences(n, 0)
+
+    @Test fun merge_keepsLocalChange_andTakesSiteChange() {
+        val r = merged("""{"apps":{"a":{"net":true},"b":{"net":true}},"adBlock":{"enabled":false},"domains":{"blocked":["x","y"]}}""",
+            """{"apps":{"a":{"net":false},"b":{"net":true}},"adBlock":{"enabled":false},"domains":{"blocked":["x","y","local"]}}""",
+            """{"apps":{"a":{"net":true},"b":{"net":true}},"adBlock":{"enabled":true},"domains":{"blocked":["y","site"]},"pin":{"rev":5}}""")
+        assertFalse(r.getJSONObject("apps").getJSONObject("a").getBoolean("net")) // החסימה במכשיר נשארה
+        assertTrue(r.getJSONObject("adBlock").getBoolean("enabled")); assertEquals(5, r.getJSONObject("pin").getInt("rev"))
+        assertEquals("""["y","local","site"]""", r.getJSONObject("domains").getJSONArray("blocked").toString())
+    }
+
+    @Test fun merge_siteDeletedField_isNotSentBack() {
+        val r = merged("""{"a":{"net":true,"h":1}}""", """{"a":{"net":true,"h":2}}""", """{"a":{"h":1}}""")
+        assertFalse(r.getJSONObject("a").has("net")); assertEquals(2, r.getJSONObject("a").getInt("h"))
+    }
+
+    @Test fun sync_localBlockSurvivesUnrelatedSiteChange() {
+        var version = 1; var policy = "{}"; var reported: org.json.JSONObject? = null
+        val srv = ServerSocket(0)
+        Thread {
+            while (true) {
+                val c = try { srv.accept() } catch (_: Exception) { break }
+                c.use {
+                    val inp = it.getInputStream(); fun line(): String { val b = java.io.ByteArrayOutputStream(); while (true) { val x = inp.read(); if (x < 0 || x == 10) break; if (x != 13) b.write(x) }; return b.toString("UTF-8") }
+                    val first = line(); var len = 0
+                    while (true) { val h = line(); if (h.isEmpty()) break; if (h.startsWith("Content-Length", true)) len = h.substringAfter(':').trim().toInt() }
+                    val body = String(inp.readNBytes(len), Charsets.UTF_8)
+                    val out = when {
+                        first.contains("/status") -> { val j = js(body); val stale = j.getInt("appliedVersion") != version
+                            if (!stale) reported = j.getJSONObject("reported").getJSONObject("state"); """{"ok":true,"stale":$stale}""" }
+                        first.contains("/sync") -> """{"version":$version,"policy":$policy}"""
+                        else -> "{}"
+                    }.toByteArray()
+                    it.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: ${out.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(out); flush() }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        try {
+            prefs().edit().putString("server_url", "http://127.0.0.1:${srv.localPort}").putString("device_token", "t").commit()
+            val ai = android.content.pm.ApplicationInfo().apply { packageName = "a.b"; uid = 10050; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED }
+            `when`(ctx.packageManager.getInstalledApplications(anyInt())).thenReturn(listOf(ai))
+            val c = com.kosherride.filter.sync.SyncClient(ctx)
+            assertTrue(c.sync()); assertTrue(reported!!.getJSONObject("apps").getJSONObject("a.b").getBoolean("net"))
+            // האתר משנה פרסומות לפי הדיווח הישן; באותו זמן המנהל חוסם אפליקציה במכשיר, והדיווח עוד לא יצא
+            policy = js(reported.toString()).apply { put("adBlock", js("""{"enabled":true}""")) }.toString(); version = 2
+            AppPolicyStore(ctx).setNetAllowed("a.b", false)
+            assertTrue(c.sync())
+            assertFalse(AppPolicyStore(ctx).isNetAllowed("a.b")); assertTrue(com.kosherride.filter.filter.AdBlocker(ctx).enabled)
+            assertFalse(reported!!.getJSONObject("apps").getJSONObject("a.b").getBoolean("net"))
+        } finally { srv.close() }
+    }
+
+    @Test fun siteBlocksOnlyAnApp_deviceUsesFullBlockMode_evenIfSiteAskedForFilter() {
+        prefs().edit().putBoolean("fw_enabled", true).putBoolean("fw_filter_mode", true).commit(); fwRunning(true)
+        apply("""{"firewall":{"enabled":true,"filterMode":true},"apps":{"a.b":{"net":false}}}""")
+        assertFalse(prefs().getBoolean("fw_filter_mode", true)); verify(ctx, times(1)).startService(any())
+        apply("""{"firewall":{"enabled":true,"filterMode":false},"adBlock":{"enabled":true},"apps":{"a.b":{"net":false}}}""")
+        assertTrue(prefs().getBoolean("fw_filter_mode", false))
+    }
+
+    @Test fun staleWholeCut_inFilterMode_doesNotCutDevice() {
+        prefs().edit().putBoolean("fw_enabled", true).commit(); fwRunning(true)
+        apply("""{"firewall":{"enabled":true,"filterMode":true,"blockWholeDevice":true},"apps":{"a.b":{"net":false}}}""")
+        assertFalse(prefs().getBoolean("fw_block_all", true))
+        apply("""{"firewall":{"enabled":true,"filterMode":false,"blockWholeDevice":true},"adBlock":{"enabled":true}}""")
+        assertTrue(prefs().getBoolean("fw_block_all", false)); assertFalse(prefs().getBoolean("fw_filter_mode", true))
+    }
+
+    @Test fun removingLastFilter_returnsToFullBlock() {
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = true; AppPolicyStore(ctx).setNetAllowed("a.b", false)
+        val f = fw(); f.ensure(); assertTrue(f.filterMode())
+        com.kosherride.filter.filter.AdBlocker(ctx).enabled = false; f.ensureMode(); assertFalse(f.filterMode())
+    }
+
+    @Test fun strictApps_exemptsAllowedOnly_andOnlyInFilterMode() {
+        fun ai(p: String, u: Int) = android.content.pm.ApplicationInfo().apply { packageName = p; uid = u; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED }
+        `when`(ctx.packageManager.getInstalledApplications(anyInt())).thenReturn(listOf(ai("ok.app", 10001), ai("bad.app", 10002), ai("android", 1000), ai(me, 10009)))
+        AppPolicyStore(ctx).setNetAllowed("bad.app", false)
+        val m = com.kosherride.filter.firewall.FirewallController::class.java.getDeclaredMethod("strictExempt").apply { isAccessible = true }
+        prefs().edit().putBoolean("fw_strict_apps", true).putBoolean("fw_filter_mode", true).commit()
+        // SDK_INT הוא 0 בבדיקות, ולכן כאן רק מוודאים שבגרסה ישנה האפשרות לא מופעלת
+        assertNull(m.invoke(fw()))
+    }
+
+    @Test fun learning_endsAfterReboot_whateverTheDateIs() {
+        val ds = DomainStore(ctx); ds.startLearning("p"); assertTrue(ds.isLearning("p"))
+        prefsOf("kosherride_dns").edit().putInt("learnboot_p", 77).putLong("learn_p", Long.MAX_VALUE).commit()
+        assertFalse(ds.isLearning("p")); assertEquals(0L, ds.learnUntil("p"))
+        assertFalse(prefsOf("kosherride_dns").contains("learnmono_p"))
+    }
+
+    @Test fun pinWait_thatEnded_isErased() {
+        val clock = mockStatic(android.os.SystemClock::class.java)
+        try {
+            clock.`when`<Long> { android.os.SystemClock.elapsedRealtime() }.thenReturn(100_000L)
+            val pm = com.kosherride.filter.security.PinManager(ctx)
+            prefs().edit().putInt("pin_failed", 5).putLong("pin_lock_until", 130_000L).commit()
+            assertEquals(30_000L, pm.lockRemainingMs())
+            clock.`when`<Long> { android.os.SystemClock.elapsedRealtime() }.thenReturn(131_000L)
+            assertEquals(0L, pm.lockRemainingMs())
+            clock.`when`<Long> { android.os.SystemClock.elapsedRealtime() }.thenReturn(5_000L) // הפעלה מחדש
+            assertEquals(0L, pm.lockRemainingMs())
+        } finally { clock.close() }
+    }
+
+    @Test fun baseDomain_usesPublicSuffixList() {
+        fun b(h: String) = DomainStore.baseDomain(h)
+        assertEquals("facebook.com", b("m.facebook.com")); assertEquals("ynet.co.il", b("www.ynet.co.il")); assertEquals("a.co", b("a.co"))
+        assertEquals("user.github.io", b("x.user.github.io")); assertEquals("user.blogspot.co.il", b("user.blogspot.co.il"))
+        assertEquals("bucket.s3.amazonaws.com", b("bucket.s3.amazonaws.com")); assertEquals("d1.cloudfront.net", b("d1.cloudfront.net"))
+        assertEquals("me.onrender.com", b("me.onrender.com")); assertEquals("me.workers.dev", b("a.me.workers.dev")); assertEquals("", b("github.io"))
+    }
+
+    @Test fun typedAddress_isCleaned_hebrewBecomesPunycode() {
+        assertEquals("example.com", DomainStore.cleanInput(" https://www.Example.com:80/a?b ")); assertEquals("example.com", DomainStore.cleanInput("*.example.com"))
+        assertEquals("", DomainStore.cleanInput("hello")); assertEquals("", DomainStore.cleanInput("a b.com"))
+        val he = DomainStore.cleanInput("\u05D3\u05D5\u05D2\u05DE\u05D4.com"); assertTrue(he, he.startsWith("xn--") && he.endsWith(".com"))
+        DomainStore(ctx).addBlocked("\u05D3\u05D5\u05D2\u05DE\u05D4.com"); seeded(); assertFalse(dns().ok(he, 10001))
+    }
+
+    @Test fun allowListMode_keepsConnectivityCheckAndClock() {
+        seeded(); val d = dns(); DomainStore(ctx).listMode = DomainStore.ListMode.ALLOW
+        assertTrue(d.ok("connectivitycheck.gstatic.com", 1073)); assertTrue(d.ok("2.android.pool.ntp.org", 1000)); assertFalse(d.ok("www.google.com", 10001))
+    }
+
+    @Test fun missedInstall_isCompletedLater() {
+        val a = AppPolicyStore(ctx); a.seedKnownIfEmpty(setOf("old.app")); a.setDeferred("new.app", setOf("hidden"))
+        val ai = android.content.pm.ApplicationInfo().apply { packageName = "new.app"; uid = 10007; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED }
+        `when`(ctx.packageManager.getInstalledApplications(anyInt())).thenReturn(listOf(ai))
+        `when`(dpm.setApplicationHidden(any(), anyString(), anyBoolean())).thenReturn(true)
+        fwRunning(false); com.kosherride.filter.apps.PackageChangeReceiver.catchUp(ctx)
+        verify(dpm).setApplicationHidden(any(), eq("new.app"), eq(true)); turnedOn(1); assertTrue(a.takeDeferred("new.app").isEmpty())
+    }
+
+    @Test fun siteClearsLearnedList_onlyWhenAdminEdited() {
+        val ds = DomainStore(ctx); ds.addAppAllowed("p", "a.com")
+        apply("""{"apps":{"p":{"browserAllow":[]}}}"""); assertEquals(setOf("a.com"), ds.appAllowed("p"))
+        apply("""{"apps":{"p":{"browserAllow":[],"browserAllowRev":9}}}"""); assertTrue(ds.appAllowed("p").isEmpty())
+        ds.addAppAllowed("p", "b.com"); apply("""{"apps":{"p":{"browserAllow":[],"browserAllowRev":9}}}"""); assertEquals(setOf("b.com"), ds.appAllowed("p"))
+    }
+
+    @Test fun refusedRestriction_isReportedToSite() {
+        `when`(dpm.setStatusBarDisabled(any(), anyBoolean())).thenReturn(false)
+        apply("""{"restrictions":{"statusbar":true}}""")
+        assertTrue(prefsOf("kosherride_sync").getString("failures", "")!!.contains("\u05E9\u05D5\u05E8\u05EA"))
+        apply("""{"restrictions":{"statusbar":false}}"""); assertEquals("[]", prefsOf("kosherride_sync").getString("failures", ""))
+    }
 }

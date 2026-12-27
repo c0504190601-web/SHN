@@ -46,13 +46,25 @@ class PinManager(private val ctx: Context) {
     fun lockRemainingMs(): Long {
         // נמדד בשעון מונוטוני (elapsedRealtime): הזזת השעון של המכשיר קדימה או אחורה לא מבטלת את ההמתנה.
         var remain = prefs.lockUntil - android.os.SystemClock.elapsedRealtime()
+        // נגמרה: מוחקים, אחרת אחרי הפעלה מחדש (השעון מתחיל מאפס) אותה המתנה הייתה מתחילה שוב
+        if (remain <= 0) { if (prefs.lockUntil != 0L) prefs.lockUntil = 0L; return 0 }
         // אחרי הפעלה מחדש השעון המונוטוני מתאפס; ערך גדול שנשאר מוגבל לאורך המקסימלי (ולא לנעילה אינסופית)
         val maxDelay = BASE_DELAY_MS * (prefs.failedAttempts - MAX_BEFORE_DELAY + 1).coerceAtLeast(1)
         if (remain > maxDelay) {
             prefs.lockUntil = android.os.SystemClock.elapsedRealtime() + maxDelay
             remain = maxDelay
         }
-        return if (remain > 0) remain else 0
+        return remain
+    }
+
+    /** קוד חדש שהמנהל קבע באתר. מגיע כגיבוב מוכן (הקוד עצמו לא יוצא מהדפדפן). */
+    fun setHashed(salt: String, hash: String, iterations: Int): Boolean {
+        val okSizes = runCatching { b64d(salt).size >= SALT_LEN && b64d(hash).size == KEY_LEN / 8 }.getOrDefault(false)
+        if (!okSizes || iterations < 100_000 || iterations > 1_000_000) return false
+        prefs.pinSalt = salt; prefs.pinHash = hash; prefs.pinIterations = iterations
+        prefs.failedAttempts = 0; prefs.lockUntil = 0L
+        EventLog.info(ctx, TAG, "קוד המנהל הוחלף מהאתר")
+        return true
     }
 
     sealed class Result {

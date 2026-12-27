@@ -40,8 +40,15 @@ class AppManager(private val ctx: Context) {
                 android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
             )?.activityInfo?.packageName
         }.getOrNull()
-        if (home != null && home != "android" && pkg == home)
-            return "זו אפליקציית מסך הבית של הטלפון. הסתרה או השעיה שלה ישאירו את הטלפון בלי מסך בית."
+        val isHome = if (home != null && home != "android") pkg == home else {
+            // לא נבחר מסך בית קבוע: מגנים על כל מסכי הבית, כי אי אפשר לדעת באיזה משתמשים
+            runCatching {
+                pm.queryIntentActivities(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0
+                ).map { it.activityInfo.packageName }.filter { it != "com.android.settings" }
+            }.getOrNull().orEmpty().contains(pkg)
+        }
+        if (isHome) return "זו אפליקציית מסך הבית של הטלפון. הסתרה או השעיה שלה ישאירו את הטלפון בלי מסך בית."
         return null
     }
 
@@ -74,7 +81,11 @@ class AppManager(private val ctx: Context) {
         requireDO()?.let { return it }
         if (suspended) protectedReason(pkg)?.let { return ActionResult(false, it) }
         return try {
-            val failed = dpm.setPackagesSuspended(admin, arrayOf(pkg), suspended)
+            // אנדרואיד לא משעה אפליקציה מוסתרת: מציגים לרגע, משעים ומסתירים שוב
+            val wasHidden = isHidden(pkg)
+            if (wasHidden) dpm.setApplicationHidden(admin, pkg, false)
+            val failed = try { dpm.setPackagesSuspended(admin, arrayOf(pkg), suspended) }
+                finally { if (wasHidden) dpm.setApplicationHidden(admin, pkg, true) }
             if (failed.isEmpty()) {
                 EventLog.info(ctx, "AppManager", "${if (suspended) "השעיה" else "ביטול השעיה"}: $pkg")
                 ActionResult(true, if (suspended) "האפליקציה הושעתה" else "ההשעיה בוטלה")

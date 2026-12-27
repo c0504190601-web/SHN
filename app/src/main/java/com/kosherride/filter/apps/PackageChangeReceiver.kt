@@ -30,27 +30,36 @@ class PackageChangeReceiver : BroadcastReceiver() {
             else -> return
         }
         // כללים שנשמרו לאפליקציה הזו לפני שהותקנה
-        if (intent.action == Intent.ACTION_PACKAGE_ADDED) runCatching {
-            val mgr = AppManager(context)
-            for (rule in AppPolicyStore(context).takeDeferred(pkg)) when (rule) {
-                "hidden" -> mgr.setHidden(pkg, true)
-                "suspended" -> mgr.setSuspended(pkg, true)
-                "noUninstall" -> mgr.setUninstallBlocked(pkg, true)
-            }
-        }
-        // במצב "חסימה לפי אפליקציה" המנהרה מנותבת לפי ה-UID של האפליקציות, שנקבע ברגע שהיא עלתה.
-        // אפליקציה שמותקנת אחר כך (או מותקנת מחדש עם UID חדש) לא נכנסת למנהרה עד שבונים אותה מחדש.
-        // לפני כן בנו מחדש רק לאפליקציה חדשה *מותרת* — וכך אפליקציה חדשה שאמורה להיחסם המשיכה לגלוש.
-        // עכשיו בונים מחדש בכל התקנה במצב חסימה, בין שהאפליקציה מותרת ובין שהיא חסומה, כדי שהחסימה תתפוס מיד.
+        if (intent.action == Intent.ACTION_PACKAGE_ADDED) runCatching { applyDeferred(context, pkg) }
+        // רשימת האפליקציות שמחוץ למנהרה נקבעת כשהיא עולה, ולכן בונים אותה מחדש אחרי כל התקנה
         if (intent.action == Intent.ACTION_PACKAGE_ADDED) runCatching {
             val fw = com.kosherride.filter.firewall.FirewallController(context)
-            if (fw.isRunning() && !fw.filterMode()) fw.rebuild()
+            if (fw.isRunning() && (!fw.filterMode() || com.kosherride.filter.security.Prefs(context).strictApps)) fw.rebuild()
             if (AppPolicyStore(context).isPending(pkg)) fw.onNewAppPending()
         }
         runCatching { com.kosherride.filter.sync.SyncScheduler.now(context) }
     }
 
     companion object {
+        private fun applyDeferred(ctx: Context, pkg: String) {
+            val mgr = AppManager(ctx)
+            val rules = AppPolicyStore(ctx).takeDeferred(pkg)
+            // השעיה לפני הסתרה: אנדרואיד לא משעה אפליקציה מוסתרת
+            if ("suspended" in rules) mgr.setSuspended(pkg, true)
+            if ("noUninstall" in rules) mgr.setUninstallBlocked(pkg, true)
+            if ("hidden" in rules) mgr.setHidden(pkg, true)
+        }
+
+        /** משלים התקנות שההודעה עליהן לא התקבלה (השירות לא רץ, או באמצע עדכון). נקרא כל כמה דקות. */
+        fun catchUp(ctx: Context) {
+            if (com.kosherride.filter.update.AppUpdater.busy(ctx)) return
+            val store = AppPolicyStore(ctx)
+            val installed = AppRepository(ctx).allPackageNames()
+            store.deferredPackages().filter { it in installed }.forEach { runCatching { applyDeferred(ctx, it) } }
+            if (installed.any { it != ctx.packageName && store.isPending(it) })
+                com.kosherride.filter.firewall.FirewallController(ctx).onNewAppPending()
+        }
+
         fun register(ctx: Context, receiver: PackageChangeReceiver) {
             val f = IntentFilter().apply {
                 addAction(Intent.ACTION_PACKAGE_ADDED)

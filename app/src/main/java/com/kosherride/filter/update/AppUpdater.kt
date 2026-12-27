@@ -50,7 +50,9 @@ object AppUpdater {
      */
     fun check(ctx: Context, force: Boolean = false): String? {
         val now = System.currentTimeMillis()
-        if (!force && now - sp(ctx).getLong("checked_at", 0) < 60 * 60 * 1000L) return available(ctx)
+        // since שלילי = השעון הוחזר אחורה; בלי זה הבדיקה הייתה נעצרת עד שהשעה משלימה את הפער
+        val since = now - sp(ctx).getLong("checked_at", 0)
+        if (!force && since in 0 until 60 * 60 * 1000L) return available(ctx)
         val prefs = Prefs(ctx)
         val base = prefs.serverUrl ?: return null
         val token = prefs.deviceToken ?: return null
@@ -177,7 +179,10 @@ object AppUpdater {
             liftInstallBlocks(ctx)
             val installer = ctx.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-                .apply { setAppPackageName(ctx.packageName) }
+                .apply {
+                    setAppPackageName(ctx.packageName)
+                    if (android.os.Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
             val id = installer.createSession(params)
             installer.openSession(id).use { s ->
                 s.openWrite("update.apk", 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out) }; s.fsync(out) }
