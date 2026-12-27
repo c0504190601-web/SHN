@@ -18,12 +18,29 @@ function rnd(n) { return crypto.randomBytes(n).toString('hex'); }
  */
 deviceRouter.post('/enroll', enrollLimiter, async (req, res) => {
   const token = rnd(24);
-  const { deviceOwner = false } = req.body || {};
+  // deviceOwner אמיתי בלבד: המחרוזת "false" לא תיחשב true (כמו שקרה עם !!deviceOwner)
+  const deviceOwner = req.body?.deviceOwner === true;
+  const installId = short(req.body?.installId);
   const model = short(req.body?.model), android = short(req.body?.android);
+
+  // רישום חוזר של אותה התקנה (למשל כשתשובה קודמת אבדה) מעדכן את המכשיר הקיים במקום ליצור מספר חדש
+  if (installId) {
+    const ex = await q('SELECT id FROM devices WHERE install_id=$1 ORDER BY id LIMIT 1', [installId]);
+    if (ex.rowCount) {
+      await q(
+        `UPDATE devices SET token=$2, model=COALESCE($3,model), android=COALESCE($4,android),
+           device_owner=$5, last_seen=now(), owner_lost_at=CASE WHEN $5 THEN NULL ELSE COALESCE(owner_lost_at, now()) END
+         WHERE id=$1`,
+        [ex.rows[0].id, token, model, android, deviceOwner]
+      );
+      return res.json({ deviceId: ex.rows[0].id, token });
+    }
+  }
+
   const r = await q(
-    `INSERT INTO devices (token, admin_id, model, android, device_owner, last_seen, owner_lost_at)
-     VALUES ($1, (SELECT id FROM admins ORDER BY id LIMIT 1), $2, $3, $4, now(), CASE WHEN $4 THEN NULL ELSE now() END) RETURNING id`,
-    [token, model, android, !!deviceOwner]
+    `INSERT INTO devices (token, admin_id, model, android, device_owner, install_id, last_seen, owner_lost_at)
+     VALUES ($1, (SELECT id FROM admins ORDER BY id LIMIT 1), $2, $3, $4, $5, now(), CASE WHEN $4 THEN NULL ELSE now() END) RETURNING id`,
+    [token, model, android, deviceOwner, installId]
   );
   const id = r.rows[0].id;
   await q(`INSERT INTO events (device_id, source, level, message) VALUES ($1,'device','INFO','המכשיר נרשם')`, [id]);

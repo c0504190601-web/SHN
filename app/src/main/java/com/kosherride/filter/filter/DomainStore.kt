@@ -44,15 +44,30 @@ class DomainStore(ctx: Context) {
     /** הרשימה האחרונה שהתקבלה מהאתר לאפליקציה הזו (null = עוד לא התקבלה). */
     fun lastServerAllow(pkg: String): Set<String>? = sp.getStringSet("srvallow_$pkg", null)
     fun setLastServerAllow(pkg: String, v: Set<String>) = sp.edit().putStringSet("srvallow_$pkg", v).apply()
+    /** גרסת העריכה האחרונה של רשימת הדפדפן הפנימי שהמנהל ערך באתר (כדי שמחיקה לא "תיבלע"). */
+    fun lastBrowserAllowRev(pkg: String): Long = sp.getLong("browserrev_$pkg", 0L)
+    fun setLastBrowserAllowRev(pkg: String, v: Long) = sp.edit().putLong("browserrev_$pkg", v).apply()
     fun clearAppAllowed(pkg: String) = sp.edit().remove("app_$pkg").apply()
 
     // ---- מצב למידה לדפדפן פנימי ----
-    /** עד מתי האפליקציה במצב למידה (מילישניות). 0 = לא לומדת. */
+    // נמדד בשני שעונים: שעון מונוטוני (elapsedRealtime) שהחזרת תאריך לא משפיעה עליו, ושעון קיר
+    // (כדי שאחרי הפעלה מחדש, שבה המונוטוני מתאפס, הלמידה לא "תיתקע" דלוקה). שניהם חייבים להתקיים.
+    /** עד מתי האפליקציה במצב למידה (שעון קיר, לתצוגה/תאימות). 0 = לא לומדת. */
     fun learnUntil(pkg: String): Long = sp.getLong("learn_$pkg", 0L)
-    fun isLearning(pkg: String): Boolean = System.currentTimeMillis() < learnUntil(pkg)
+    fun isLearning(pkg: String): Boolean {
+        val wallEnd = sp.getLong("learn_$pkg", 0L)
+        val elapsedEnd = sp.getLong("learnmono_$pkg", 0L)
+        if (wallEnd == 0L && elapsedEnd == 0L) return false
+        val active = System.currentTimeMillis() < wallEnd && android.os.SystemClock.elapsedRealtime() < elapsedEnd
+        if (!active) stopLearning(pkg) // פג — מנקים, כך שהחזרת שעון לא תפתח אותו מחדש
+        return active
+    }
     fun startLearning(pkg: String, minutes: Int = LEARN_MINUTES) =
-        sp.edit().putLong("learn_$pkg", System.currentTimeMillis() + minutes * 60_000L).apply()
-    fun stopLearning(pkg: String) = sp.edit().remove("learn_$pkg").apply()
+        sp.edit()
+            .putLong("learn_$pkg", System.currentTimeMillis() + minutes * 60_000L)
+            .putLong("learnmono_$pkg", android.os.SystemClock.elapsedRealtime() + minutes * 60_000L)
+            .apply()
+    fun stopLearning(pkg: String) = sp.edit().remove("learn_$pkg").remove("learnmono_$pkg").apply()
     /** מזהה הבקשה האחרונה מהאתר שכבר טופלה (כדי לא להתחיל למידה פעמיים). */
     fun lastLearnRequest(pkg: String): Long = sp.getLong("learnreq_$pkg", 0L)
     fun setLastLearnRequest(pkg: String, id: Long) = sp.edit().putLong("learnreq_$pkg", id).apply()
@@ -61,10 +76,22 @@ class DomainStore(ctx: Context) {
         const val LEARN_MINUTES = 5
         private val LOCK = Any()
 
-        /** הדומיין הבסיסי: m.facebook.com → facebook.com, www.ynet.co.il → ynet.co.il */
+        // סיומות אירוח משותף: כל משתמש מחזיק אתר נפרד תחת אותה סיומת, ולכן אסור לצמצם אליה
+        // (אחרת אישור/למידה של user1.github.io היו פותחים גם את user2.github.io).
+        private val MULTI_SUFFIX = setOf(
+            "github.io", "gitlab.io", "blogspot.com", "wordpress.com", "web.app", "firebaseapp.com",
+            "pages.dev", "netlify.app", "vercel.app", "herokuapp.com", "appspot.com", "000webhostapp.com",
+            "glitch.me", "repl.co", "neocities.org", "surge.sh", "wixsite.com", "weebly.com",
+            "myshopify.com", "tumblr.com", "substack.com"
+        )
+
+        /** הדומיין הבסיסי: m.facebook.com → facebook.com, www.ynet.co.il → ynet.co.il, user.github.io → user.github.io */
         fun baseDomain(host: String): String {
             val parts = host.trim().lowercase().trimEnd('.').split('.').filter { it.isNotEmpty() }
             if (parts.size <= 2) return parts.joinToString(".")
+            // סיומת אירוח משותף → שומרים תווית נוספת
+            if (parts.size >= 3 && parts.takeLast(2).joinToString(".") in MULTI_SUFFIX)
+                return parts.takeLast(3).joinToString(".")
             val sld = parts[parts.size - 2]
             val tld = parts.last()
             val keep = if (tld.length == 2 && sld in setOf("co", "org", "net", "gov", "ac", "com", "edu", "muni", "k12")) 3 else 2

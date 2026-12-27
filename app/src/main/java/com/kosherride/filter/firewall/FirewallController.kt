@@ -46,19 +46,26 @@ class FirewallController(ctx: Context) {
      * מחזיר Intent רק כשצריך את אישור המשתמש ל-VPN (מכשיר בלי ניהול); מציגים אותו, ואחרי אישור קוראים ל-enable().
      */
     fun ensure(): Intent? {
+        ensureMode()
+        return startOrLock()
+    }
+
+    /**
+     * בוחר את המצב הנכון בלי להדליק/לנעול (כדי שאפשר יהיה לקרוא לזה גם במסלול הסנכרון מהאתר):
+     * יש מה לסנן (פרסומות/מפות/אתרים/דפדפן פנימי) → "סינון אתרים".
+     * כשכל מה שצריך זה חסימת אפליקציות → "חסימה לפי אפליקציה": שם החסימה הרמטית, בעוד שבמצב סינון
+     * היא לא אמינה באנדרואיד 10+ (המערכת מרכזת את ה-DNS ומסתירה איזו אפליקציה ביקשה).
+     */
+    fun ensureMode() {
         // ניתוק מלא שנשאר שמור מלפני שחומת האש כובתה: לא מחזירים אותו בגלל חסימה אחרת
         if (!prefs.firewallEnabled) prefs.blockWholeDevice = false
         val needs = FirewallNeeds.list(ctx)
-        if (needs.isEmpty()) return null
+        if (needs.isEmpty()) return
         // כשהאינטרנט מנותק לכל המכשיר אין מה לסנן, ומעבר למצב סינון היה פותח אותו מחדש
         val allCut = prefs.blockWholeDevice && !prefs.filterMode
         val hasFilter = needs.any { it.filter }
-        // יש מה לסנן (פרסומות/מפות/אתרים/דפדפן פנימי) → מצב "סינון אתרים".
-        // כשכל מה שצריך זה חסימת אפליקציות → מצב "חסימה לפי אפליקציה": שם החסימה הרמטית, בעוד
-        // שבמצב סינון היא לא אמינה באנדרואיד 10+ (המערכת מרכזת את ה-DNS ומסתירה איזו אפליקציה ביקשה).
         if (hasFilter && !allCut) setFilterMode(true)
         else if (!hasFilter && !prefs.blockWholeDevice && prefs.filterMode) setFilterMode(false)
-        return startOrLock()
     }
 
     private fun startOrLock(): Intent? {

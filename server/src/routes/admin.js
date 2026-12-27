@@ -44,7 +44,7 @@ adminRouter.get('/devices', requireAdmin, async (req, res) => {
   const r = await q(
     `SELECT id, name, model, android, device_owner, owner_lost_at, firewall_on, policy_version,
             applied_version, last_seen,
-            jsonb_path_query_first(reported, '$.info[*] ? (@[0] == "גרסת האפליקציה")[1]') #>> '{}' AS app_version,
+            jsonb_path_query_first(reported, 'strict $.info[*] ? (@[0] == "גרסת האפליקציה")[1]') #>> '{}' AS app_version,
             -- התראות. חומת האש: רק אם היא אמורה לפעול (לפי המכשיר או לפי האתר) ולא פועלת; אם המנהל כיבה אותה זו לא תקלה
             (reported IS NOT NULL AND applied_version >= policy_version AND NOT COALESCE(firewall_on, false)
               AND ('true' IN (policy #>> '{firewall,enabled}', reported #>> '{state,firewall,enabled}'))) AS alert_firewall,

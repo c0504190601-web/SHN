@@ -22,7 +22,7 @@ class SyncClient(private val ctx: Context) {
         return try {
             val base = serverUrl.trimEnd('/')
             prefs.serverUrl = base
-            val body = PolicyMapper.deviceStatus(ctx)
+            val body = PolicyMapper.deviceStatus(ctx).put("installId", prefs.installId)
             val resp = request("POST", "$base/api/device/enroll", body, auth = false)
                 ?: return EnrollResult(false, "אין תגובה מהשרת")
             val token = resp.optString("token", "")
@@ -149,6 +149,12 @@ class SyncClient(private val ctx: Context) {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.readText().orEmpty()
             if (code !in 200..299) {
+                // מצב מנוחה של השרת (שבת/לילה): 503 עם "resting" — לא מרעישים את היומן כל 30 שניות, ולא מוחקים היסטוריה
+                val resting = code == 503 && text.contains("resting")
+                if (resting) {
+                    prefs.lastSyncError = "השרת במנוחה (שבת/לילה)"
+                    return null
+                }
                 EventLog.warn(ctx, "Sync", "HTTP $code ל-$url")
                 prefs.lastSyncError = "HTTP $code"
                 // 401 על נתיב מכשיר = השרת לא מכיר את האסימון (מכשיר נמחק / מסד הנתונים הוחלף).

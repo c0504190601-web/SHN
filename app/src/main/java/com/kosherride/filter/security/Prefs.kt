@@ -38,6 +38,15 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("pin_lock_until", 0L)
         set(v) = sp.edit().putLong("pin_lock_until", v).apply()
 
+    /** מזהה התקנה קבוע (נוצר פעם אחת ונשמר). מאפשר לשרת לא ליצור מכשיר כפול ברישום חוזר. */
+    val installId: String
+        get() {
+            sp.getString("install_id", null)?.let { return it }
+            val v = java.util.UUID.randomUUID().toString()
+            sp.edit().putString("install_id", v).apply()
+            return v
+        }
+
     // --- מספר המכשיר (מוקצה על ידי השרת ברישום) ---
     var deviceId: String?
         get() = sp.getString("device_id", null)

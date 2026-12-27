@@ -522,7 +522,7 @@ function learnBox(p, st) {
 /** אחרי שינוי ברירת המחדל לא ידוע באתר אם אפליקציה אושרה קודם. שינוי אחר בה לא קובע לה אינטרנט, אחרת אישור קודם היה מתבטל. */
 function putApp(p, st, key) { const old = POL.apps[p]; if (key !== 'net' && old && !('net' in old)) delete st.net; POL.apps[p] = st; }
 function startLearn(p) { const st = appState(p); st.learnRequest = Date.now(); putApp(p, st); changed(); renderAppRows(); }
-function rmLearned(p, i) { const st = appState(p); st.browserAllow = (st.browserAllow || []).slice(); st.browserAllow.splice(i, 1); putApp(p, st); changed(); renderAppRows(); }
+function rmLearned(p, i) { const st = appState(p); st.browserAllow = (st.browserAllow || []).slice(); st.browserAllow.splice(i, 1); st.browserAllowRev = Date.now(); putApp(p, st); changed(); renderAppRows(); }
 
 function appTgl(p, key) {
   const st = appState(p);
@@ -723,7 +723,10 @@ function fwEnsure() {
   if (!f.enabled) f.blockWholeDevice = false; // ניתוק מלא ישן לא חוזר בגלל חסימה אחרת
   const needs = fwNeeds();
   if (!needs.length) return;
-  if (needs.some(n => n.filter) && !wholeCut() && !f.filterMode) { f.filterMode = true; f.blockWholeDevice = false; }
+  const hasFilter = needs.some(n => n.filter);
+  // יש מה לסנן → "סינון אתרים"; כשכל מה שצריך זה חסימת אפליקציות → "חסימה לפי אפליקציה" (שם החסימה אמינה)
+  if (hasFilter && !wholeCut() && !f.filterMode) { f.filterMode = true; f.blockWholeDevice = false; }
+  else if (!hasFilter && !wholeCut() && f.filterMode) { f.filterMode = false; f.blockWholeDevice = false; }
   if (!f.enabled) { f.enabled = true; fwLocks(); }
   else { POL.restrictions.vpn = true; POL.restrictions.private_dns = true; }
 }

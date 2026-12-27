@@ -130,8 +130,16 @@ object PolicyMapper {
                 // מחילים רק אם המנהל שינה את הרשימה באתר: דף שנפתח לפני הלמידה שולח רשימה ישנה, והיא הייתה מוחקת את מה שנלמד
                 o.optJSONArray("browserAllow")?.let { arr ->
                     val incoming = toList(arr).toSet()
-                    if (ds.lastServerAllow(pkg) != incoming) {
-                        ds.setAppAllowedAll(pkg, incoming); ds.setLastServerAllow(pkg, incoming)
+                    val rev = o.optLong("browserAllowRev", 0L)
+                    when {
+                        // המנהל ערך את הרשימה (כולל מחיקה) → rev עולה → מחילים תמיד, גם כשהתוצאה "ריקה" כמו קודם
+                        rev > 0L && rev > ds.lastBrowserAllowRev(pkg) -> {
+                            ds.setAppAllowedAll(pkg, incoming); ds.setLastServerAllow(pkg, incoming); ds.setLastBrowserAllowRev(pkg, rev)
+                        }
+                        // תאימות לאחור (אתר ישן בלי rev): דף שנפתח לפני למידה שולח רשימה ישנה, ולכן מחילים רק בשינוי מהשרת
+                        rev == 0L && ds.lastServerAllow(pkg) != incoming -> {
+                            ds.setAppAllowedAll(pkg, incoming); ds.setLastServerAllow(pkg, incoming)
+                        }
                     }
                 }
                 val req = o.optLong("learnRequest", 0L)
@@ -195,10 +203,17 @@ object PolicyMapper {
             when {
                 want && (!fw.isRunning() || !prefs.firewallEnabled) -> {
                     val r = policy.optJSONObject("restrictions")
+                    // המצב כבר נקבע למעלה מדגלי השרת (filter/whole); לא קוראים כאן ל-ensureMode כדי לא לאפס ניתוק-מלא שזה עתה נקבע
                     fw.enable(keepOff = FirewallController.EXTRA_LOCKS.filter { r?.optBoolean(it, true) == false }.toSet())
                 }
                 !want && (fw.isRunning() || prefs.firewallEnabled) -> fw.disable()
-                rebuild -> fw.rebuild()
+                else -> {
+                    // דלוקה: קודם מוודאים מצב נכון (ensureMode מעביר ל"חסימה לפי אפליקציה" כשאין מה לסנן —
+                    // כך חסימת אפליקציה מהאתר נעשית אמינה). אם המצב השתנה הוא כבר בנה מחדש; אחרת בונים פעם אחת.
+                    val before = prefs.filterMode
+                    fw.ensureMode()
+                    if (prefs.filterMode == before && rebuild) fw.rebuild()
+                }
             }
         }
 

@@ -102,6 +102,9 @@ class FirewallVpnService : VpnService() {
                 .forEach { safeDisallow(builder, it) }
         }
 
+        // בלי זה אנדרואיד מסמן את ה-VPN כרשת בתשלום, ואפליקציות שממתינות ל"רשת חופשית" (עדכונים/גיבויים) לא פועלות ב-Wi-Fi
+        if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { builder.setMetered(false) }
+
         val fd = establishOrStop(builder, "חסימה (חסימת כל המכשיר=${prefs.blockWholeDevice})") ?: return
         startDropReader(fd)
     }
@@ -120,6 +123,7 @@ class FirewallVpnService : VpnService() {
         // בלי זה אנדרואיד חוסם את כל תעבורת IPv6 של האפליקציות (ל-VPN אין כתובת IPv6),
         // מה שמאט או שובר גלישה ברשתות שמעדיפות IPv6. ה-DNS עצמו ממשיך לעבור דרכנו.
         runCatching { builder.allowFamily(android.system.OsConstants.AF_INET6) }
+        if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { builder.setMetered(false) }
         safeDisallow(builder, packageName)
 
         val fd = establishOrStop(builder, "סינון דומיינים") ?: return
@@ -153,16 +157,24 @@ class FirewallVpnService : VpnService() {
                         if (input.read(buf) < 0) break
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally {
+                // החוט הסתיים שלא בעקבות כיבוי מכוון (interrupt) → מסמנים שהחומה נפלה, כדי שההחייאה האוטומטית תדליק מחדש
+                if (!Thread.currentThread().isInterrupted) running = false
+            }
         }.also { it.isDaemon = true; it.start() }
     }
 
     /** סינון: קריאת שאילתת DNS, החלטה, וכתיבת תשובה חזרה. */
     private fun startFilterReader(fd: ParcelFileDescriptor) {
         val dns = DnsFilter(this, this)
-        // כל שאילתה מטופלת במקביל: שאילתה איטית לא תוקעת את כל האינטרנט של המכשיר
-        // כל שאילתה מגיעה עכשיו לכאן (TTL=0), אז יותר חוטים — שרת DNS איטי לא יתקע את כל המכשיר
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(16)
+        // כל שאילתה מטופלת במקביל: שאילתה איטית לא תוקעת את כל האינטרנט של המכשיר.
+        // תור חסום (256) עם השלכת הישנות: אחרי ניתוק רשת לא מצטבר תור אינסופי של שאילתות ישנות — הלקוח ינסה שוב.
+        val pool = java.util.concurrent.ThreadPoolExecutor(
+            4, 16, 30, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.LinkedBlockingQueue(256),
+            java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()
+        )
         reader = Thread {
             val buf = ByteArray(32767)
             try {
@@ -183,7 +195,10 @@ class FirewallVpnService : VpnService() {
                     }
                 }
             } catch (_: Exception) {
-            } finally { pool.shutdownNow() }
+            } finally {
+                pool.shutdownNow()
+                if (!Thread.currentThread().isInterrupted) running = false
+            }
         }.also { it.isDaemon = true; it.start() }
     }
 

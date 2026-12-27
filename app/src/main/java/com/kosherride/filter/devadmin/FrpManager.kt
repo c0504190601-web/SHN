@@ -84,14 +84,23 @@ object FrpManager {
         return idCache(ctx)[email]
     }
 
-    /** מחיל ושומר אם זה באמת הצליח, כדי שלא יוצג "פעיל" כשהמערכת לא קיבלה את ההגנה. */
+    /** חשבונות שנבחרו אך עדיין לא אומתו (לא הומרו למזהה). */
+    private fun unresolvedAccounts(ctx: Context): List<String> =
+        (sp(ctx).getString("frp_unresolved", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** מחיל ושומר אם זה באמת הצליח במלואו, כדי שלא יוצג "פעיל" כשחלק מהחשבונות לא הוגן. */
     fun apply(ctx: Context): Status {
         val r = applyNow(ctx)
-        sp(ctx).edit().putBoolean("frp_applied", r.ok && enabled(ctx)).putString("frp_error", if (r.ok) null else r.message).apply()
+        val hasUnresolved = unresolvedAccounts(ctx).isNotEmpty()
+        // "מוחל" רק כשהכול הצליח: אם חלק מהחשבונות לא אומתו — נשאר לא-מוחל כדי שינוסה שוב בכל סנכרון
+        sp(ctx).edit()
+            .putBoolean("frp_applied", r.ok && enabled(ctx) && !hasUnresolved)
+            .putString("frp_error", if (!r.ok) r.message else if (hasUnresolved) r.message else null)
+            .apply()
         return r
     }
 
-    /** ההגנה דלוקה אבל עוד לא הוחלה בפועל: מנסה שוב (נקרא בכל סנכרון). רץ ברקע. */
+    /** ההגנה דלוקה אבל עוד לא הוחלה במלואה (כולל הצלחה חלקית): מנסה שוב (נקרא בכל סנכרון). רץ ברקע. */
     fun retryIfNeeded(ctx: Context) {
         if (enabled(ctx) && accounts(ctx).isNotEmpty() && !sp(ctx).getBoolean("frp_applied", false)) apply(ctx)
     }
@@ -138,6 +147,8 @@ object FrpManager {
                 Intent("com.google.android.gms.auth.FRP_CONFIG_CHANGED")
                     .setPackage(GMS).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             )
+            // שומרים מי לא אומת, כדי ש-apply() לא יסמן "מוחל" וינסה שוב, ושהתצוגה תהיה כנה
+            sp(ctx).edit().putString("frp_unresolved", if (on) unresolved.joinToString(",") else "").apply()
             val msg = when {
                 !on -> "הגנת איפוס כבויה"
                 unresolved.isEmpty() -> "הגנת איפוס פעילה (${ids.size} חשבונות)"
@@ -158,6 +169,7 @@ object FrpManager {
         !hasGms(ctx) -> "לא נתמך במכשיר (אין שירותי Google)"
         !enabled(ctx) -> "כבוי"
         accounts(ctx).isEmpty() -> "לא נבחר חשבון"
+        unresolvedAccounts(ctx).isNotEmpty() -> "פעיל חלקית. לא אומתו: ${unresolvedAccounts(ctx).joinToString(", ")} (ודא שהחשבון מחובר במכשיר)"
         !sp(ctx).getBoolean("frp_applied", false) -> "לא פעיל עדיין. " + (sp(ctx).getString("frp_error", null) ?: "יוחל בסנכרון הבא.")
         else -> "פעיל (${accounts(ctx).joinToString(", ")})"
     }

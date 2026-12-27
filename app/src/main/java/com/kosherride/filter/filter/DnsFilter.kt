@@ -219,7 +219,9 @@ class DnsFilter(
                 DatagramSocket().use { sock ->
                     service.protect(sock)
                     sock.soTimeout = 3000
-                    sock.send(DatagramPacket(payload, payload.size, upstream, 53))
+                    // חיבור לשרת היעד: הקרנל מקבל תשובות רק ממנו, כך שגורם זדוני ברשת לא יזריק תשובת DNS מזויפת
+                    sock.connect(InetSocketAddress(upstream, 53))
+                    sock.send(DatagramPacket(payload, payload.size))
                     val buf = ByteArray(4096)
                     val resp = DatagramPacket(buf, buf.size)
                     sock.receive(resp)

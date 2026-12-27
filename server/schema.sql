@@ -69,6 +69,9 @@ CREATE INDEX IF NOT EXISTS idx_messages_device ON messages(device_id, id);
 
 -- מתי המכשיר דיווח לראשונה שאין לו ניהול (Device Owner). מתאפס כשהניהול חוזר.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS owner_lost_at TIMESTAMPTZ;
+-- מזהה התקנה קבוע מהמכשיר: רישום חוזר (אחרי תשובה שאבדה) לא יוצר מכשיר כפול
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS install_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_devices_install ON devices(install_id);
 -- תיעוד מכשירים שנמחקו אוטומטית מהאתר
 CREATE TABLE IF NOT EXISTS device_removals (
     id          BIGSERIAL PRIMARY KEY,
