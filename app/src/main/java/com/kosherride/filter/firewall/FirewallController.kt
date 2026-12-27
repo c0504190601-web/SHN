@@ -47,6 +47,8 @@ class FirewallController(ctx: Context) {
      */
     fun ensure(): Intent? {
         ensureMode()
+        // אין מה לחסום → לא נוגעים בחומת האש (לא מדליקים אותה סתם)
+        if (FirewallNeeds.list(ctx).isEmpty()) return null
         return startOrLock()
     }
 
