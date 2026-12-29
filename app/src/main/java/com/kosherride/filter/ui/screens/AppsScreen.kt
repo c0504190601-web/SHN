@@ -189,11 +189,12 @@ private fun AppRow(st: AppPolicyState, mgr: AppManager, ensureFw: () -> Unit, on
                 mgr.setNetAllowed(st.info.packageName, it)
                 com.kosherride.filter.firewall.FirewallController(ctx).rebuild() // השינוי חל מיד
                 if (!it) ensureFw() // חסימה צריכה חומת אש פועלת
+                else com.kosherride.filter.firewall.FirewallController(ctx).ensureMode()
                 onChanged()
             }
             ToggleRow("חסימת דפדפן פנימי", st.inAppBrowserBlocked) {
                 mgr.setInAppBrowserBlocked(st.info.packageName, it)
-                if (it) ensureFw()
+                if (it) ensureFw() else com.kosherride.filter.firewall.FirewallController(ctx).ensureMode()
                 onChanged()
             }
             if (st.inAppBrowserBlocked) BrowserLearnBox(st.info.packageName)

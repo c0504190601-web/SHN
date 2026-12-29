@@ -64,13 +64,21 @@ class WatermarkService : Service() {
             val ctx = applicationContext
             val prefs = com.kosherride.filter.security.Prefs(ctx)
             val client = com.kosherride.filter.sync.SyncClient(ctx)
-            var lastFull = 0L
+            var lastFull = -FULL_EVERY_MS // לפי שעון שלא תלוי בתאריך
             while (!Thread.currentThread().isInterrupted) {
                 try {
                     if (com.kosherride.filter.update.AppUpdater.needsRecovery(ctx))
                         com.kosherride.filter.update.AppUpdater.recoverIfStuck(ctx, afterBoot = false)
                     // לפני הפנייה לאתר: היא יכולה להימשך יותר מדקה כשאין רשת
-                    runCatching { com.kosherride.filter.firewall.FirewallController(ctx).healIfDown() }
+                    runCatching { com.kosherride.filter.firewall.FirewallController(ctx).run { healIfDown(); fixPrivateDnsOnPie() } }
+                    // המתנה של קוד שגוי שנגמרה נמחקת, כדי שלא תחזור אחרי הפעלה מחדש
+                    runCatching { com.kosherride.filter.security.PinManager(ctx).lockRemainingMs() }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val full = now - lastFull > FULL_EVERY_MS
+                    if (full) {
+                        lastFull = now
+                        runCatching { com.kosherride.filter.apps.PackageChangeReceiver.catchUp(ctx) }
+                    }
                     if (!prefs.isEnrolled) {
                         com.kosherride.filter.sync.SyncWorker.ensureEnrolled(ctx)
                     }
@@ -78,11 +86,9 @@ class WatermarkService : Service() {
                         // בדיקת עדכון לאפליקציה (בפועל לכל היותר פעם בשעה)
                         runCatching { com.kosherride.filter.update.AppUpdater.check(ctx) }
                         val v = client.ping()
-                        val now = System.currentTimeMillis()
                         // שינוי מהאתר — מחילים מיד; ובנוסף דיווח מצב מלא כל 5 דקות
-                        if ((v != null && v != prefs.lastAppliedVersion) || now - lastFull > 5 * 60_000L) {
+                        if ((v != null && v != prefs.lastAppliedVersion) || full) {
                             synchronized(com.kosherride.filter.sync.SyncWorker.SYNC_LOCK) { client.sync() }
-                            lastFull = now
                         }
                     }
                 } catch (_: InterruptedException) { break
@@ -139,9 +145,10 @@ class WatermarkService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            // Gravity.LEFT (ולא START) — צד שמאל של המסך גם בממשק בעברית
-            gravity = if (left) Gravity.LEFT or Gravity.CENTER_VERTICAL else Gravity.CENTER
+            // הסמל הקטן בפינה התחתונה-שמאלית, כמו הסמל של נטפרי. Gravity.LEFT (ולא START) — שמאל גם בעברית.
+            gravity = if (left) Gravity.LEFT or Gravity.BOTTOM else Gravity.CENTER
             x = if (left) (12 * dm.density).toInt() else 0
+            y = if (left) (12 * dm.density).toInt() else 0
             alpha = 0.8f // מגבלת המערכת לחלונות שקופים ללחיצות; השקיפות העיקרית בתוך הציור
         }
     }
@@ -179,5 +186,6 @@ class WatermarkService : Service() {
         const val ACTION_STOP = "com.kosherride.filter.WATERMARK_STOP"
         private const val CHANNEL = "kosherride_watermark"
         private const val NOTIF_ID = 4201
+        private const val FULL_EVERY_MS = 5 * 60_000L
     }
 }

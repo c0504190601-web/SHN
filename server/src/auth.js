@@ -9,21 +9,37 @@ const SECRET = process.env.JWT_SECRET || (() => {
   return crypto.randomBytes(48).toString('hex');
 })();
 
+// טביעת אצבע של גיבוב הסיסמה: משתנה כשהסיסמה משתנה, ולכן אסימונים ישנים נפסלים אוטומטית
+function pwFingerprint(hash) {
+  return crypto.createHash('sha256').update(String(hash || '')).digest('hex').slice(0, 16);
+}
+
 export function signAdmin(admin) {
-  return jwt.sign({ id: admin.id, username: admin.username }, SECRET, { expiresIn: '30d' });
+  return jwt.sign({ id: admin.id, username: admin.username, pf: pwFingerprint(admin.password) }, SECRET, { expiresIn: '30d' });
 }
 
 /** מידלוור לאימות מנהל (אתר). */
-export function requireAdmin(req, res, next) {
+export async function requireAdmin(req, res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'נדרש אימות' });
+  let payload;
   try {
-    req.admin = jwt.verify(token, SECRET);
-    next();
+    payload = jwt.verify(token, SECRET);
   } catch {
-    res.status(401).json({ error: 'אסימון לא תקף' });
+    return res.status(401).json({ error: 'אסימון לא תקף' });
   }
+  // החלפת סיסמת המנהל מנתקת כניסות קיימות: בודקים שטביעת האצבע באסימון תואמת לסיסמה הנוכחית
+  try {
+    const r = await q('SELECT password FROM admins WHERE id=$1', [payload.id]);
+    if (r.rowCount === 0 || payload.pf !== pwFingerprint(r.rows[0].password)) {
+      return res.status(401).json({ error: 'אסימון לא תקף' });
+    }
+  } catch {
+    return res.status(503).json({ error: 'מסד הנתונים לא זמין' });
+  }
+  req.admin = payload;
+  next();
 }
 
 /** מידלוור לאימות מכשיר לפי אסימון המכשיר. */

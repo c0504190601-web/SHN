@@ -12,7 +12,8 @@ const needSsl = /sslmode=require|neon\.tech|render\.com|supabase/.test(url);
 
 export const pool = new pg.Pool({
   connectionString: url,
-  ssl: needSsl ? { rejectUnauthorized: false } : false,
+  // ל-Neon תעודה ציבורית, ולכן מאמתים אותה
+  ssl: needSsl ? { rejectUnauthorized: /neon\.tech/.test(url) } : false,
 });
 
 // חיבור פנוי שהספק סגר (Neon סוגר חיבורים שקטים) פולט 'error'. בלי מאזין זה מפיל את כל השרת.

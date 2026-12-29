@@ -38,6 +38,15 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("pin_lock_until", 0L)
         set(v) = sp.edit().putLong("pin_lock_until", v).apply()
 
+    /** מזהה התקנה קבוע (נוצר פעם אחת ונשמר). מאפשר לשרת לא ליצור מכשיר כפול ברישום חוזר. */
+    val installId: String
+        get() {
+            sp.getString("install_id", null)?.let { return it }
+            val v = java.util.UUID.randomUUID().toString()
+            sp.edit().putString("install_id", v).apply()
+            return v
+        }
+
     // --- מספר המכשיר (מוקצה על ידי השרת ברישום) ---
     var deviceId: String?
         get() = sp.getString("device_id", null)
@@ -65,6 +74,16 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("fw_filter_mode", true)
         set(v) = sp.edit().putBoolean("fw_filter_mode", v).apply()
 
+
+    /** ניסיוני: במצב "סינון אתרים" לנתק לגמרי אפליקציות חסומות (Lockdown שחל רק עליהן). אנדרואיד 10+. */
+    var strictApps: Boolean
+        get() = sp.getBoolean("fw_strict_apps", false)
+        set(v) = sp.edit().putBoolean("fw_strict_apps", v).apply()
+
+    /** מספר הבקשה האחרונה להחלפת קוד המנהל מהאתר, כדי לא להחיל אותה פעמיים. */
+    var lastPinRev: Long
+        get() = sp.getLong("pin_rev", 0L)
+        set(v) = sp.edit().putLong("pin_rev", v).apply()
 
     // --- שרת וסנכרון ---
     /** כתובת השרת. ברירת מחדל: שרת הניהול של נסיעה כשרה, כך שאין צורך להזין כתובת ידנית. */

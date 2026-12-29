@@ -21,6 +21,8 @@ export async function removeUnmanagedDevices() {
      INSERT INTO device_removals (device_id, name, model, reason)
        SELECT id, name, model, 'אין הרשאות ניהול (MDM) כבר יותר מיממה' FROM gone
      RETURNING device_id AS id, name, model`);
+  // רישומים שלא אושרו ולא התחברו שבוע (למשל רישום מזויף)
+  await q(`DELETE FROM devices WHERE NOT approved AND last_seen < now() - interval '7 days'`);
   if (r.rowCount) console.log(`נמחקו ${r.rowCount} מכשירים בלי ניהול: ${r.rows.map(d => d.id).join(', ')}`);
   return r.rows;
 }

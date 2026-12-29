@@ -62,9 +62,27 @@ fun HomeScreen(initialTab: Int = 0) {
     // אתחול חד-פעמי של רשימת האפליקציות ה"ידועות" — לזיהוי חדשות בהמשך.
     androidx.compose.runtime.LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // בלי ניהול לא קובעים את הרשימה: מה שיותקן עד ההפעלה היה נחשב אחר כך "חדש" ונחסם
+            if (!DeviceOwnerManager(ctx).isDeviceOwner()) return@withContext
             val store = com.kosherride.filter.apps.AppPolicyStore(ctx)
             store.seedKnownIfEmpty(com.kosherride.filter.apps.AppRepository(ctx).allPackageNames())
         }
+    }
+    // שינוי שנעשה כאן מדווח לאתר תוך כמה שניות, ולא רק בדיווח של כל 5 דקות
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val app = ctx.applicationContext
+        suspend fun state() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.kosherride.filter.sync.PolicyMapper.toJson(app).toString().hashCode() }.getOrNull()
+        }
+        var last = state()
+        while (true) {
+            kotlinx.coroutines.delay(5000)
+            val now = state()
+            if (now != null && now != last) { last = now; runCatching { com.kosherride.filter.sync.SyncScheduler.now(app) } }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { runCatching { com.kosherride.filter.sync.SyncScheduler.now(ctx.applicationContext) } }
     }
     var tab by remember { mutableIntStateOf(initialTab) }
 
@@ -205,6 +223,8 @@ private fun DashboardTab(wide: Boolean = false) {
 
     KCard("פרטי מכשיר") { info.forEach { (k, v) -> KeyValueRow(k, v) } }
 
+    ChangePinCard()
+
     ReleaseCard(onDone = { refresh++ })
 
 }
@@ -321,6 +341,46 @@ private fun FrpCard() {
     }
 }
 
+/** החלפת קוד המנהל. */
+@Composable
+private fun ChangePinCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pm = remember { com.kosherride.filter.security.PinManager(ctx) }
+    var pin by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    KCard("קוד מנהל") {
+        Text("החלפת הקוד שמקלידים בכניסה. אם שוכחים אותו, אפשר להחליף אותו מאתר הניהול.", color = TextMuted, fontSize = 12.sp)
+        listOf(pin to "קוד חדש", again to "הקלדה חוזרת של הקוד").forEachIndexed { i, (v, label) ->
+            com.kosherride.filter.ui.RoadTextField(
+                value = v, onValueChange = { t -> t.filter { c -> c.isDigit() }.take(16).let { if (i == 0) pin = it else again = it } },
+                label = { Text(label) }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+        }
+        RoadOutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
+            val min = com.kosherride.filter.security.PinManager.MIN_PIN_LEN
+            when {
+                pin.length < min -> msg = "הקוד צריך להיות באורך $min ספרות לפחות."
+                pin != again -> msg = "שני הקודים לא זהים."
+                else -> {
+                    busy = true
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pm.setPin(pin) }
+                        busy = false; pin = ""; again = ""
+                        msg = if (ok) "הקוד הוחלף." else "שמירת הקוד נכשלה."
+                    }
+                }
+            }
+        }) { Text("החלפת הקוד") }
+        msg?.let { Text(it, color = NeonAmber, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
 /** הסרת ניהול: מחזיר את המכשיר למצב רגיל ומסיר את Device Owner. */
 @Composable
 private fun ReleaseCard(onDone: () -> Unit) {
@@ -394,7 +454,7 @@ private fun WatermarkCard() {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(Modifier.weight(1f)) {
-                Text("הצג סמל קבוע במרכז המסך", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("הצג סמל קבוע על המסך", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
                     when { !on -> "כבוי"; perm -> "מוצג"; else -> "ממתין להרשאה" },
                     color = when { !on -> TextMuted; perm -> NeonGreen; else -> NeonAmber }, fontSize = 12.sp
@@ -416,7 +476,7 @@ private fun WatermarkCard() {
             Spacer(Modifier.width(8.dp))
             com.kosherride.filter.ui.RoadChip("במרכז, גדול", pos == "center") { wc.setPosition(ctx, "center"); pos = "center" }
             Spacer(Modifier.width(6.dp))
-            com.kosherride.filter.ui.RoadChip("בצד שמאל, קטן", pos == "left") { wc.setPosition(ctx, "left"); pos = "left" }
+            com.kosherride.filter.ui.RoadChip("בפינה למטה, קטן", pos == "left") { wc.setPosition(ctx, "left"); pos = "left" }
         }
         if (on && !perm) {
             Text(
@@ -513,7 +573,7 @@ private fun ServerCard(refreshKey: Int, onChanged: () -> Unit) {
                 }) { Text("עדכון האתר מהמכשיר") }
             }
             Text(
-                "שינויים שעושים כאן נשמרים במכשיר. \"עדכון האתר מהמכשיר\" מעתיק אותם לאתר, כדי ששינוי הבא מהאתר לא יחזיר אותם.",
+                "שינויים שעושים כאן מדווחים לאתר לבד. \"עדכון האתר מהמכשיר\" שולח אותם עכשיו, אחרי שמושכים מהאתר את מה שממתין שם.",
                 color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
             )
         }
@@ -536,13 +596,9 @@ private fun FirewallTab() {
     val turnOn = com.kosherride.filter.ui.rememberTurnOnFirewall { refresh++ }
     // כיבוי שמפסיק חסימות פעילות: קודם מראים מה יפסיק לפעול
     var askOff by remember { mutableStateOf(false) }
-    var askMode by remember { mutableStateOf(false) }
     if (askOff) com.kosherride.filter.ui.ConfirmStops(
         "לכבות את חומת האש?", remember { com.kosherride.filter.firewall.FirewallNeeds.list(ctx, pending = true) }.map { it.text },
         "כיבוי", { askOff = false }) { fw.disable(); refresh++ }
-    if (askMode) com.kosherride.filter.ui.ConfirmStops(
-        "לעבור לחסימה לפי אפליקציה?", com.kosherride.filter.firewall.FirewallNeeds.list(ctx).filter { it.filter }.map { it.text },
-        "מעבר", { askMode = false }) { fw.setFilterMode(false); refresh++ }
 
     KCard("חומת אש") {
         Row(
@@ -577,19 +633,32 @@ private fun FirewallTab() {
 
     KCard("מצב פעולה") {
         val filter = remember(refresh, running) { fw.filterMode() }
-        Row {
-            com.kosherride.filter.ui.RoadChip("סינון אתרים (מומלץ)", filter) { fw.setFilterMode(true); refresh++ }
-            Spacer(Modifier.width(8.dp))
-            com.kosherride.filter.ui.RoadChip("חסימה לפי אפליקציה", !filter) {
-                if (filter && com.kosherride.filter.firewall.FirewallNeeds.needsFilter(ctx)) askMode = true
-                else { fw.setFilterMode(false); refresh++ }
+        Text(if (filter) "סינון אתרים" else "חסימה לפי אפליקציה", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(
+            if (filter) "מסנן אתרים, פרסומות, גוגל מפות ודפדפן פנימי. אפליקציה חסומה לא מקבלת כתובות של אתרים, " +
+                "אבל אם היא מתחברת ישירות לכתובת מספרית היא עדיין יכולה לגלוש."
+            else "אפליקציה חסומה מנותקת לגמרי מהאינטרנט. אין כרגע סינון אתרים, פרסומות או מפות.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
+        )
+        Text(
+            "המצב נבחר לבד: \"סינון אתרים\" כשמוגדר משהו לסנן, ואחרת \"חסימה לפי אפליקציה\".",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+        if (filter && android.os.Build.VERSION.SDK_INT >= 29) {
+            val prefs = remember { com.kosherride.filter.security.Prefs(ctx) }
+            var strict by remember { mutableStateOf(prefs.strictApps) }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("ניתוק מלא של אפליקציות חסומות (ניסיוני)", color = TextPrimary, fontSize = 14.sp)
+                    Text("חוסם אותן גם בזמן סינון אתרים. אחרי ההדלקה בודקים שאפליקציות מורשות ממשיכות לגלוש.",
+                        color = TextMuted, fontSize = 12.sp)
+                }
+                androidx.compose.material3.Switch(checked = strict, onCheckedChange = { fw.setStrictApps(it); strict = it; refresh++ })
             }
         }
-        Text(
-            if (filter) "חוסם אפליקציות לא מורשות, וגם מסנן אתרים, פרסומות, גוגל מפות ודפדפן פנימי."
-            else "חוסם את האינטרנט לאפליקציות לא מורשות בלבד. סינון אתרים, פרסומות ומפות לא פועלים במצב הזה.",
-            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
-        )
     }
 
     KCard("ברירת מחדל לאפליקציות") {
@@ -614,7 +683,7 @@ private fun FirewallTab() {
                 checked = defAllow,
                 onCheckedChange = {
                     store.defaultAllow = it; defAllow = it
-                    fw.rebuild(); if (!it) ensureFw(); refresh++
+                    fw.rebuild(); if (!it) ensureFw() else fw.ensureMode(); refresh++
                 }
             )
         }
@@ -653,6 +722,7 @@ private fun FilteringTab() {
     val store = remember { com.kosherride.filter.filter.DomainStore(ctx) }
     var refresh by remember { mutableStateOf(0) }
     val mode = remember(refresh) { store.listMode }
+    val fw = remember { com.kosherride.filter.firewall.FirewallController(ctx) }
     val ensureFw = com.kosherride.filter.ui.rememberEnsureFirewall { refresh++ }
 
     KCard("מצב סינון") {
@@ -662,7 +732,7 @@ private fun FilteringTab() {
         )
         Row {
             com.kosherride.filter.ui.RoadChip("הכול פתוח חוץ מהחסומים", mode == com.kosherride.filter.filter.DomainStore.ListMode.BLOCK) {
-                store.listMode = com.kosherride.filter.filter.DomainStore.ListMode.BLOCK; refresh++
+                store.listMode = com.kosherride.filter.filter.DomainStore.ListMode.BLOCK; fw.ensureMode(); refresh++
             }
             Spacer(Modifier.width(6.dp))
             com.kosherride.filter.ui.RoadChip("הכול חסום חוץ מהמותרים", mode == com.kosherride.filter.filter.DomainStore.ListMode.ALLOW) {
@@ -679,7 +749,7 @@ private fun FilteringTab() {
         title = "אתרים חסומים",
         items = remember(refresh) { store.blocked().toList() },
         onAdd = { store.addBlocked(it); ensureFw(); refresh++ },
-        onRemove = { store.removeBlocked(it); refresh++ }
+        onRemove = { store.removeBlocked(it); fw.ensureMode(); refresh++ }
     )
     DomainEditor(
         title = "אתרים מותרים",
@@ -690,8 +760,8 @@ private fun FilteringTab() {
 
     KCard {
         Text(
-            "סינון האתרים לא תופס אפליקציה שמתחברת ישירות לכתובת מספרית. כדי לחסום אפליקציה כזו לגמרי, " +
-                "מכבים לה את האינטרנט בלשונית \"אפליקציות\".",
+            "סינון האתרים לא תופס אפליקציה שמתחברת ישירות לכתובת מספרית. כשסינון האתרים פועל, גם אפליקציה חסומה כזו יכולה לגלוש. " +
+                "כדי לנתק אותה לגמרי מדליקים בלשונית \"חומת אש\" את \"ניתוק מלא של אפליקציות חסומות\", או משעים אותה.",
             color = TextMuted, fontSize = 12.sp
         )
     }
@@ -729,7 +799,7 @@ private fun AdBlockCard() {
                 checked = on,
                 onCheckedChange = {
                     ads.enabled = it
-                    if (it) ensureFw()
+                    if (it) ensureFw() else fw.ensureMode()
                     EventLog.info(ctx, "Ads", if (it) "חסימת פרסומות הופעלה" else "חסימת פרסומות כובתה")
                     refresh++
                 }
@@ -780,7 +850,7 @@ private fun MapsFilterCard() {
                 checked = on,
                 onCheckedChange = {
                     maps.enabled = it
-                    if (it) ensureFw()
+                    if (it) ensureFw() else fw.ensureMode()
                     EventLog.info(ctx, "Maps", if (it) "סינון גוגל מפות הופעל" else "סינון גוגל מפות כובה")
                     refresh++
                 }
@@ -811,6 +881,7 @@ private fun MapsFilterCard() {
 @Composable
 private fun DomainEditor(title: String, items: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
+    var bad by remember { mutableStateOf(false) }
     KCard(title) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             com.kosherride.filter.ui.RoadTextField(
@@ -820,11 +891,12 @@ private fun DomainEditor(title: String, items: List<String>, onAdd: (String) -> 
             )
             Spacer(Modifier.width(8.dp))
             RoadOutlinedButton(onClick = {
-                val d = cleanDomain(input)
-                if (d.isNotEmpty()) onAdd(d)
-                input = ""
+                val d = com.kosherride.filter.filter.DomainStore.cleanInput(input)
+                bad = d.isEmpty()
+                if (!bad) { onAdd(d); input = "" }
             }) { Text("הוספה") }
         }
+        if (bad) Text("זו לא כתובת תקינה. כותבים למשל example.com", color = NeonAmber, fontSize = 12.sp)
         if (items.isEmpty()) {
             Text("הרשימה ריקה.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         } else {
@@ -919,11 +991,3 @@ private fun LogTab() {
         RoadOutlinedButton(onClick = { refresh++ }, modifier = Modifier.padding(top = 8.dp)) { Text("רענון") }
     }
 }
-
-/** מנקה כתובת שהוקלדה: בלי http://, בלי נתיב ובלי www., באותיות קטנות. */
-private fun cleanDomain(input: String): String =
-    input.trim().lowercase()
-        .removePrefix("http://").removePrefix("https://")
-        .substringBefore('/').substringBefore('?').substringBefore(':')
-        .removePrefix("www.").trim('.')
-        .takeIf { it.contains('.') && it.all { c -> c.isLetterOrDigit() || c == '.' || c == '-' } } ?: ""

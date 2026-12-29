@@ -34,8 +34,11 @@ class AppPolicyStore(ctx: Context) {
 
     /** שומר את הבחירה בשתי הרשימות, כך שמעבר בין המצבים לא מאבד אותה. */
     fun setNetAllowed(pkg: String, allowed: Boolean) {
-        toggle("net_allowed", pkg, allowed)
-        toggle("net_blocked", pkg, !allowed)
+        // שתי הרשימות משתנות יחד: בלי הנעילה שינוי מהאתר ומהמסך באותו רגע היו משאירים אותן סותרות
+        synchronized(LOCK) {
+            toggle("net_allowed", pkg, allowed)
+            toggle("net_blocked", pkg, !allowed)
+        }
     }
 
 
@@ -53,6 +56,9 @@ class AppPolicyStore(ctx: Context) {
         sp.edit().putBoolean("known_seeded", true).apply()
     }
 
+    /** בהסרת ניהול: ההפעלה הבאה מתחילה מהאפליקציות שיהיו אז, ולא מסמנת כחדשות את מה שהותקן בינתיים. */
+    fun resetKnown() = sp.edit().remove("known").remove("known_seeded").apply()
+
     fun knownPackages(): Set<String> = getSet("known")
     fun markKnown(pkg: String) = toggle("known", pkg, true)
 
@@ -68,6 +74,9 @@ class AppPolicyStore(ctx: Context) {
         if (rules.isEmpty()) sp.edit().remove("deferred_$pkg").apply() else putSet("deferred_$pkg", rules)
     }
     fun takeDeferred(pkg: String): Set<String> = getSet("deferred_$pkg").also { if (it.isNotEmpty()) setDeferred(pkg, emptySet()) }
+
+    /** אפליקציות ששמורים להן כללים שעוד לא הוחלו. */
+    fun deferredPackages(): Set<String> = sp.all.keys.filter { it.startsWith("deferred_") }.map { it.removePrefix("deferred_") }.toSet()
 
     /** אישור אפליקציה ממתינה: מסמן כידועה (האישור לרשת נפרד ומפורש). */
     fun approve(pkg: String) = markKnown(pkg)

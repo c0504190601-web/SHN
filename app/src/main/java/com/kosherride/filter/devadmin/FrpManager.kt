@@ -84,16 +84,33 @@ object FrpManager {
         return idCache(ctx)[email]
     }
 
-    /** מחיל ושומר אם זה באמת הצליח, כדי שלא יוצג "פעיל" כשהמערכת לא קיבלה את ההגנה. */
+    /** חשבונות שנבחרו אך עדיין לא אומתו (לא הומרו למזהה). */
+    private fun unresolvedAccounts(ctx: Context): List<String> =
+        (sp(ctx).getString("frp_unresolved", "") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** מחיל ושומר אם זה באמת הצליח במלואו, כדי שלא יוצג "פעיל" כשחלק מהחשבונות לא הוגן. */
+    @Synchronized
     fun apply(ctx: Context): Status {
+        val before = sp(ctx).getString("frp_last_msg", null)
         val r = applyNow(ctx)
-        sp(ctx).edit().putBoolean("frp_applied", r.ok && enabled(ctx)).putString("frp_error", if (r.ok) null else r.message).apply()
+        val partial = unresolvedAccounts(ctx).isNotEmpty()
+        sp(ctx).edit()
+            .putBoolean("frp_applied", r.ok && enabled(ctx) && !partial)
+            .putString("frp_error", if (!r.ok || partial) r.message else null)
+            .putString("frp_last_msg", r.message)
+            .putLong("frp_tried_at", System.currentTimeMillis())
+            .apply()
+        // ניסיון חוזר עם אותה תוצאה לא ממלא את היומן
+        if (r.message != before) if (r.ok) EventLog.info(ctx, "FRP", r.message) else EventLog.warn(ctx, "FRP", r.message)
         return r
     }
 
-    /** ההגנה דלוקה אבל עוד לא הוחלה בפועל: מנסה שוב (נקרא בכל סנכרון). רץ ברקע. */
+    /** ההגנה לא הוחלה במלואה, או שהכיבוי שלה נכשל: מנסים שוב, לכל היותר פעם בחצי שעה. נקרא בכל סנכרון, ברקע. */
     fun retryIfNeeded(ctx: Context) {
-        if (enabled(ctx) && accounts(ctx).isNotEmpty() && !sp(ctx).getBoolean("frp_applied", false)) apply(ctx)
+        val s = sp(ctx)
+        val need = if (enabled(ctx)) accounts(ctx).isNotEmpty() && !s.getBoolean("frp_applied", false) else s.getBoolean("frp_off_failed", false)
+        val since = System.currentTimeMillis() - s.getLong("frp_tried_at", 0L)
+        if (need && (since < 0 || since > 30 * 60_000L)) apply(ctx)
     }
 
     private fun applyNow(ctx: Context): Status {
@@ -119,6 +136,8 @@ object FrpManager {
             val id = resolveId(ctx, e)
             if (id != null) ids.add(id) else unresolved.add(e)
         }
+        // נשמר לפני כל חזרה מכאן, אחרת נשאר שם של חשבון שכבר הוחלף
+        sp(ctx).edit().putString("frp_unresolved", if (ids.isEmpty()) "" else unresolved.joinToString(",")).apply()
         if (on && ids.isEmpty())
             return Status(false, "לא ניתן לאמת את החשבון. ודא שחשבון ה-Google מחובר במכשיר (הגדרות ← חשבונות) ושיש אינטרנט.")
 
@@ -138,17 +157,17 @@ object FrpManager {
                 Intent("com.google.android.gms.auth.FRP_CONFIG_CHANGED")
                     .setPackage(GMS).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             )
+            sp(ctx).edit().putBoolean("frp_off_failed", false).apply()
             val msg = when {
                 !on -> "הגנת איפוס כבויה"
                 unresolved.isEmpty() -> "הגנת איפוס פעילה (${ids.size} חשבונות)"
                 else -> "פעיל ל-${ids.size} חשבונות. לא אומתו: ${unresolved.joinToString(", ")}"
             }
-            EventLog.info(ctx, "FRP", msg)
             Status(true, msg)
         } catch (e: UnsupportedOperationException) {
             Status(false, "המכשיר לא תומך ב-FRP. מומלץ להפעיל 'מניעת איפוס להגדרות יצרן'.")
         } catch (e: Exception) {
-            EventLog.warn(ctx, "FRP", "החלה נכשלה: ${e.message}")
+            if (!on) sp(ctx).edit().putBoolean("frp_off_failed", true).apply()
             Status(false, "החלה נכשלה: ${e.message}")
         }
     }
@@ -156,8 +175,10 @@ object FrpManager {
     /** תיאור מצב לתצוגה (אפליקציה/אתר). */
     fun describe(ctx: Context): String = when {
         !hasGms(ctx) -> "לא נתמך במכשיר (אין שירותי Google)"
+        !enabled(ctx) && sp(ctx).getBoolean("frp_off_failed", false) -> "הכיבוי נכשל, וההגנה אולי עדיין פעילה. ננסה שוב."
         !enabled(ctx) -> "כבוי"
         accounts(ctx).isEmpty() -> "לא נבחר חשבון"
+        unresolvedAccounts(ctx).isNotEmpty() -> "פעיל חלקית. לא אומתו: ${unresolvedAccounts(ctx).joinToString(", ")} (ודא שהחשבון מחובר במכשיר)"
         !sp(ctx).getBoolean("frp_applied", false) -> "לא פעיל עדיין. " + (sp(ctx).getString("frp_error", null) ?: "יוחל בסנכרון הבא.")
         else -> "פעיל (${accounts(ctx).joinToString(", ")})"
     }

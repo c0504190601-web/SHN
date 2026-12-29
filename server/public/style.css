@@ -70,9 +70,9 @@ button:active{transform:scale(.98)}
 .plate{display:inline-flex;direction:ltr;align-items:stretch;background:#F7D117;color:#111;border:.09em solid #111;
   border-radius:.16em;overflow:hidden;font-weight:800;line-height:1;vertical-align:middle;font-size:21px;
   box-shadow:0 1px 0 rgba(0,0,0,.25), inset 0 0 0 .04em rgba(255,255,255,.55)}
-.plate .il{background:#0038B8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:.12em;padding:.14em .2em;font-size:.36em;font-weight:700;letter-spacing:.02em}
-.plate .il svg{width:1.5em;height:auto;display:block}
+.plate .il{background:#00573F;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:.1em;padding:.14em .24em;font-size:.36em;font-weight:700;letter-spacing:.02em}
+.plate .il svg{width:1.05em;height:auto;display:block}
 .plate .num{padding:.14em .42em .1em;letter-spacing:.06em;font-variant-numeric:tabular-nums;display:flex;align-items:center}
 .plate.md{font-size:28px}
 .plate.lg{font-size:48px}

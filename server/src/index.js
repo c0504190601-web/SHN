@@ -56,6 +56,8 @@ app.use((err, _req, res, _next) => {
   if (res.headersSent) return res.destroy();
   // בקשה פגומה (JSON שבור, גדולה מדי) היא לא תקלה בשרת
   if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'בקשה לא תקינה' });
+  // ערך ש-Postgres לא מקבל (תו NUL, מספר חורג) הוא קלט פגום, לא תקלה
+  if (['22P05', '22021', '22P02', '22003'].includes(err.code)) return res.status(400).json({ error: 'בקשה לא תקינה' });
   console.error(err);
   res.status(500).json({ error: 'שגיאת שרת' });
 });

@@ -92,7 +92,9 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}, onUpdate: () -> U
             update = withContext(Dispatchers.IO) { runCatching { upd.check(ctx, force = true) }.getOrNull() }
             syncing = false
             val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
-            syncMsg = if (ok) "עודכן ב-$time" else "אין חיבור לשרת. מנסים שוב מאוחר יותר."
+            syncMsg = if (ok) "עודכן ב-$time" else com.kosherride.filter.security.Prefs(ctx).lastSyncError.let { e ->
+                if (e == com.kosherride.filter.sync.SyncClient.RESTING) e else "אין חיבור לשרת. מנסים שוב מאוחר יותר."
+            }
         }
     }
 
@@ -138,7 +140,9 @@ fun StatusScreen(onAdmin: () -> Unit, onChat: () -> Unit = {}, onUpdate: () -> U
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("המכשיר שלך מסונן באמצעות", color = TextPrimary, fontSize = 18.sp, textAlign = TextAlign.Center)
+            // "מסונן" רק כשחומת האש באמת פועלת
+            val filtering = com.kosherride.filter.ui.rememberFirewallRunning()
+            Text(if (filtering) "המכשיר שלך מסונן באמצעות" else "המכשיר שלך מנוהל באמצעות", color = TextPrimary, fontSize = 18.sp, textAlign = TextAlign.Center)
             Text("KosherRide", color = RoadGreen, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
 
             Spacer(Modifier.height(18.dp))

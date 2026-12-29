@@ -22,7 +22,7 @@ class SyncClient(private val ctx: Context) {
         return try {
             val base = serverUrl.trimEnd('/')
             prefs.serverUrl = base
-            val body = PolicyMapper.deviceStatus(ctx)
+            val body = PolicyMapper.deviceStatus(ctx).put("installId", prefs.installId)
             val resp = request("POST", "$base/api/device/enroll", body, auth = false)
                 ?: return EnrollResult(false, "אין תגובה מהשרת")
             val token = resp.optString("token", "")
@@ -35,6 +35,7 @@ class SyncClient(private val ctx: Context) {
             prefs.lastAppliedVersion = 0
             // מספר חדש = רשומה ריקה בשרת: שולחים שוב את רשימת האפליקציות, והשיחה מתחילה מחדש
             ctx.getSharedPreferences("kosherride_sync", android.content.Context.MODE_PRIVATE).edit().remove("apps_hash").apply()
+            snapshotFile().delete()
             com.kosherride.filter.chat.ChatStore.reset(ctx)
             EventLog.info(ctx, "Sync", "המכשיר נרשם לשרת (#$id)")
             EnrollResult(true, "נרשם בהצלחה", id.toString(), link)
@@ -66,7 +67,11 @@ class SyncClient(private val ctx: Context) {
         val base = prefs.serverUrl ?: return false
         val token = prefs.deviceToken ?: return false
         return try {
-            request("POST", "$base/api/device/status", PolicyMapper.deviceStatus(ctx), token = token)
+            // קודם מושכים ומחילים, ורק אז מדווחים: המיזוג מתבסס על הדיווח האחרון שהאתר ראה
+            val before = prefs.lastAppliedVersion
+            val pulledOk = pullAndApply(base, token)
+            if (prefs.lastAppliedVersion == before) report(base, token) // אחרי החלה כבר נשלח דיווח
+            if (!pulledOk) return false
 
             // רשימת האפליקציות (שמות + אייקונים) — רק כשהיא השתנתה מאז השליחה הקודמת
             runCatching {
@@ -80,20 +85,6 @@ class SyncClient(private val ctx: Context) {
                 }
             }.onFailure { EventLog.warn(ctx, "Sync", "שליחת רשימת אפליקציות נכשלה: ${it.message}") }
 
-            val applied = prefs.lastAppliedVersion
-            val pulled = request("GET", "$base/api/device/sync?applied=$applied", null, token = token)
-                ?: return false
-            val version = pulled.optInt("version", applied)
-            // השרת הוא המקור: כל גרסה שונה מזו שהוחלה מוחלת (גם נמוכה יותר — למשל אחרי שחזור מסד הנתונים)
-            if (version != applied) {
-                val policy = pulled.optJSONObject("policy") ?: JSONObject()
-                PolicyMapper.apply(ctx, policy)
-                prefs.lastAppliedVersion = version
-                // דיווח המצב החדש לפני אישור הגרסה, כדי שהאתר לא יציג את המצב הקודם
-                request("POST", "$base/api/device/status", PolicyMapper.deviceStatus(ctx), token = token)
-                // דיווח הגרסה שהוחלה
-                request("GET", "$base/api/device/sync?applied=$version", null, token = token)
-            }
             // הגנת איפוס שלא הצליחה (למשל החשבון עוד לא היה מחובר) — מנסים שוב
             runCatching { com.kosherride.filter.devadmin.FrpManager.retryIfNeeded(ctx) }
             prefs.lastSyncAt = System.currentTimeMillis()
@@ -101,9 +92,36 @@ class SyncClient(private val ctx: Context) {
             true
         } catch (e: Exception) {
             prefs.lastSyncError = describe(e)
-            EventLog.warn(ctx, "Sync", "סנכרון נכשל: ${describe(e)}")
+            warnOnce(ctx, "סנכרון נכשל: ${describe(e)}")
             false
         }
+    }
+
+    private fun snapshotFile() = java.io.File(ctx.filesDir, "last_reported_state.json")
+
+    private fun pullAndApply(base: String, token: String): Boolean {
+        val applied = prefs.lastAppliedVersion
+        val pulled = request("GET", "$base/api/device/sync?applied=$applied", null, token = token) ?: return false
+        val version = pulled.optInt("version", applied)
+        // השרת הוא המקור: כל גרסה שונה מזו שהוחלה מוחלת (גם נמוכה יותר — למשל אחרי שחזור מסד הנתונים)
+        if (version == applied) return true
+        val policy = pulled.optJSONObject("policy") ?: JSONObject()
+        // שינוי שנעשה במכשיר אחרי הדיווח האחרון לא נמחק: מהאתר נכנס רק מה שהמנהל שינה בו
+        val seen = runCatching { JSONObject(snapshotFile().readText()) }.getOrNull()
+        PolicyMapper.apply(ctx, if (seen == null) policy else PolicyMerge.merge(seen, PolicyMapper.toJson(ctx), policy))
+        prefs.lastAppliedVersion = version
+        // דיווח המצב החדש לפני אישור הגרסה, כדי שהאתר לא יציג את המצב הקודם
+        report(base, token)
+        request("GET", "$base/api/device/sync?applied=$version", null, token = token)
+        return true
+    }
+
+    /** דיווח מצב מלא. נשמר כבסיס למיזוג רק אם השרת קיבל אותו (stale = בינתיים נשמר שינוי באתר, ומושכים אותו קודם). */
+    private fun report(base: String, token: String) {
+        val body = PolicyMapper.deviceStatus(ctx).put("appliedVersion", prefs.lastAppliedVersion)
+        val r = request("POST", "$base/api/device/status", body, token = token) ?: return
+        if (!r.optBoolean("stale", false))
+            body.optJSONObject("reported")?.optJSONObject("state")?.let { runCatching { snapshotFile().writeText(it.toString()) } }
     }
 
     /** תיאור שגיאה קריא — בעיקר כדי לזהות חסימת תעודה (נטפרי) לעומת אין רשת. */
@@ -117,12 +135,16 @@ class SyncClient(private val ctx: Context) {
 
     /** דחיפת המצב המקומי הנוכחי כמדיניות חדשה לשרת. */
     fun pushLocal(): Boolean {
+        // קודם מה שממתין באתר, אחרת הוא היה נמחק
+        if (!sync()) return false
         val base = prefs.serverUrl ?: return false
         val token = prefs.deviceToken ?: return false
         return try {
-            val body = JSONObject().put("policy", PolicyMapper.toJson(ctx))
+            // השרת דוחה אם יש באתר שינוי שעוד לא הוחל כאן, ואז מסנכרנים קודם
+            val body = JSONObject().put("policy", PolicyMapper.toJson(ctx)).put("baseVersion", prefs.lastAppliedVersion)
             val r = request("PUT", "$base/api/device/policy", body, token = token) ?: return false
             prefs.lastAppliedVersion = r.optInt("version", prefs.lastAppliedVersion)
+            report(base, token)
             EventLog.info(ctx, "Sync", "המצב המקומי נדחף לשרת")
             true
         } catch (e: Exception) {
@@ -149,7 +171,13 @@ class SyncClient(private val ctx: Context) {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.readText().orEmpty()
             if (code !in 200..299) {
-                EventLog.warn(ctx, "Sync", "HTTP $code ל-$url")
+                // מצב מנוחה של השרת (שבת/לילה): 503 עם "resting" — לא מרעישים את היומן כל 30 שניות, ולא מוחקים היסטוריה
+                val resting = code == 503 && text.contains("resting")
+                if (resting) {
+                    prefs.lastSyncError = RESTING
+                    return null
+                }
+                warnOnce(ctx, "HTTP $code ל-${url.substringBefore('?')}")
                 prefs.lastSyncError = "HTTP $code"
                 // 401 על נתיב מכשיר = השרת לא מכיר את האסימון (מכשיר נמחק / מסד הנתונים הוחלף).
                 // בלי זה המכשיר נשאר תקוע לתמיד. מוחקים את האסימון — הרישום הבא ייתן מספר מכשיר חדש.
@@ -163,6 +191,21 @@ class SyncClient(private val ctx: Context) {
             if (text.isBlank()) JSONObject() else JSONObject(text)
         } finally {
             conn.disconnect()
+        }
+    }
+
+    companion object {
+        const val RESTING = "השרת במנוחה (שבת או לילה), ויחזור לבד. החסימות במכשיר ממשיכות לפעול."
+        private val warned = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /** אותה תקלה נרשמת לכל היותר פעם בשעה. בדיקה כל חצי דקה הייתה ממלאת את היומן ומוחקת את מה שקדם לה. */
+        private fun warnOnce(ctx: Context, msg: String) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val last = warned[msg]
+            if (last != null && now - last < 60 * 60_000L) return
+            if (warned.size > 100) warned.clear()
+            warned[msg] = now
+            EventLog.warn(ctx, "Sync", msg)
         }
     }
 }

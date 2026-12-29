@@ -40,7 +40,7 @@ class MapsFilter(ctx: Context) {
             s = s.removePrefix("http://").removePrefix("https://")
             s = s.substringBefore('/')
             while (s.startsWith("*.") || s.startsWith(".")) s = s.removePrefix("*").removePrefix(".")
-            return s.trimEnd('.')
+            return DomainStore.ascii(s.trimEnd('.'))
         }
     }
 

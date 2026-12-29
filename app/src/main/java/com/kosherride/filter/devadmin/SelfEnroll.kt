@@ -56,8 +56,9 @@ object SelfEnroll {
         log("ממתין לחיבור…")
         val port = waitForPort()
         if (port < 0) {
-            // לא משאירים את ההגדרה של פורט 5555 (אחרת היא תיפתח בהפעלה מחדש הבאה של ADB)
-            if (!setpropRefused) closeInternalAdb()
+            // לא משאירים את ההגדרה של פורט 5555 (אחרת היא תיפתח בהפעלה מחדש הבאה של ADB).
+            // מנקים אם הפקודה שהגדירה את הפורט הצליחה — גם אם הפקודה השנייה (restart) נכשלה.
+            if (sp1.ok) closeInternalAdb()
             EventLog.warn(ctx, "SelfEnroll", "ADB פנימי לא נפתח (setprop נדחה=$setpropRefused)")
             val msg = when {
                 !ActivationHelper.isAdbEnabled(ctx) ->
